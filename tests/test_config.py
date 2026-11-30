@@ -77,6 +77,9 @@ def test_missing_required_lists_all_names(empty):
     get_settings.cache_clear()
     empty.setenv("INGESTION_ENABLED", "true")
     assert {"RMQ_HOST", "RMQ_USER", "RMQ_ROUTING_SUFFIX", "RABBITMQ_DEFAULT_PW"} <= set(missing_required_settings())
+    get_settings.cache_clear()
+    empty.setenv("RMQ_EXCHANGE", "crucible")
+    assert "RMQ_ROUTING_SUFFIX" not in missing_required_settings()
 
 
 def test_secret_satisfied_by_secrets_directory_or_version(empty, tmp_path):
@@ -281,10 +284,13 @@ def test_send_pika_message_uses_configured_broker(empty, monkeypatch):
 
         def basic_publish(self, **kwargs):
             seen["routing_key"] = kwargs["routing_key"]
+            properties = kwargs["properties"]
+            seen["properties"] = (properties.message_id, properties.type, properties.content_type, properties.app_id, properties.delivery_mode, isinstance(properties.timestamp, int))
 
     monkeypatch.setattr(rmq_utils.pika, "BlockingConnection", Connection)
-    rmq_utils.send_pika_message("{}", "", "ingestion-lab-small", "pw")
-    assert seen == {"host": "broker.lab", "port": 5673, "user": "crucible", "routing_key": "ingestion-lab-small"}
+    rmq_utils.send_pika_message("{}", "", "ingestion-lab-small", "pw", message_id="ingestion-request:7", message_type="crucible.ingestion.requested.v1")
+    assert seen == {"host": "broker.lab", "port": 5673, "user": "crucible", "routing_key": "ingestion-lab-small",
+                    "properties": ("ingestion-request:7", "crucible.ingestion.requested.v1", "application/json", "crucible-api", 2, True)}
 
 
 def test_a_message_the_broker_cannot_route_raises_and_closes_the_connection(empty, monkeypatch):

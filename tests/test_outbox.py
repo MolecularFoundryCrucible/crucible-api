@@ -81,3 +81,30 @@ def test_the_command_sends_pending_work_and_reports(client, db_engine, admin, mo
     with broker():
         assert main(["messaging", "publish-pending"]) == 0
     assert json.loads(capsys.readouterr().out) == {"published": 1, "waiting": 0, "failed": 0}
+
+
+def _switch_exchange(monkeypatch, value):
+    from app.config import get_settings
+
+    monkeypatch.setenv("RMQ_EXCHANGE", value)
+    get_settings.cache_clear()
+
+
+def test_ingestion_messages_carry_an_envelope_and_use_the_exchange_when_set(client, db_engine, admin, monkeypatch):  # noqa: F811
+    file_mfid = _file(db_engine, f"mf-storage-prod/{DS}/scan.pdf")
+    with broker() as send:
+        legacy = client.post(f"/files/{file_mfid}/ingest").json()
+    assert {key: send.call_args.kwargs[key] for key in ("exchange", "message_id", "message_type")} == {"exchange": "", "message_id": f"ingestion-request:{legacy['id']}", "message_type": "crucible.ingestion.requested.v1"}
+    assert send.call_args.kwargs["routing_key"].startswith("ingestion-") and send.call_args.kwargs["routing_key"].endswith("-small")
+    _switch_exchange(monkeypatch, "crucible")
+    with broker() as send:
+        routed = client.post(f"/files/{file_mfid}/ingest").json()
+    assert {key: send.call_args.kwargs[key] for key in ("exchange", "routing_key", "message_id")} == {"exchange": "crucible.ingestion", "routing_key": "small", "message_id": f"ingestion-request:{routed['id']}"}
+
+
+def test_postprocessing_messages_use_the_exchange_when_set(client, datasets, auth_as, monkeypatch):  # noqa: F811
+    as_member(auth_as, Role.CONTRIBUTOR)
+    _switch_exchange(monkeypatch, "crucible")
+    with broker() as send:
+        run = client.post("/datasets/ds1/postprocess", json={"pipeline": "carrier_segmentation"}).json()
+    assert {key: send.call_args.kwargs[key] for key in ("exchange", "routing_key", "message_id", "message_type")} == {"exchange": "crucible.postprocessing", "routing_key": "carrier-segmentation", "message_id": f"postprocessing-run:{run['run_id']}", "message_type": "crucible.postprocessing.requested.v1"}

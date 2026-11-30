@@ -21,6 +21,8 @@ ENV API_VERSION=$api_version
 COPY app/ /app/app/
 COPY alembic.ini LICENSE /app/
 COPY migrations/ /app/migrations/
+# The API's RabbitMQ topology (its exchanges), for deployments to load into their broker.
+COPY rabbitmq/ /usr/share/crucible/rabbitmq/
 
 RUN /bin/uv sync --locked && python -m compileall -q /app/app /app/migrations
 

@@ -1,0 +1,133 @@
+asyncapi: 3.0.0
+info:
+  title: Crucible API messages
+  version: 1.0.0
+  description: |
+    The messages crucible-api publishes to RabbitMQ, for the workers that consume them. With RMQ_EXCHANGE
+    set (normally to "crucible"), the API publishes to the two topic exchanges below with the routing keys
+    listed in x-routing-keys. With RMQ_EXCHANGE unset it publishes the same messages to the default exchange,
+    keyed by queue name (ingestion-<RMQ_ROUTING_SUFFIX>-<tier>, or the pipeline's routing key). Every message is
+    persistent, JSON, and carries the AMQP properties message_id (stable for one ingestion request or
+    postprocessing run, so a message sent twice can be recognised), type (the message name below), timestamp,
+    content_type and app_id "crucible-api". Body fields may be added in later versions; consumers ignore
+    fields they do not know. The exchanges are declared by rabbitmq/10-crucible-api.json, shipped in the image
+    at /usr/share/crucible/rabbitmq/; consumers declare their own queues and bindings.
+channels:
+  ingestion:
+    address: crucible.ingestion
+    description: Files to ingest, routed by the file's size tier.
+    x-routing-keys: [small, medium, large]
+    messages:
+      ingestionRequested:
+        $ref: '#/components/messages/ingestionRequested'
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: crucible.ingestion
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+  postprocessing:
+    address: crucible.postprocessing
+    description: Postprocessing runs, routed by pipeline (GET /pipelines lists them).
+    x-routing-keys: [carrier-segmentation, insitu-aggregation, rga-analysis, mosaic-stitch]
+    messages:
+      postprocessingRequested:
+        $ref: '#/components/messages/postprocessingRequested'
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: crucible.postprocessing
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+operations:
+  sendIngestionRequested:
+    action: send
+    channel:
+      $ref: '#/channels/ingestion'
+    messages:
+      - $ref: '#/channels/ingestion/messages/ingestionRequested'
+  sendPostprocessingRequested:
+    action: send
+    channel:
+      $ref: '#/channels/postprocessing'
+    messages:
+      - $ref: '#/channels/postprocessing/messages/postprocessingRequested'
+components:
+  messages:
+    ingestionRequested:
+      name: crucible.ingestion.requested.v1
+      title: An ingestion request
+      contentType: application/json
+      correlationId:
+        location: $message.header#/message_id
+      payload:
+        $ref: '#/components/schemas/IngestionRequested'
+      bindings:
+        amqp:
+          deliveryMode: 2
+          messageType: crucible.ingestion.requested.v1
+    postprocessingRequested:
+      name: crucible.postprocessing.requested.v1
+      title: A postprocessing run
+      contentType: application/json
+      correlationId:
+        location: $message.header#/message_id
+      payload:
+        $ref: '#/components/schemas/PostprocessingRequested'
+      bindings:
+        amqp:
+          deliveryMode: 2
+          messageType: crucible.postprocessing.requested.v1
+  schemas:
+    IngestionRequested:
+      type: object
+      required: [filename, store_id, file_name, reqid, dsid, ingestion_class]
+      properties:
+        filename:
+          type: string
+          description: The stored object, as <bucket>/<key>.
+        store_id:
+          type: [string, "null"]
+          description: The store holding it (an id from STORAGE_STORES).
+        storage_generation:
+          type: string
+          description: The object's generation (GCS) or version id (S3), when recorded; read that version.
+        file_name:
+          type: string
+          description: The file's name in its dataset; take names and types from it, never from the key.
+        reqid:
+          type: integer
+          description: The ingestion request; report its outcome with PATCH /ingestion_requests/{reqid}.
+        dsid:
+          type: string
+          description: The dataset's MFID.
+        ingestion_class:
+          type: [string, "null"]
+          description: The ingestor to use, or null to choose one by the file.
+    PostprocessingRequested:
+      type: object
+      required: [run_id, dataset_mfid, dsid, pipeline, parameters, requested_by]
+      properties:
+        run_id:
+          type: integer
+          description: The run; report progress with PATCH /postprocessing_runs/{run_id}.
+        dataset_mfid:
+          type: string
+        dsid:
+          type: string
+          description: The same as dataset_mfid, kept for older consumers.
+        pipeline:
+          type: string
+          description: The pipeline's name, as in GET /pipelines.
+        parameters:
+          type: object
+          description: The parameters, validated against the pipeline's schema.
+        requested_by:
+          type: [string, "null"]
+          description: The requester's unique_id.

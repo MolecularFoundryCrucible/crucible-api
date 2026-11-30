@@ -28,6 +28,13 @@ def _utc(value: datetime) -> datetime:
     return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
 
 
+def _route(kind: str, key: str, queue: str) -> tuple[str, str]:
+    """(exchange, routing key): the <RMQ_EXCHANGE>.<kind> topic exchange keyed by tier or pipeline, or,
+    without RMQ_EXCHANGE, the default exchange keyed by queue name (docs/asyncapi.yaml)."""
+    exchange = get_settings().ingestion.exchange
+    return (f"{exchange}.{kind}", key) if exchange else ("", queue)
+
+
 def _ingestion_message(session: Session, request: IngestionRequest):
     file = session.exec(select(AssociatedFile).where(AssociatedFile.mfid == request.file_mfid)).one_or_none() if request.file_mfid else None
     if file is None or not file.storage_path:
@@ -41,7 +48,8 @@ def _ingestion_message(session: Session, request: IngestionRequest):
         "dsid": request.dataset_mfid,
         "ingestion_class": request.ingestion_class,
     }
-    return f"ingestion-{get_settings().ingestion.routing_suffix}-{get_ingestion_tier(file.size or 0)}", json.dumps(body)
+    tier = get_ingestion_tier(file.size or 0)
+    return _route("ingestion", tier, f"ingestion-{get_settings().ingestion.routing_suffix}-{tier}"), f"ingestion-request:{request.id}", "crucible.ingestion.requested.v1", json.dumps(body)
 
 
 def _run_message(session: Session, run: PostprocessingRun):
@@ -49,7 +57,7 @@ def _run_message(session: Session, run: PostprocessingRun):
     if pipeline is None:
         return None
     body = {"run_id": run.id, "dataset_mfid": run.dataset_mfid, "dsid": run.dataset_mfid, "pipeline": run.pipeline, "parameters": run.parameters, "requested_by": run.requested_by}
-    return pipeline.routing_key, json.dumps(body)
+    return _route("postprocessing", pipeline.routing_key, pipeline.routing_key), f"postprocessing-run:{run.id}", "crucible.postprocessing.requested.v1", json.dumps(body)
 
 
 MESSAGES = {IngestionRequest: _ingestion_message, PostprocessingRun: _run_message}
@@ -74,11 +82,11 @@ def publish(engine, model, row_id: int) -> bool:
         if message is None:
             _fail(session, row)
             return True
-    routing_key, body = message
+    (exchange, routing_key), message_id, message_type, body = message
     try:
-        send_pika_message(message=body, exchange="", routing_key=routing_key, rmq_pw=get_secret("RABBITMQ_DEFAULT_PW"))
+        send_pika_message(message=body, exchange=exchange, routing_key=routing_key, rmq_pw=get_secret("RABBITMQ_DEFAULT_PW"), message_id=message_id, message_type=message_type)
     except Exception as error:
-        logger.warning("queue_publish_deferred %s=%s routing_key=%s error=%s", model.__name__, row_id, routing_key, type(error).__name__)
+        logger.warning("queue_publish_deferred %s=%s exchange=%s routing_key=%s error=%s", model.__name__, row_id, exchange or "(default)", routing_key, type(error).__name__)
         return False
     with Session(engine) as session:
         row = session.get(model, row_id)
@@ -86,7 +94,7 @@ def publish(engine, model, row_id: int) -> bool:
             row.published_at = utcnow()
             session.add(row)
             session.commit()
-    logger.info("queue_published %s=%s routing_key=%s", model.__name__, row_id, routing_key)
+    logger.info("queue_published %s=%s exchange=%s routing_key=%s", model.__name__, row_id, exchange or "(default)", routing_key)
     return True
 
 

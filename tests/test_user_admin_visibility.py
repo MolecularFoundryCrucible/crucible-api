@@ -539,8 +539,8 @@ def test_role_route_rejects_demoting_last_human_admin(client, db_engine, auth_as
             ),
         ])
         session.commit()
-    # The caller's principal still carries admin from before their row was
-    # demoted; the auth cache keeps it valid for up to AUTH_CACHE_TTL.
+    # auth_as injects a principal that still carries admin after the row was demoted, to exercise
+    # the last-admin guard against a stale caller.
     client.headers["Crucible-Privilege-Mode"] = "elevated"
     auth_as("0000-0007-7777-7773", platform_role=PlatformRole.ADMIN, credential="session", authenticated_at=datetime.now(timezone.utc))
 

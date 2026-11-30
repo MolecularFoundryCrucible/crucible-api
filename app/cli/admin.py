@@ -213,7 +213,6 @@ def _set_role(user_ref: str, role: str) -> tuple[str, str]:
     from app.api.dependencies import get_engine
     from app.auth.events import AuthEventType, record_event
     from app.tables import User
-    from app.utils.auth_utils import forget_cached_keys
     from app.utils.user_utils import person_by_reference
 
     with Session(get_engine()) as session:
@@ -235,7 +234,6 @@ def _set_role(user_ref: str, role: str) -> tuple[str, str]:
         session.add(user)
         record_event(session, AuthEventType.ROLE_CHANGED, user=user)
         session.commit()
-        forget_cached_keys(session, user.id)
         return user.username or user.unique_id, previous
 
 

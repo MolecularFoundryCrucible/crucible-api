@@ -119,13 +119,11 @@ def test_disabled_refused_on_hub_access_token(db_engine):
     assert caught.value.status_code == 401
 
 
-def test_disabled_refused_on_api_key_after_cache_clear(db_engine):
+def test_disabled_refused_on_a_cached_api_key(db_engine):
     person(db_engine)
     key = api_key_for(db_engine)
     assert authorize(key).user_id == ORCID
     set_disabled(db_engine)
-    with auth_utils._auth_cache_lock:
-        auth_utils._auth_cache.clear()
     with pytest.raises(HTTPException) as caught:
         authorize(key)
     assert caught.value.status_code == 401

@@ -156,4 +156,4 @@ A move or transfer revokes nothing other than the one grant it replaces. Explici
 - Requesting deletion of a dataset or sample requires only `contributor`; approving it requires `admin`; direct deletion requires `owner`.
 - A role listed on a grant is a ceiling. To determine a user's access, combine it with the user's role in that group, or query `GET /users/{user_ref}/datasets/{dataset_mfid}`.
 - Any listing of a caller's own groups must skip the injected `public` membership (`Principal.real_group_names`).
-- API-key callers are cached per worker for `AUTH_CACHE_TTL` seconds (60 by default), so a membership or platform-role change can take that long to take effect.
+- A caller's platform role and group memberships are read on every request, so membership and role changes, including a creator becoming owner of a new project or instrument, take effect on the next request. Only the lookup of an API key is cached per worker, for `AUTH_CACHE_TTL` seconds (60 by default), so a revoked or expired key can keep working that long on the other workers; disabling an account takes effect at once.

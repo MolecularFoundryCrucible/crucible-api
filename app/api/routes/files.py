@@ -103,7 +103,6 @@ def get_file_download_link(
         store_id = af.store_id
         dataset_mfid = ds.unique_id
         storage_path = af.storage_path
-        session.commit()
 
     url, expires_in = signed_download(file_mfid, dataset_mfid, storage_path, generation, filename, disposition, store_id)
     return {"url": url, "expires_in": expires_in}

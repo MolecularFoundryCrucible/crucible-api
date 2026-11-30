@@ -269,14 +269,13 @@ def reserve_replace(engine, principal, file_mfid, body, key, if_match, config):
         seen_etag = file_etag(file.storage_path, file.storage_version, file.sha256_hash, file.size)
         if not if_match_satisfied(if_match, seen_etag):
             raise HTTPException(412, {"code": "etag_mismatch", "etag": seen_etag, "message": "File has changed since the given ETag"})
-        base_etag = seen_etag
         running = replace_in_progress(session, file_mfid)
         if running is not None:
             raise HTTPException(409, {"code": "replace_in_progress", "upload_id": running.upload_id, "message": "Another replace of this file is in progress"})
         trusted = file.storage_path and (file.storage_version is None or file.sha256_verified_at is not None)
         if body.sha256_hash and body.sha256_hash == file.sha256_hash and body.size == file.size and trusted:
             return MultipartStatus(state="completed", existing_file=AssociatedFileRead.model_validate(file, update={"dataset_mfid": dsid}))
-        return new_session(session, principal, dsid, body.size, key, fingerprint, body.sha256_hash, config, file.filename, replace_file_mfid=file_mfid, replace_base_etag=base_etag, store=choose_store(session, dataset, body.store_id) if body.store_id else store_config(file.store_id))
+        return new_session(session, principal, dsid, body.size, key, fingerprint, body.sha256_hash, config, file.filename, replace_file_mfid=file_mfid, replace_base_etag=seen_etag, store=choose_store(session, dataset, body.store_id) if body.store_id else store_config(file.store_id))
 
 
 def initiate_replace(engine, storage, principal, file_mfid, body, key, if_match, config):

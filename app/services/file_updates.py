@@ -22,7 +22,7 @@ def apply_file_update(session, file: AssociatedFile, changed: dict) -> None:
         if file.is_stored:
             if changed.pop("storage_backend") not in (file.storage_backend, stored_backend(file.store_id)):
                 raise HTTPException(status_code=409, detail={"code": "storage_backend_class_change", "message": "A stored file's storage_backend comes from its store"})
-        elif is_store_type(changed["storage_backend"]):
+        elif differs("storage_backend") and is_store_type(changed["storage_backend"]):
             raise HTTPException(status_code=409, detail={"code": "storage_backend_class_change", "message": "A catalog-only file cannot become stored; upload it instead"})
     if differs("filename"):
         if not file.is_stored:

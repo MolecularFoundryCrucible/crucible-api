@@ -156,14 +156,14 @@ CONTENT_ERROR = "size and sha256_hash of a stored file come from its content"
     ({"size": 11}, CONTENT_ERROR),
     ({"sha256_hash": "b" * 64}, CONTENT_ERROR),
 ])
-def test_patch_rejects_gcs_content_fields(client, db_engine, admin, body, detail):
+def test_patch_rejects_stored_content_fields(client, db_engine, admin, body, detail):
     file_mfid = _file(db_engine, f"mf-storage-prod/{DS}/scan.pdf")
     response = client.patch(f"/files/{file_mfid}", json=body)
     assert response.status_code == 422
     assert response.json()["detail"] == detail
 
 
-def test_patch_cannot_switch_a_located_record_to_gcs(client, db_engine, admin):
+def test_patch_cannot_make_a_catalog_record_stored(client, db_engine, admin):
     file_mfid = _file(db_engine, f"mf-storage-prod/{OTHER}/secret.pdf", backend="globus")
     response = client.patch(f"/files/{file_mfid}", json={"storage_backend": "gcs"})
     assert response.status_code == 409
@@ -178,7 +178,7 @@ def test_patch_echoing_current_values_is_accepted(client, db_engine, admin):
     assert response.json()["filename"] == "renamed.pdf"
 
 
-def test_patch_may_clear_a_gcs_path(client, db_engine, admin):
+def test_patch_may_clear_a_stored_path(client, db_engine, admin):
     file_mfid = _file(db_engine, f"mf-storage-prod/{DS}/scan.pdf")
     response = client.patch(f"/files/{file_mfid}", json={"storage_path": None})
     assert response.status_code == 200, response.text
@@ -203,7 +203,7 @@ def test_patch_cannot_clear_the_path_of_a_published_multipart_record(client, db_
     assert response.json()["detail"] == PATH_ERROR
 
 
-def test_patch_cannot_switch_a_published_multipart_record_off_gcs(client, db_engine, admin, monkeypatch):
+def test_patch_cannot_make_a_published_upload_catalog_only(client, db_engine, admin, monkeypatch):
     use_stores(monkeypatch, gcs(read_buckets=[MULTIPART]))
     file_mfid = _file(db_engine, f"{MULTIPART}/{DS}/_files/abc", generation="7")
     response = client.patch(f"/files/{file_mfid}", json={"storage_backend": "local"})
@@ -222,7 +222,7 @@ def test_patch_may_rename_a_published_multipart_record(client, db_engine, admin,
         assert af.storage_version == "7"
 
 
-def test_legacy_gcs_record_cannot_switch_to_a_non_gcs_backend(client, db_engine, admin):
+def test_a_stored_file_cannot_become_catalog_only(client, db_engine, admin):
     file_mfid = _file(db_engine, f"mf-storage-prod/{DS}/scan.pdf")
     switched = client.patch(f"/files/{file_mfid}", json={"storage_backend": "local"})
     assert switched.status_code == 409
@@ -300,7 +300,7 @@ def test_download_without_storage_is_not_configured(client, db_engine, signer, a
     signer.bucket.assert_not_called()
 
 
-def test_a_file_without_a_location_is_not_found_on_s3(client, db_engine, admin, monkeypatch):
+def test_a_stored_file_without_a_location_is_not_found(client, db_engine, admin, monkeypatch):
     use_stores(monkeypatch, s3("mf-storage-prod", "mf-storage-prod"))
     file_mfid = _file(db_engine, None)
     assert client.get(f"/files/{file_mfid}/download_link").status_code == 404

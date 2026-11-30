@@ -26,11 +26,17 @@ NEW = {"guard": "store_id IS NOT NULL", "path": "ck_associatedfile_catalog_filen
 
 
 def _replace_filename_rules(old, new):
+    """Swap the catalog filename rules from one guard to the other without blocking writes for the
+    length of a table scan: the new checks are added NOT VALID and validated afterwards, and the new
+    index is built concurrently before the old one is dropped."""
     for kind, rule in (("path", PATH_RULES), ("controls", CONTROLS)):
+        op.execute(f"ALTER TABLE associatedfile ADD CONSTRAINT {new[kind]} CHECK ({new['guard']} OR ({rule})) NOT VALID")
         op.drop_constraint(old[kind], "associatedfile", type_="check")
-        op.create_check_constraint(new[kind], "associatedfile", f"{new['guard']} OR ({rule})")
-    op.drop_index(old["index"], table_name="associatedfile")
-    op.create_index(new["index"], "associatedfile", ["dataset_id", "filename"], unique=True, postgresql_where=sa.text(new["where"]))
+    with op.get_context().autocommit_block():
+        for kind in ("path", "controls"):
+            op.execute(f"ALTER TABLE associatedfile VALIDATE CONSTRAINT {new[kind]}")
+        op.create_index(new["index"], "associatedfile", ["dataset_id", "filename"], unique=True, postgresql_where=sa.text(new["where"]), postgresql_concurrently=True, if_not_exists=True)
+        op.drop_index(old["index"], table_name="associatedfile", postgresql_concurrently=True, if_exists=True)
 
 
 def upgrade():
@@ -42,10 +48,16 @@ def upgrade():
     catalog_with_store = connection.execute(sa.text("SELECT count(*) FROM associatedfile WHERE storage_backend <> 'gcs' AND store_id IS NOT NULL")).scalar()
     if catalog_with_store:
         raise RuntimeError(f"{catalog_with_store} catalog-only files name a store; set their store_id to NULL before upgrading")
-    op.create_check_constraint("ck_associatedfile_stored_has_store", "associatedfile", "storage_backend <> 'gcs' OR store_id IS NOT NULL")
+    # Store types are reserved for stored files; a catalog-only record may no longer use one as its label.
+    labelled_as_store = connection.execute(sa.text("SELECT count(*) FROM associatedfile WHERE store_id IS NULL AND storage_backend IN ('gcs', 's3')")).scalar()
+    if labelled_as_store:
+        raise RuntimeError(f"{labelled_as_store} catalog-only files are labelled with a store type (gcs, s3); relabel them, for example storage_backend = 's3-external', before upgrading")
+    op.execute("ALTER TABLE associatedfile ADD CONSTRAINT ck_associatedfile_stored_has_store CHECK (storage_backend <> 'gcs' OR store_id IS NOT NULL) NOT VALID")
     for table in ("file_versions", "upload_sessions"):
         op.alter_column(table, "store_id", existing_type=sa.String(), nullable=False)
     _replace_filename_rules(OLD, NEW)
+    with op.get_context().autocommit_block():
+        op.execute("ALTER TABLE associatedfile VALIDATE CONSTRAINT ck_associatedfile_stored_has_store")
 
 
 def downgrade():

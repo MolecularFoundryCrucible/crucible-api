@@ -28,7 +28,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 ### Changed
 
-- `POST /datasets/{dataset_mfid}/files` creates catalog-only records only: `storage_backend` `"gcs"`, the default, answers 422 `stored_file_needs_upload`. Stored files are created by uploading them.
+- `POST /datasets/{dataset_mfid}/files` creates catalog-only records only: a missing `storage_backend` or a store type (`"gcs"`, `"s3"`) answers 422 `stored_file_needs_upload`. Stored files are created by uploading them. The upgrade stops while a catalog-only record is labelled `"s3"`; relabel it first.
 - `storage_backend` of a stored file reports its store's type (`"gcs"` or `"s3"`), so files in S3 stores now show `"s3"` instead of `"gcs"`; it can be set only on catalog-only records, which refuse store types.
 - A file is stored when it has a store (`store_id`), not because of its `storage_backend` label; the filename rules and unique index for catalog-only files are keyed on `store_id`. Error messages say "stored" and "catalog-only" instead of "GCS" and "non-GCS"; their codes are unchanged.
 

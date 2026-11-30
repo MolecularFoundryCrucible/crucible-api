@@ -1226,7 +1226,7 @@ def generate_dataset_download_links(
 ):
     '''
     Returns signed download URLs (1-hour expiry) for all files in the dataset,
-    keyed by AssociatedFile mfid. Backfills missing storage_path records on the fly.
+    keyed by AssociatedFile mfid.
     '''
 
     with Session(get_engine()) as session:

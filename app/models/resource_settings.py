@@ -1,6 +1,6 @@
 from typing import Any, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.timestamps import UtcDatetime
 
@@ -12,16 +12,7 @@ class ResourceSettingsDocument(BaseModel):
     '''Settings shared by every record type that has them.'''
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    default_store_id: Optional[str] = None
-
-    @field_validator("default_store_id")
-    @classmethod
-    def configured_store(cls, value):
-        from app.config import get_settings
-
-        if value is not None and value not in {store.id for store in get_settings().storage.stores}:
-            raise ValueError(f"unknown_store: {value} is not a store on this server (see GET /storage/stores)")
-        return value
+    default_store_id: Optional[str] = Field(default=None, description="A store this server configures (see GET /storage/stores); update_settings refuses any other with unknown_store")
 
 
 class ProjectSettings(ResourceSettingsDocument):

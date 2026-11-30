@@ -1,18 +1,12 @@
 import logging
 
-from fastapi import HTTPException
-
 from app.config import get_settings
 from app.models.resource_settings import StoreWarning, unavailable_default
-from app.services.resource_settings import read_settings
+from app.services.resource_settings import read_settings, unknown_store
 from app.services.storage_downloads import StorageNotConfigured
 
 logger = logging.getLogger(__name__)
 _reported: set[str] = set()
-
-
-def unknown_store(store_id: str) -> HTTPException:
-    return HTTPException(422, {"code": "unknown_store", "store_id": store_id, "message": f"{store_id} is not a store on this server (see GET /storage/stores)"})
 
 
 def choose_store(session, dataset, requested: str | None, warnings: list[StoreWarning] | None = None):

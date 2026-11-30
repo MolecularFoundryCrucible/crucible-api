@@ -18,6 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 ### Fixed
 
+- Group memberships and platform roles are read on every request instead of being cached with the API key for up to `AUTH_CACHE_TTL` per worker: a new project or instrument can be used by its creator at once on every worker, and removals, demotions and disabled accounts apply on the next request. Only the API key lookup stays cached.
 - Ingestion requests and postprocessing runs are no longer lost when RabbitMQ is down, cannot route the message (a missing queue, a wrong routing suffix) or blocks it: the API publishes persistent messages with publisher confirms and the mandatory flag, records `published_at` once RabbitMQ takes a message, and `messaging publish-pending` sends what is still unsent. `POST /files/{file_id}/ingest` and `POST /datasets/{dataset_mfid}/postprocess` no longer answer 503 `ingestion_unavailable` or `pipeline_unavailable`; the request is kept with `published_at` null, and ingest adds a `queue_deferred` warning.
 
 ## [4.1.1] - 2026-11-25

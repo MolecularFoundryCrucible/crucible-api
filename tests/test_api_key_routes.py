@@ -282,3 +282,26 @@ def test_administrators_create_keys_for_people_and_service_accounts_with_a_recen
     as_hub(auth_as, BOB)
     client.headers.pop("Crucible-Privilege-Mode")
     assert client.post(f"/users/{ADA}/apikeys", json={"name": "nope"}).status_code == 403
+
+
+def test_a_cached_key_sees_new_memberships_and_roles_on_the_next_request(people):
+    from app.tables import AccessGroup, UserAccessGroupLink
+    from app.utils.permissions import Role
+
+    key = "crucible_fresh-memberships-key-00000000000000000000000000"
+    with Session(people) as session:
+        store_key(session, user_id(people, ADA), key)
+        session.commit()
+    first = authorize(key)
+    assert "lab" not in {group.group_name for group in first.groups} and first.platform_role is PlatformRole.NONE
+    with Session(people) as session:
+        group = AccessGroup(group_name="lab")
+        session.add(group)
+        session.commit()
+        session.add(UserAccessGroupLink(user_id=user_id(people, ADA), accessgroup_id=group.id, role=Role.OWNER.db_value))
+        ada = session.get(User, user_id(people, ADA))
+        ada.platform_role = "admin"
+        session.add(ada)
+        session.commit()
+    again = authorize(key)
+    assert "lab" in {group.group_name for group in again.groups} and again.platform_role is PlatformRole.ADMIN

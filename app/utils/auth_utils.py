@@ -25,7 +25,7 @@ from app.utils.permissions import (
     effective_role, has_global_permission, has_permission,
     resolve_authorization_context)
 from sqlmodel import Session, select
-from sqlalchemy.sql import and_, or_
+from sqlalchemy.sql import and_
 from datetime import timedelta
 
 # ====== Constants
@@ -33,8 +33,9 @@ security = HTTPBearer()
 PRIVILEGE_MODE_HEADER = "Crucible-Privilege-Mode"
 
 # ====== Auth cache
-# Positive-only cache of validated tokens -> Principal.
-# Per-worker and per-pod: a revoked/rotated key stays valid for up to the TTL.
+# Positive-only cache of validated API keys -> the user they belong to, so the key lookup is skipped.
+# The user's role and group memberships are read on every request, so grants and removals take effect
+# at once everywhere. Per-worker and per-pod: a revoked or rotated key stays valid for up to the TTL.
 _AUTH_CACHE_TTL = int(os.environ.get("AUTH_CACHE_TTL", "60"))
 _AUTH_CACHE_MAXSIZE = int(os.environ.get("AUTH_CACHE_MAXSIZE", "10000"))
 _auth_cache = TTLCache(maxsize=_AUTH_CACHE_MAXSIZE, ttl=_AUTH_CACHE_TTL)
@@ -160,34 +161,30 @@ def _authorize_user(credentials: HTTPAuthorizationCredentials) -> Principal:
 
     cache_key = _auth_cache_key(apikey)
     with _auth_cache_lock:
-        cached = _auth_cache.get(cache_key)
-    if cached is not None:
-        record_caller_activity(engine, cached.user_id, apikey)
-        return cached
-
-    api_acct = find_key(credentials, engine)  # raises 401 on invalid/expired
-
-    if api_acct is None:
-        raise HTTPException(status_code=401, detail="Invalid or expired API key.")
+        user_id = _auth_cache.get(cache_key)
+    if user_id is None:
+        user_id = find_key(credentials, engine).user_id  # raises 401 on invalid/expired
+        with _auth_cache_lock:
+            _auth_cache[cache_key] = user_id
 
     with Session(engine) as session:
-        if session.exec(select(User.id).where(User.id == api_acct.user_id, or_(User.disabled_at != None, User.pending_at != None))).first() is not None:  # noqa: E711
-            raise HTTPException(status_code=401, detail="Invalid or expired API key.")
-        result = load_principal(session, api_acct.user_id)
+        result = load_principal(session, user_id, active_only=True)
 
-    with _auth_cache_lock:
-        _auth_cache[cache_key] = result
     record_caller_activity(engine, result.user_id, apikey)
     return result
 
 
-def load_principal(session, user_id: Optional[int]) -> Principal:
-    """Build a Principal from the database. Split out of authorize_user so the
-    query is testable without an API key or a live request."""
+def load_principal(session, user_id: Optional[int], active_only: bool = False) -> Principal:
+    """Build a Principal from the database: two queries, the user's columns and their memberships.
+    With active_only, a disabled or pending user gets 401. Split out of authorize_user so the query
+    is testable without an API key or a live request."""
     from app.tables import AccessGroup, User, UserAccessGroupLink
 
-    user = session.get(User, user_id) if user_id is not None else None
-    if user is None:
+    user = session.exec(
+        select(User.id, User.unique_id, User.platform_role, User.is_service_account, User.disabled_at, User.pending_at)
+        .where(User.id == user_id)
+    ).first() if user_id is not None else None
+    if user is None or (active_only and (user.disabled_at is not None or user.pending_at is not None)):
         raise HTTPException(status_code=401, detail="Invalid or expired API key.")
 
     # One query against the link rows rather than user.accessgroups, because the

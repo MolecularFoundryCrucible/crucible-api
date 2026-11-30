@@ -52,37 +52,41 @@ operations:
       $ref: '#/channels/ingestion'
     messages:
       - $ref: '#/channels/ingestion/messages/ingestionRequested'
+    bindings:
+      amqp:
+        deliveryMode: 2
+        mandatory: true
+        timestamp: true
   sendPostprocessingRequested:
     action: send
     channel:
       $ref: '#/channels/postprocessing'
     messages:
       - $ref: '#/channels/postprocessing/messages/postprocessingRequested'
+    bindings:
+      amqp:
+        deliveryMode: 2
+        mandatory: true
+        timestamp: true
 components:
   messages:
     ingestionRequested:
       name: crucible.ingestion.requested.v1
       title: An ingestion request
       contentType: application/json
-      correlationId:
-        location: $message.header#/message_id
       payload:
         $ref: '#/components/schemas/IngestionRequested'
       bindings:
         amqp:
-          deliveryMode: 2
           messageType: crucible.ingestion.requested.v1
     postprocessingRequested:
       name: crucible.postprocessing.requested.v1
       title: A postprocessing run
       contentType: application/json
-      correlationId:
-        location: $message.header#/message_id
       payload:
         $ref: '#/components/schemas/PostprocessingRequested'
       bindings:
         amqp:
-          deliveryMode: 2
           messageType: crucible.postprocessing.requested.v1
   schemas:
     IngestionRequested:
@@ -93,7 +97,7 @@ components:
           type: string
           description: The stored object, as <bucket>/<key>.
         store_id:
-          type: [string, "null"]
+          type: string
           description: The store holding it (an id from STORAGE_STORES).
         storage_generation:
           type: string

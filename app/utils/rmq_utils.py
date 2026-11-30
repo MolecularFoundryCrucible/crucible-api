@@ -20,9 +20,10 @@ PUBLISH_TIMEOUT = 10
 
 def send_pika_message(message, exchange, routing_key, rmq_pw, message_id=None, message_type=None):
     """Publish one persistent message and return once the broker has taken it. Raises when the broker cannot
-    route it to a queue (pika.exceptions.UnroutableError: mandatory), refuses it (NackError: publisher
-    confirms), or holds the connection blocked, for example under a memory alarm, for PUBLISH_TIMEOUT
-    seconds; the callers then mark the request failed."""
+    route it to a queue (pika.exceptions.UnroutableError: mandatory), has no such exchange
+    (ChannelClosedByBroker), refuses it (NackError: publisher confirms), or holds the connection blocked,
+    for example under a memory alarm, for PUBLISH_TIMEOUT seconds; the outbox then leaves the work unsent
+    for messaging publish-pending."""
     from app.config import get_settings
 
     settings = get_settings().ingestion

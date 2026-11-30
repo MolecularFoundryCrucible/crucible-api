@@ -28,11 +28,11 @@ def _utc(value: datetime) -> datetime:
     return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
 
 
-def _route(kind: str, key: str, queue: str) -> tuple[str, str]:
+def _route(kind: str, key: str, queue) -> tuple[str, str]:
     """(exchange, routing key): the <RMQ_EXCHANGE>.<kind> topic exchange keyed by tier or pipeline, or,
-    without RMQ_EXCHANGE, the default exchange keyed by queue name (docs/asyncapi.yaml)."""
+    without RMQ_EXCHANGE, the default exchange keyed by queue name, queue() (docs/asyncapi.yaml)."""
     exchange = get_settings().ingestion.exchange
-    return (f"{exchange}.{kind}", key) if exchange else ("", queue)
+    return (f"{exchange}.{kind}", key) if exchange else ("", queue())
 
 
 def _ingestion_message(session: Session, request: IngestionRequest):
@@ -49,7 +49,7 @@ def _ingestion_message(session: Session, request: IngestionRequest):
         "ingestion_class": request.ingestion_class,
     }
     tier = get_ingestion_tier(file.size or 0)
-    return _route("ingestion", tier, f"ingestion-{get_settings().ingestion.routing_suffix}-{tier}"), f"ingestion-request:{request.id}", "crucible.ingestion.requested.v1", json.dumps(body)
+    return _route("ingestion", tier, lambda: f"ingestion-{get_settings().ingestion.routing_suffix}-{tier}"), f"ingestion-request:{request.id}", "crucible.ingestion.requested.v1", json.dumps(body)
 
 
 def _run_message(session: Session, run: PostprocessingRun):
@@ -57,7 +57,7 @@ def _run_message(session: Session, run: PostprocessingRun):
     if pipeline is None:
         return None
     body = {"run_id": run.id, "dataset_mfid": run.dataset_mfid, "dsid": run.dataset_mfid, "pipeline": run.pipeline, "parameters": run.parameters, "requested_by": run.requested_by}
-    return _route("postprocessing", pipeline.routing_key, pipeline.routing_key), f"postprocessing-run:{run.id}", "crucible.postprocessing.requested.v1", json.dumps(body)
+    return _route("postprocessing", pipeline.routing_key, lambda: pipeline.routing_key), f"postprocessing-run:{run.id}", "crucible.postprocessing.requested.v1", json.dumps(body)
 
 
 MESSAGES = {IngestionRequest: _ingestion_message, PostprocessingRun: _run_message}

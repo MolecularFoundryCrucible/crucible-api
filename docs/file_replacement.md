@@ -28,7 +28,7 @@ After a `filename_exists` conflict, clients ask the user before replacing; they 
 1. The file exists (404 `File not found`) and the caller can read its dataset (403).
 2. The caller has the `edit` permission on the dataset (403).
 3. The dataset is not pending deletion (409 `pending_deletion`).
-4. The file is stored by the API (400 `Only GCS files can be replaced; edit catalog-only records with PATCH /files/{file_id}`).
+4. The file is stored by the API, that is, it has a store (400 `Only stored files can be replaced; edit catalog-only records with PATCH /files/{file_id}`).
 5. A request with an `Idempotency-Key` already used by the caller for this dataset returns the earlier result, before the `If-Match` comparison. The key's fingerprint includes the replaced file, so reusing a key between an upload and a replacement returns 409.
 6. `If-Match`, when present, must match the file's current `etag` (412 `{"detail": {"code": "etag_mismatch", "etag": "<current>", "message": ...}}`).
 7. A missing `storage_path` is located as for downloads ([Missing storage paths](storage_downloads.md#missing-storage-paths)). When no object is found, the replacement proceeds with no previous content. A located path is saved even when the request ends at a later step.

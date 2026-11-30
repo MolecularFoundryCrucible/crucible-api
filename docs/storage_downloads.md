@@ -1,6 +1,6 @@
 # Storage locations and downloads
 
-This page specifies where the stored object of a file record may be located, and how download links and ingestion requests resolve and sign access to it. It applies to records stored by the API (`storage_backend` `"gcs"`, see [Remote file records](remote_file_records.md)).
+This page specifies where the stored object of a file record may be located, and how download links and ingestion requests resolve and sign access to it. It applies to records stored by the API, those with a store (`store_id`); see [Remote file records](remote_file_records.md#the-gcs-value).
 
 ## Object layouts
 
@@ -60,9 +60,9 @@ A download button omits the parameter (the browser saves the file under the reco
 
 `PATCH /files/{file_id}` validates the resulting record, not only the request body. For a stored record:
 
-- `storage_path` may be omitted, left unchanged, or cleared to `null` (the next download locates it again). A new value returns 422 `storage_path is assigned by the upload API for GCS files`.
+- `storage_path` may be omitted, left unchanged, or cleared to `null` (the file then has no content: downloads answer 404). A new value returns 422 `storage_path of a stored file is set by its upload`.
 - A record with a recorded `storage_generation` cannot have its `storage_path` cleared (422, same message).
-- Changing `size` or `sha256_hash` returns 422 `size and sha256_hash are determined by the stored object for GCS files`. Content changes only through an upload or a [replacement](file_replacement.md).
+- Changing `size` or `sha256_hash` returns 422 `size and sha256_hash of a stored file come from its content`. Content changes only through an upload or a [replacement](file_replacement.md).
 
 For every record, a change to `size`, `sha256_hash`, `storage_path` or `storage_backend` clears `sha256_verified_at` and `storage_crc32c`, and a change to `storage_path` or `storage_backend` clears `storage_generation`. Filename and backend changes are covered in [Remote file records](remote_file_records.md#identity-and-filenames).
 

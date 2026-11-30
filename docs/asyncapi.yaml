@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   description: |
     The messages crucible-api publishes to RabbitMQ, for the workers that consume them. With RMQ_EXCHANGE
-    set (normally to "crucible"), the API publishes to the two topic exchanges below with the routing keys
+    set to "crucible" (its only value), the API publishes to the two topic exchanges below with the routing keys
     listed in x-routing-keys. With RMQ_EXCHANGE unset it publishes the same messages to the default exchange,
     keyed by queue name (ingestion-<RMQ_ROUTING_SUFFIX>-<tier>, or the pipeline's routing key). Every message is
     persistent, JSON, and carries the AMQP properties message_id (stable for one ingestion request or

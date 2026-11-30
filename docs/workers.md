@@ -37,7 +37,7 @@ An ingestion request or postprocessing run is saved first and then published to 
 
 [asyncapi.yaml](asyncapi.yaml) is the message contract: the exchanges, routing keys, message bodies and AMQP properties the API publishes. Every message carries `message_id` (`ingestion-request:<id>` or `postprocessing-run:<id>`, the same each time the same work is sent, so a consumer can recognise a repeat), `type` (`crucible.ingestion.requested.v1` or `crucible.postprocessing.requested.v1`), `timestamp`, `content_type` `application/json` and `app_id` `crucible-api`.
 
-Where the API publishes depends on `RMQ_EXCHANGE`:
+Where the API publishes depends on `RMQ_EXCHANGE`, which is unset or `crucible` (the names the topology file declares; any other value stops the server):
 
 | `RMQ_EXCHANGE` | Ingestion | Postprocessing |
 |---|---|---|

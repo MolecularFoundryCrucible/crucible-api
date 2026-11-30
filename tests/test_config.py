@@ -82,6 +82,12 @@ def test_missing_required_lists_all_names(empty):
     assert "RMQ_ROUTING_SUFFIX" not in missing_required_settings()
 
 
+def test_only_the_exchanges_the_topology_declares_can_be_used(empty):
+    empty.setenv("RMQ_EXCHANGE", "other")
+    with pytest.raises(ConfigurationError, match="RMQ_EXCHANGE"):
+        get_settings()
+
+
 def test_secret_satisfied_by_secrets_directory_or_version(empty, tmp_path):
     for name in ("DB_SERVER", "DB_USERNAME", "DB_DATABASE"):
         empty.setenv(name, "x")

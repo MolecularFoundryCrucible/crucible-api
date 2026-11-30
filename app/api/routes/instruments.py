@@ -40,7 +40,7 @@ from app.utils.search_utils import (
 from app.utils.sql_utils import record_resource, add_or_update, assert_not_pending_deletion, touch_resource_modification_time, deletion_filter_for
 from app.models.query_params import requested_owners
 from app.utils.user_utils import owned_by_any, owners_of, resolve_create_owner, resolve_service_account_reference, resolve_user_by_identifier
-from app.utils.gcs_record_utils import write_record, instrument_record
+from app.utils.record_utils import write_record, instrument_record
 
 router = APIRouter(tags=["instruments"])
 

@@ -29,14 +29,24 @@ def _store(store_id: str) -> ObjectStore:
     store = get_settings().storage.store(store_id)
     if store is None:
         raise StoreUnavailable(store_id)
-    if store.type == "s3":
-        from app.storage.s3 import S3Store
+    return ADAPTERS[store.type](store)
 
-        return S3Store(store)
+
+def _google(store) -> ObjectStore:
     from app.storage.gcs import GoogleStore
     from app.utils.multipart_config import MultipartStorageConfig
 
     return GoogleStore(MultipartStorageConfig.from_env(), store)
+
+
+def _s3(store) -> ObjectStore:
+    from app.storage.s3 import S3Store
+
+    return S3Store(store)
+
+
+# One adapter per StoreConfig.type; the routes only use the ObjectStore interface.
+ADAPTERS = {"gcs": _google, "s3": _s3}
 
 
 get_store.cache_clear = _store.cache_clear

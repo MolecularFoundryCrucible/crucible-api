@@ -62,7 +62,7 @@ class DetailResponse(BaseModel):
 
 
 class DownloadLinkRead(BaseModel):
-    url: Optional[str] = Field(description="Signed URL, or null for files not stored in GCS (catalog-only records).")
+    url: Optional[str] = Field(description="Signed URL, or null for catalog-only records.")
     expires_in: Optional[int] = Field(description="Seconds until the URL expires; null when url is null.")
 
 

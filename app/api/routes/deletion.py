@@ -113,11 +113,11 @@ def _write_deletion_record(
     summary: Optional[dict],
 ) -> None:
     """Best-effort final record.json write for a deleted project or instrument.
-    Tests block real GCS writes, so a missing client never raises here."""
+    Tests block real storage writes, so a missing client never raises here."""
     if background_tasks is None:
         return
 
-    from app.utils.gcs_record_utils import write_record
+    from app.utils.record_utils import write_record
 
     record = {
         "unique_id": resource_id,
@@ -739,7 +739,7 @@ def hard_delete_resource_route(
     Requires force=true and resource owner or platform-admin authority.
     Datasets and samples delete immediately. Projects and instruments first
     return a preview; pass confirm=true to execute the deletion, which still
-    requires them to be empty. Stored GCS objects are not deleted.
+    requires them to be empty. Stored objects are not deleted.
     """
     if force is not True:
         raise HTTPException(status_code=422, detail="Direct deletion requires force=true.")

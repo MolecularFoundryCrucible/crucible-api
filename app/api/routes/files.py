@@ -15,19 +15,18 @@ from app.tables import (
 )
 from app.config import require_feature
 from app.general_utils import get_utc_isoformat
-from app.utils.sql_utils import assert_not_pending_deletion, deletion_filter_for, file_named, offset_page, select_readable_file, touch_resource_modification_time
+from app.utils.sql_utils import assert_not_pending_deletion, deletion_filter_for, offset_page, select_readable_file, touch_resource_modification_time
 from app.models.datasets import AssociatedFileRead, AssociatedFileUpdate
-from app.models.multipart import checked_filename
 from app.services import outbox
+from app.services.file_updates import apply_file_update
 from app.services.workers import ingest_warnings
 from app.models.ingestion import INGESTION_CLASS_PATTERN, IngestionRequestCreated, IngestWarning
 from app.models.pagination import PaginatedResponse
 from app.models.response_schemas import DownloadLinkRead, MessageResponse
-from app.api.routes.gcs_storage import _ensure_storage_path, _signed_download
 from app.api.errors import STORAGE_NOT_CONFIGURED_RESPONSE, STORE_UNAVAILABLE_RESPONSE
 from app.services.file_versions import trash_file
 from app.services.multipart import now, replace_in_progress
-from app.services.storage_downloads import StorageLocationError, resolve_storage_object
+from app.services.storage_downloads import StorageLocationError, resolve_storage_object, signed_download
 from app.storage import store_config
 
 from app.utils.auth_utils import authorize_user, permission_filter, require_permission
@@ -89,24 +88,23 @@ def get_file_download_link(
         Query(description="attachment (default) makes browsers save the file; inline asks them to display it when they can. Script-capable types (HTML, SVG, XML, +xml types, XSL) are always served as attachments."),
     ] = "attachment",
 ):
-    '''Returns a signed GCS download URL (1-hour expiry) for a single file.
-    Returns url=None for files whose storage_backend is not "gcs" (catalog-only).'''
+    '''Returns a signed download URL (1-hour expiry) for a single file.
+    Returns url=None for catalog-only files.'''
 
     with Session(get_engine()) as session:
         af, ds = _get_af_with_read_access(session, file_id, auth_res)
 
-        if af.storage_backend != "gcs":
+        if not af.is_stored:
             return {"url": None, "expires_in": None}
 
-        generation = af.storage_generation
+        generation = af.storage_version
         filename = af.filename
         file_mfid = af.mfid
         store_id = af.store_id
         dataset_mfid = ds.unique_id
-        storage_path = _ensure_storage_path(af, dataset_mfid, session)
-        session.commit()
+        storage_path = af.storage_path
 
-    url, expires_in = _signed_download(file_mfid, dataset_mfid, storage_path, generation, filename, disposition, store_id)
+    url, expires_in = signed_download(file_mfid, dataset_mfid, storage_path, generation, filename, disposition, store_id)
     return {"url": url, "expires_in": expires_in}
 
 
@@ -123,38 +121,7 @@ def update_file(
         require_permission(session, auth_res, ds.unique_id, Permission.EDIT)
         assert_not_pending_deletion(session, ds.unique_id)
 
-        changed = updates.model_dump(exclude_unset=True)
-        if "storage_backend" in changed and (changed["storage_backend"] == "gcs") != (af.storage_backend == "gcs"):
-            raise HTTPException(status_code=409, detail={"code": "storage_backend_class_change", "message": "A file cannot move between GCS and non-GCS storage"})
-        if "filename" in changed and changed["filename"] != af.filename:
-            if af.storage_backend != "gcs":
-                raise HTTPException(status_code=409, detail={"code": "filename_immutable", "message": "The filename of a non-GCS file is its identity and cannot change"})
-            try:
-                checked_filename(changed["filename"])
-            except ValueError as error:
-                raise HTTPException(status_code=422, detail=str(error)) from None
-            taken = file_named(session, af.dataset_id, changed["filename"])
-            if taken is not None:
-                raise HTTPException(status_code=409, detail={"code": "filename_exists", "file_mfid": taken.mfid, "message": "Filename already exists"})
-        if af.storage_generation is not None:
-            target_backend = changed.get("storage_backend", af.storage_backend)
-            target_path = changed.get("storage_path", af.storage_path)
-            if target_backend != "gcs" or target_path is None:
-                raise HTTPException(status_code=422, detail="storage_path is assigned by the upload API for GCS files")
-        if changed.get("storage_backend", af.storage_backend) == "gcs":
-            new_path = "storage_path" in changed and changed["storage_path"] not in (None, af.storage_path)
-            switched_with_path = af.storage_backend != "gcs" and changed.get("storage_path", af.storage_path) is not None
-            if new_path or switched_with_path:
-                raise HTTPException(status_code=422, detail="storage_path is assigned by the upload API for GCS files")
-            if any(name in changed and changed[name] != getattr(af, name) for name in ("size", "sha256_hash")):
-                raise HTTPException(status_code=422, detail="size and sha256_hash are determined by the stored object for GCS files")
-        if any(name in changed and changed[name] != getattr(af, name) for name in ("size", "sha256_hash", "storage_path", "storage_backend")):
-            af.sha256_verified_at = None
-            af.storage_crc32c = None
-        if any(name in changed and changed[name] != getattr(af, name) for name in ("storage_path", "storage_backend")):
-            af.storage_generation = None
-        for field, value in changed.items():
-            setattr(af, field, value)
+        apply_file_update(session, af, updates.model_dump(exclude_unset=True))
         session.add(af)
         touch_resource_modification_time(session, ds.unique_id)
         session.commit()
@@ -218,15 +185,16 @@ def create_file_ingestion_request(
         require_permission(session, auth_res, ds.unique_id, Permission.CREATE)
         assert_not_pending_deletion(session, ds.unique_id)
 
-        if af.storage_backend != "gcs":
+        if not af.is_stored:
             raise HTTPException(
                 status_code=400,
                 detail=f"Ingestion is not supported for storage_backend='{af.storage_backend}' files.",
             )
 
-        _ensure_storage_path(af, ds.unique_id, session)
+        if not af.storage_path:
+            raise HTTPException(status_code=404, detail="File not found in storage")
         try:
-            resolve_storage_object(store_config(af.store_id), af.storage_path, af.storage_generation, ds.unique_id)
+            resolve_storage_object(store_config(af.store_id), af.storage_path, af.storage_version, ds.unique_id)
         except StorageLocationError as error:
             logger.warning("file_location_rejected file=%s dataset=%s reason=%s", af.mfid, ds.unique_id, error.reason)
             raise HTTPException(status_code=409, detail=error.detail()) from None

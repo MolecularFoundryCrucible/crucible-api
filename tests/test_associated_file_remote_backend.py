@@ -1,6 +1,5 @@
 from unittest.mock import patch
 import pytest
-from pydantic import ValidationError
 from sqlmodel import Session, select
 from app.utils.permissions import PUBLIC_GROUP_NAME, PlatformRole, Role
 from app.tables import Resource, Dataset, AssociatedFile, AccessGroup, ResourceACL
@@ -37,7 +36,7 @@ def _make_public_dataset_with_file(db_engine, dsid, storage_path="mf-storage-pro
         session.add(ds)
         session.commit()
         session.refresh(ds)
-        af = AssociatedFile(
+        af = AssociatedFile(store_id="mf-storage-prod", 
             filename="f.txt", storage_path=storage_path, size=10,
             sha256_hash="abc123", dataset_id=ds.id,
         )
@@ -47,12 +46,12 @@ def _make_public_dataset_with_file(db_engine, dsid, storage_path="mf-storage-pro
         return af.mfid, grant_public(session, dsid)
 
 
-def test_gcs_backend_download_link_still_calls_generate_signed_url(client, db_engine, auth_as):
+def test_stored_file_download_link_is_signed(client, db_engine, auth_as):
     file_mfid, public_gid = _make_public_dataset_with_file(db_engine, "ds_pub_1")
     auth_as("0000-0000-0000-0001", groups=[(PUBLIC_GROUP_NAME, public_gid, Role.VIEWER)])
 
     with patch(
-        "app.api.routes.files._signed_download",
+        "app.api.routes.files.signed_download",
         return_value=("https://signed.example/x", 3600),
     ) as mock_sign:
         resp = client.get(f"/files/{file_mfid}/download_link")
@@ -62,7 +61,7 @@ def test_gcs_backend_download_link_still_calls_generate_signed_url(client, db_en
     mock_sign.assert_called_once()
 
 
-def test_associated_file_storage_backend_defaults_to_gcs(db_engine):
+def test_stored_file_storage_backend_column_defaults_to_gcs(db_engine):
     with Session(db_engine) as session:
         session.add(Resource(mfid="ds_model_1", resource_type="dataset", public=True))
         ds = Dataset(unique_id="ds_model_1", dataset_name="test", owner_orcid="0000-0000-0000-0001")
@@ -70,7 +69,7 @@ def test_associated_file_storage_backend_defaults_to_gcs(db_engine):
         session.commit()
         session.refresh(ds)
 
-        af_default = AssociatedFile(filename="a.txt", size=1, sha256_hash="h1", dataset_id=ds.id)
+        af_default = AssociatedFile(store_id="mf-storage-prod", filename="a.txt", size=1, sha256_hash="h1", dataset_id=ds.id)
         af_remote = AssociatedFile(
             filename="b.txt", size=2, sha256_hash="h2", dataset_id=ds.id,
             storage_backend="globus", storage_path="globus://endpoint/path/b.txt",
@@ -89,7 +88,7 @@ def test_associated_file_storage_backend_defaults_to_gcs(db_engine):
 
 def test_associated_file_create_schema_defaults_and_overrides():
     default = AssociatedFileCreate(filename="a.txt", size=1, sha256_hash="h1")
-    assert default.storage_backend == "gcs"
+    assert default.storage_backend is None
     assert default.access_note is None
 
     remote = AssociatedFileCreate(
@@ -101,14 +100,6 @@ def test_associated_file_create_schema_defaults_and_overrides():
     assert remote.storage_backend == "lawrencium"
     assert remote.storage_path == "/global/cfs/cdirs/project/b.txt"
     assert remote.access_note == "ask PI for access"
-
-    with pytest.raises(ValidationError, match="storage_path is assigned by the upload API"):
-        AssociatedFileCreate(
-            filename="c.txt",
-            size=3,
-            sha256_hash="h3",
-            storage_path="bucket/forged.txt",
-        )
 
 
 def test_associated_file_read_and_update_schemas_have_new_fields():
@@ -170,7 +161,7 @@ def test_create_update_and_read_remote_file_round_trip(client, db_engine, auth_a
     assert update_resp.json()["storage_backend"] == "globus"
 
 
-def test_non_gcs_single_file_download_link_returns_null_without_calling_gcs(client, db_engine, auth_as):
+def test_catalog_file_download_link_is_null_without_signing(client, db_engine, auth_as):
     with Session(db_engine) as session:
         session.add(Resource(mfid="ds_pub_2", resource_type="dataset", public=True))
         ds = Dataset(unique_id="ds_pub_2", dataset_name="test", public=True, owner_orcid="0000-0000-0000-0001")
@@ -190,17 +181,15 @@ def test_non_gcs_single_file_download_link_returns_null_without_calling_gcs(clie
     auth_as("0000-0000-0000-0001",
             groups=[(PUBLIC_GROUP_NAME, public_gid, Role.VIEWER)])
 
-    with patch("app.api.routes.files._signed_download") as mock_sign, \
-         patch("app.api.routes.files._ensure_storage_path") as mock_ensure:
+    with patch("app.api.routes.files.signed_download") as mock_sign:
         resp = client.get(f"/files/{file_mfid}/download_link")
 
     assert resp.status_code == 200, resp.text
     assert resp.json() == {"url": None, "expires_in": None}
     mock_sign.assert_not_called()
-    mock_ensure.assert_not_called()
 
 
-def test_non_gcs_file_in_batch_download_links_is_null(client, db_engine, auth_as):
+def test_catalog_file_in_batch_download_links_is_null(client, db_engine, auth_as):
     with Session(db_engine) as session:
         session.add(Resource(mfid="ds_pub_3", resource_type="dataset", public=True))
         ds = Dataset(unique_id="ds_pub_3", dataset_name="test", public=True, owner_orcid="0000-0000-0000-0001")
@@ -215,7 +204,7 @@ def test_non_gcs_file_in_batch_download_links_is_null(client, db_engine, auth_as
         session.commit()
         public_gid = pub.id
         session.refresh(ds)
-        gcs_af = AssociatedFile(
+        gcs_af = AssociatedFile(store_id="mf-storage-prod", 
             filename="local.txt", storage_path="mf-storage-prod/ds_pub_3/local.txt",
             size=1, sha256_hash="h_gcs", dataset_id=ds.id,
         )
@@ -234,7 +223,7 @@ def test_non_gcs_file_in_batch_download_links_is_null(client, db_engine, auth_as
     auth_as("0000-0000-0000-0001", groups=[(PUBLIC_GROUP_NAME, public_gid, Role.VIEWER)])
 
     with patch(
-        "app.api.routes.datasets._signed_download",
+        "app.api.routes.datasets.signed_download",
         return_value=("https://signed.example/local.txt", 3600),
     ):
         resp = client.get("/datasets/ds_pub_3/download_links")
@@ -245,7 +234,7 @@ def test_non_gcs_file_in_batch_download_links_is_null(client, db_engine, auth_as
     assert body[remote_mfid] is None
 
 
-def test_ingest_rejects_non_gcs_file(client, db_engine, auth_as):
+def test_ingest_rejects_catalog_file(client, db_engine, auth_as):
     with Session(db_engine) as session:
         session.add(Resource(mfid="ds_pub_4", resource_type="dataset", public=True))
         ds = Dataset(unique_id="ds_pub_4", dataset_name="test", public=True, owner_orcid="0000-0000-0000-0001")
@@ -351,7 +340,7 @@ def _writer(db_engine, auth_as, dsid):
     auth_as(user_id, groups=[(dsid, group_id)])
 
 
-def test_non_gcs_distinct_filenames_keep_identical_content(client, db_engine, auth_as):
+def test_catalog_distinct_filenames_keep_identical_content(client, db_engine, auth_as):
     _writer(db_engine, auth_as, "ds_duplicate_content")
     common = {"size": 42, "sha256_hash": "same", "storage_backend": "globus"}
     first = client.post("/datasets/ds_duplicate_content/files", json={**common, "filename": "freq_001/kpoints.json"})
@@ -360,7 +349,7 @@ def test_non_gcs_distinct_filenames_keep_identical_content(client, db_engine, au
     assert first.json()["mfid"] != second.json()["mfid"]
 
 
-def test_non_gcs_retry_ignores_storage_path_and_access_note(client, db_engine, auth_as):
+def test_catalog_retry_ignores_storage_path_and_access_note(client, db_engine, auth_as):
     _writer(db_engine, auth_as, "ds_filename_retry")
     original = {"filename": "results/result.dat", "size": 42, "sha256_hash": "first", "storage_backend": "globus",
                 "storage_path": "globus://first", "access_note": "original"}
@@ -372,7 +361,7 @@ def test_non_gcs_retry_ignores_storage_path_and_access_note(client, db_engine, a
 
 
 @pytest.mark.parametrize(("field", "replacement"), [("size", 99), ("sha256_hash", "replacement"), ("storage_backend", "lawrencium")])
-def test_non_gcs_same_filename_with_different_identity_conflicts(client, db_engine, auth_as, field, replacement):
+def test_catalog_same_filename_with_different_identity_conflicts(client, db_engine, auth_as, field, replacement):
     _writer(db_engine, auth_as, "ds_filename_conflict")
     original = {"filename": "results/result.dat", "size": 42, "sha256_hash": "first", "storage_backend": "globus", "access_note": "original"}
     created = client.post("/datasets/ds_filename_conflict/files", json=original)
@@ -385,19 +374,21 @@ def test_non_gcs_same_filename_with_different_identity_conflicts(client, db_engi
 
 
 @pytest.mark.parametrize("filename", ["", "/file", "../file", "a/../file", "a/./file", "a//file", "a/", ".", "a/\x1f", "a/\x7f"])
-def test_non_gcs_rejects_noncanonical_filenames(client, db_engine, auth_as, filename):
+def test_catalog_rejects_noncanonical_filenames(client, db_engine, auth_as, filename):
     _writer(db_engine, auth_as, "ds_bad_filename")
     response = client.post("/datasets/ds_bad_filename/files", json={"filename": filename, "size": 1, "sha256_hash": "h", "storage_backend": "globus"})
     assert response.status_code == 422, response.text
 
 
-def test_gcs_filenames_keep_legacy_shapes(client, db_engine, auth_as):
-    _writer(db_engine, auth_as, "ds_gcs_legacy")
-    response = client.post("/datasets/ds_gcs_legacy/files", json={"filename": "/home/user/run/scan.tif", "size": 1, "sha256_hash": "g"})
-    assert response.status_code == 200, response.text
+@pytest.mark.parametrize("backend", [{}, {"storage_backend": "gcs"}, {"storage_backend": "s3"}])
+def test_stored_files_are_created_by_uploading_not_by_cataloging(client, db_engine, auth_as, backend):
+    _writer(db_engine, auth_as, "ds_stored_record")
+    response = client.post("/datasets/ds_stored_record/files", json={"filename": "scan.tif", "size": 1, "sha256_hash": "g", **backend})
+    assert (response.status_code, response.json()["detail"]["code"]) == (422, "stored_file_needs_upload")
+    assert client.get("/datasets/ds_stored_record/files").json() == []
 
 
-def test_non_gcs_database_enforces_unique_canonical_filenames(db_engine):
+def test_catalog_database_enforces_unique_canonical_filenames(db_engine):
     from sqlalchemy.exc import IntegrityError
     with Session(db_engine) as session:
         ds = Dataset(unique_id="ds_db_constraints", dataset_name="test")
@@ -413,20 +404,25 @@ def test_non_gcs_database_enforces_unique_canonical_filenames(db_engine):
             with pytest.raises(IntegrityError):
                 session.commit()
             session.rollback()
-        session.add(AssociatedFile(filename="same", storage_backend="gcs", size=1, sha256_hash="5", dataset_id=ds.id))
+        session.add(AssociatedFile(store_id="mf-storage-prod", filename="same", storage_backend="gcs", size=1, sha256_hash="5", dataset_id=ds.id))
         session.commit()
 
 
 def test_patch_guards_file_identity(client, db_engine, auth_as):
     _writer(db_engine, auth_as, "ds_patch_identity")
     remote = client.post("/datasets/ds_patch_identity/files", json={"filename": "dir/file", "size": 1, "sha256_hash": "h", "storage_backend": "globus"}).json()["mfid"]
-    gcs = client.post("/datasets/ds_patch_identity/files", json={"filename": "a.tif", "size": 1, "sha256_hash": "g"}).json()["mfid"]
-    client.post("/datasets/ds_patch_identity/files", json={"filename": "b.tif", "size": 1, "sha256_hash": "g2"})
+    with Session(db_engine) as session:
+        dataset_id = session.exec(select(Dataset.id).where(Dataset.unique_id == "ds_patch_identity")).one()
+        stored = [AssociatedFile(store_id="mf-storage-prod", dataset_id=dataset_id, filename=name, size=1, sha256_hash=digest, storage_path=f"mf-storage-prod/ds_patch_identity/{name}") for name, digest in (("a.tif", "g"), ("b.tif", "g2"))]
+        session.add_all(stored)
+        session.commit()
+        gcs = stored[0].mfid
     renamed = client.patch(f"/files/{remote}", json={"filename": "other/file"})
     assert (renamed.status_code, renamed.json()["detail"]["code"]) == (409, "filename_immutable")
     assert client.patch(f"/files/{remote}", json={"filename": "dir/file"}).status_code == 200
-    switched = client.patch(f"/files/{remote}", json={"storage_backend": "gcs"})
-    assert (switched.status_code, switched.json()["detail"]["code"]) == (409, "storage_backend_class_change")
+    for store_type in ("gcs", "s3"):
+        switched = client.patch(f"/files/{remote}", json={"storage_backend": store_type})
+        assert (switched.status_code, switched.json()["detail"]["code"]) == (409, "storage_backend_class_change")
     assert client.patch(f"/files/{remote}", json={"storage_backend": "lawrencium"}).status_code == 200
     clash = client.patch(f"/files/{gcs}", json={"filename": "b.tif"})
     assert (clash.status_code, clash.json()["detail"]["code"]) == (409, "filename_exists")

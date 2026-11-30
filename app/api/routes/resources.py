@@ -52,7 +52,7 @@ from app.utils.permissions import (
     has_permission,
 )
 from app.utils.sql_utils import add_or_update, set_public, sql_create_resource_acl, touch_resource_modification_time
-from app.utils.gcs_record_utils import dataset_record, sample_record, write_metadata, write_record
+from app.utils.record_utils import dataset_record, sample_record, write_metadata, write_record
 from app.utils.link_utils import fetch_readable_links
 from app.utils.project_utils import resolve_project_identifiers, resolve_project_reference
 from app.utils.user_utils import identity_group_of, identity_group_owner, close_pending_join_requests, owner_fields, owner_unique_id, owners_of, person_by_reference, resolve_user_by_identifier

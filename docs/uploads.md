@@ -137,12 +137,7 @@ When a store is removed from `STORAGE_STORES`, its files keep their store id: th
 
 ### Moving from the single-store settings
 
-Files stored by earlier releases have no store recorded and answer 503 `store_unavailable` until they get one:
-
-1. Replace the retired settings with `STORAGE_STORES`, one store for the existing bucket.
-2. Run the release's migrations.
-3. Run `python -m app.cli files assign-store --store <id>`, then again with `--commit`: it records the store on every stored file, file version and upload session without one.
-4. Run `python -m app.cli files backfill-locations --store <id>` (see [Missing storage paths](storage_downloads.md#missing-storage-paths)), then again with `--commit`.
+An installation still on the single-store settings (before 4.1.0) upgrades through 4.1.x first: 4.1.x has the `files assign-store` and `files backfill-locations` commands that record a store, and the location of files from before multipart uploads, on existing rows ([4.1.x docs](https://github.com/MolecularFoundryCrucible/crucible-api/blob/v4.1.1/docs/uploads.md#moving-from-the-single-store-settings)). Later releases require a store on every stored file, file version and upload session, and their migration stops with the counts of rows that have none.
 
 ## Google Cloud Storage
 
@@ -159,7 +154,7 @@ Google's S3 interface is not supported, because it does not check part or whole-
 
 Part URLs are presigned with SigV4 and bind the part's CRC32C and length (`x-amz-checksum-crc32c` and `Content-Length`, both returned as headers to send), so the store refuses a part with other content. Many S3 servers do not report a whole-object CRC32C, so the API combines the authorized part checksums and sizes and compares the result with the completion claim. When the store lists each part's own CRC32C (Versity S3 Gateway does; SeaweedFS 4.51 does not), the API first compares those with the authorized values; otherwise the check depends on the store enforcing the signed checksum. A store is supported only if `storage check` passes on it.
 
-Signed URLs embed the store's `public_url`: a client that reaches the store by another address receives signature errors. Objects are recorded with `storage_backend` `"gcs"`, which means "stored by the API" on every backend ([Remote file records](remote_file_records.md)). The Docker Compose bundle and external S3 stores are covered in the [installation guide](https://github.com/MolecularFoundryCrucible/crucible-selfhost/blob/main/compose/docs/storage.md).
+Signed URLs embed the store's `public_url`: a client that reaches the store by another address receives signature errors. Uploaded files are recorded with their store (`store_id`) and report the store's type as `storage_backend` (`"gcs"` or `"s3"`; [Remote file records](remote_file_records.md#the-gcs-value)). The Docker Compose bundle and external S3 stores are covered in the [installation guide](https://github.com/MolecularFoundryCrucible/crucible-selfhost/blob/main/compose/docs/storage.md).
 
 ## Operations
 

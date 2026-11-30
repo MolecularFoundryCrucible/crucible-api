@@ -28,13 +28,13 @@ After a `filename_exists` conflict, clients ask the user before replacing; they 
 1. The file exists (404 `File not found`) and the caller can read its dataset (403).
 2. The caller has the `edit` permission on the dataset (403).
 3. The dataset is not pending deletion (409 `pending_deletion`).
-4. The file is stored by the API (400 `Only GCS files can be replaced; edit catalog-only records with PATCH /files/{file_id}`).
+4. The file is stored by the API, that is, it has a store (400 `Only stored files can be replaced; edit catalog-only records with PATCH /files/{file_id}`).
 5. A request with an `Idempotency-Key` already used by the caller for this dataset returns the earlier result, before the `If-Match` comparison. The key's fingerprint includes the replaced file, so reusing a key between an upload and a replacement returns 409.
 6. `If-Match`, when present, must match the file's current `etag` (412 `{"detail": {"code": "etag_mismatch", "etag": "<current>", "message": ...}}`).
-7. A missing `storage_path` is located as for downloads ([Missing storage paths](storage_downloads.md#missing-storage-paths)). When no object is found, the replacement proceeds with no previous content. A located path is saved even when the request ends at a later step.
+7. A file without `storage_path` has no content ([Missing storage paths](storage_downloads.md#missing-storage-paths)); its replacement proceeds with no previous content to keep.
 8. No other replacement of the file is in progress, that is, no session for it that is neither terminal nor expired (409 `{"detail": {"code": "replace_in_progress", "upload_id": "...", "message": ...}}`).
 9. When the file has a `storage_path`, the request's `sha256_hash` and `size` equal the file's, and its hash is trusted (no `storage_generation`, or `sha256_verified_at` set), the route returns state `completed` with `existing_file` and creates no session.
-10. Size limits and quotas are those of a new upload. The session records the file and its `etag` after step 7.
+10. Size limits and quotas are those of a new upload. The session records the file and its `etag` as checked in step 6.
 
 ## Completion
 

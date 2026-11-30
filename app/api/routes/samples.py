@@ -44,7 +44,7 @@ from app.utils.search_utils import (
 )
 from app.utils.sql_utils import is_public, public_grant_exists, record_resource, assert_mfid_available, assert_parent_accepts_assignment, deletion_filter_for, select_active, create_standard_acls, touch_resource_modification_time, set_public, offset_page
 
-from app.utils.gcs_record_utils import write_record, sample_record
+from app.utils.record_utils import write_record, sample_record
 from app.models.query_params import requested_owners
 from app.utils.user_utils import owned_by_any, owner_fields, owner_unique_id, owners_of, resolve_create_owner
 from app.models.response_schemas import MessageResponse

@@ -252,13 +252,29 @@ class ThumbnailPreviewRead(SQLModel):
     mime_type: Literal["image/jpeg"] = "image/jpeg"
 
 
-def file_etag(storage_path, storage_generation, sha256_hash, size):
-    identity = f"{storage_path or ''}|{storage_generation or ''}|{sha256_hash}|{size}"
+def file_etag(storage_path, storage_version, sha256_hash, size):
+    identity = f"{storage_path or ''}|{storage_version or ''}|{sha256_hash}|{size}"
     return '"' + hashlib.sha256(identity.encode()).hexdigest()[:32] + '"'
 
 
-def validate_non_gcs_filename(value: str) -> str:
-    """A non-GCS filename is the file's identity in its dataset, and clients rebuild datasets on disk from it."""
+def stored_backend(store_id: Optional[str]) -> Optional[str]:
+    """The storage_backend a stored file reports: its store's type. None for a catalog-only file, or a
+    store this server does not configure."""
+    from app.config import get_settings
+
+    store = get_settings().storage.store(store_id) if store_id else None
+    return store.type if store else None
+
+
+def is_store_type(storage_backend: Optional[str]) -> bool:
+    """Whether a storage_backend names a store type, which only stored files report."""
+    from app.storage.registry import STORE_TYPES
+
+    return storage_backend in STORE_TYPES
+
+
+def validate_catalog_filename(value: str) -> str:
+    """A catalog-only filename is the file's identity in its dataset, and clients rebuild datasets on disk from it."""
     if not value:
         raise ValueError("filename must not be empty")
     if any(ord(character) <= 0x1F or ord(character) == 0x7F for character in value):
@@ -271,31 +287,26 @@ def validate_non_gcs_filename(value: str) -> str:
 
 
 class AssociatedFileCreate(SQLModel):
-    '''Fields required to attach an associated file to a dataset.
-    filename should be in the format {cloud-bucket}/{path-to-file}
-    Ingestion is currently only supported for files in the crucible-uploads cloud-bucket.
-    storage_backend defaults to "gcs"; any other value marks this as a catalog-only
-    reference to a file living outside GCS (e.g. an HPC partition or Globus path) —
-    Crucible does not verify existence or broker access for non-gcs files.
-    For non-gcs files, filename must be a canonical relative POSIX path: no leading,
-    trailing, or repeated "/", no "." or ".." components, and no ASCII control characters.
+    '''A catalog-only record of a file kept outside this server's storage, such as on an HPC file system
+    or behind Globus. Crucible does not verify that it exists or give access to it. storage_backend names
+    where it is; "gcs" is refused, since stored files are created by uploading them. filename must be a
+    canonical relative POSIX path: no leading, trailing, or repeated "/", no "." or ".." components, and
+    no ASCII control characters.
     '''
     filename: str
     size: int
     sha256_hash: str
-    storage_backend: str = "gcs"
+    storage_backend: Optional[str] = Field(default=None, description="Where the file is kept, such as globus or nersc-perlmutter. Required; store types (gcs, s3) are refused.")
     storage_path: Optional[str] = Field(
         default=None,
-        description="Backend-specific location for a non-GCS catalog-only file.",
+        description="Where the file is, such as a file system path or a Globus URI.",
     )
     access_note: Optional[str] = None
 
     @model_validator(mode="after")
     def validate_storage_path(self):
-        if self.storage_backend == "gcs" and self.storage_path is not None:
-            raise ValueError("storage_path is assigned by the upload API for GCS files")
-        if self.storage_backend != "gcs":
-            validate_non_gcs_filename(self.filename)
+        if self.storage_backend is not None and not is_store_type(self.storage_backend):
+            validate_catalog_filename(self.filename)
         return self
 
 
@@ -310,19 +321,18 @@ class AssociatedFileRead(SQLModel):
     access_note: Optional[str] = None
     size: int
     sha256_hash: str
-    storage_generation: Optional[str] = Field(default=None, exclude=True)
-    store_id: Optional[str] = Field(default=None, description="The store holding a stored file (see GET /storage/stores); null for a catalog-only record, or a stored file whose store has not been recorded yet.")
+    storage_version: Optional[str] = Field(default=None, exclude=True)
+    store_id: Optional[str] = Field(default=None, description="The store holding a stored file (see GET /storage/stores); null for a catalog-only record.")
+
+    @model_validator(mode="after")
+    def report_the_store_type(self):
+        self.storage_backend = stored_backend(self.store_id) or self.storage_backend
+        return self
 
     @computed_field
     @property
     def etag(self) -> str:
-        return file_etag(self.storage_path, self.storage_generation, self.sha256_hash, self.size)
-
-    @model_validator(mode="after")
-    def catalog_records_have_no_store(self):
-        if self.storage_backend != "gcs":
-            self.store_id = None
-        return self
+        return file_etag(self.storage_path, self.storage_version, self.sha256_hash, self.size)
 
 
 class DeletedFileRead(SQLModel):

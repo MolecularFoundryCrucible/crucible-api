@@ -1,6 +1,6 @@
 # Storage locations and downloads
 
-This page specifies where the stored object of a file record may be located, and how download links and ingestion requests resolve and sign access to it. It applies to records stored by the API (`storage_backend` `"gcs"`, see [Remote file records](remote_file_records.md)).
+This page specifies where the stored object of a file record may be located, and how download links and ingestion requests resolve and sign access to it. It applies to records stored by the API, those with a store (`store_id`); see [Remote file records](remote_file_records.md#the-gcs-value).
 
 ## Object layouts
 
@@ -26,7 +26,7 @@ A failure returns 409 `{"detail": {"code": "storage_location_invalid", "reason":
 
 ## Missing storage paths
 
-A stored record without `storage_path`, such as one registered through `POST /datasets/{dataset_mfid}/files` (which refuses a client `storage_path` for stored records), is located on its first download, ingestion request or replacement. The API lists `{dataset_mfid}/` in the bucket of the file's store, skipping `{dataset_mfid}/_files/`, and takes `{dataset_mfid}/{filename}` when it exists, otherwise the single key that ends in `/` followed by the filename's basename. The path found is saved on the record before the URL is signed; the location rule then applies. No match returns 404, several matches return 409. Records are located this way only in a `gcs` store; otherwise a record without `storage_path` returns 404. `python -m app.cli files backfill-locations --store <id>` records these locations ahead of time, with the object's generation; `--generations` also records the generation of files that have a path but none, so cleanup may delete their content once they are replaced or deleted. It reports by default, writes with `--commit`, and lists the files where several objects or none match. The lookup is retired once the backfill has run.
+A stored record without `storage_path` has no content: its download link, the dataset's download links (`null`) and an ingestion request answer 404 "File not found in storage". Such records come from before multipart uploads, when a file was registered first and placed later; stored records are now created only by uploading. Replacing such a file gives it content.
 
 ## Download links
 
@@ -60,9 +60,9 @@ A download button omits the parameter (the browser saves the file under the reco
 
 `PATCH /files/{file_id}` validates the resulting record, not only the request body. For a stored record:
 
-- `storage_path` may be omitted, left unchanged, or cleared to `null` (the next download locates it again). A new value returns 422 `storage_path is assigned by the upload API for GCS files`.
+- `storage_path` may be omitted, left unchanged, or cleared to `null` (the file then has no content: downloads answer 404). A new value returns 422 `storage_path of a stored file is set by its upload`.
 - A record with a recorded `storage_generation` cannot have its `storage_path` cleared (422, same message).
-- Changing `size` or `sha256_hash` returns 422 `size and sha256_hash are determined by the stored object for GCS files`. Content changes only through an upload or a [replacement](file_replacement.md).
+- Changing `size` or `sha256_hash` returns 422 `size and sha256_hash of a stored file come from its content`. Content changes only through an upload or a [replacement](file_replacement.md).
 
 For every record, a change to `size`, `sha256_hash`, `storage_path` or `storage_backend` clears `sha256_verified_at` and `storage_crc32c`, and a change to `storage_path` or `storage_backend` clears `storage_generation`. Filename and backend changes are covered in [Remote file records](remote_file_records.md#identity-and-filenames).
 

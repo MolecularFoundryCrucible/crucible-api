@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
 from app.models.datasets import DatasetCreate, DatasetRead, DatasetResponse
-from app.utils.gcs_record_utils import dataset_record
+from app.utils.record_utils import dataset_record
 
 
 def test_source_folder_is_not_in_dataset_api_schemas():

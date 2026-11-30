@@ -5,6 +5,7 @@ from pgvector.sqlalchemy import Vector
 from sqlalchemy import JSON, Boolean, Column, CheckConstraint, UniqueConstraint, BigInteger, DateTime, ForeignKey, Integer, false, func, Index, text, Text, String
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.ext.hybrid import hybrid_property
 from sqlmodel import Field, SQLModel, Relationship
 from mfid import mfid
 from app.config import ORCID_ISSUERS
@@ -40,8 +41,8 @@ class Thumbnail(SQLModel, table=True):
     dataset: "Dataset" = Relationship(back_populates="thumbnails")
 
 
-NON_GCS_FILENAME_PATH_CHECK = (
-    "storage_backend = 'gcs' OR ("
+CATALOG_FILENAME_PATH_CHECK = (
+    "store_id IS NOT NULL OR ("
     "filename <> '' AND filename NOT LIKE '/%' AND filename NOT LIKE '%/' "
     "AND filename NOT LIKE '%//%' AND filename NOT IN ('.', '..') "
     "AND filename NOT LIKE './%' AND filename NOT LIKE '../%' "
@@ -51,37 +52,50 @@ NON_GCS_FILENAME_PATH_CHECK = (
 
 
 class AssociatedFile(SQLModel, table=True):
+    """A file of a dataset: stored, with content in the store its store_id names, or catalog-only (no
+    store), a record of a file kept elsewhere."""
+    model_config = ConfigDict(ignored_types=(hybrid_property,))
     __table_args__ = (
-        CheckConstraint(NON_GCS_FILENAME_PATH_CHECK, name="ck_associatedfile_non_gcs_filename_path"),
+        CheckConstraint(CATALOG_FILENAME_PATH_CHECK, name="ck_associatedfile_catalog_filename_path"),
         CheckConstraint(
-            "storage_backend = 'gcs' OR filename !~ E'[\\x01-\\x1F\\x7F]'",
-            name="ck_associatedfile_non_gcs_filename_controls",
+            "store_id IS NOT NULL OR filename !~ E'[\\x01-\\x1F\\x7F]'",
+            name="ck_associatedfile_catalog_filename_controls",
         ).ddl_if(dialect="postgresql"),
         CheckConstraint(
-            "storage_backend = 'gcs' OR filename NOT GLOB '*[' || char(1) || '-' || char(31) || char(127) || ']*'",
-            name="ck_associatedfile_non_gcs_filename_controls_sqlite",
+            "store_id IS NOT NULL OR filename NOT GLOB '*[' || char(1) || '-' || char(31) || char(127) || ']*'",
+            name="ck_associatedfile_catalog_filename_controls_sqlite",
         ).ddl_if(dialect="sqlite"),
         Index(
-            "uq_associatedfile_non_gcs_dataset_filename", "dataset_id", "filename", unique=True,
-            postgresql_where=text("storage_backend <> 'gcs'"), sqlite_where=text("storage_backend <> 'gcs'"),
+            "uq_associatedfile_catalog_dataset_filename", "dataset_id", "filename", unique=True,
+            postgresql_where=text("store_id IS NULL"), sqlite_where=text("store_id IS NULL"),
         ),
+        CheckConstraint("storage_backend <> 'gcs' OR store_id IS NOT NULL", name="ck_associatedfile_stored_has_store"),
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     mfid: str = Field(default_factory=get_mfid_value, unique=True, index=True)
-    filename: str                        # path within the dataset; a canonical relative path for non-GCS files
-    storage_path: Optional[str] = None  # GCS bucket/blob path when storage_backend="gcs"; a backend-specific location string otherwise
-    storage_backend: str = Field(default="gcs")  # "gcs" triggers signed-URL generation; any other value is catalog-only
-    access_note: Optional[str] = None    # how to access this file when there's no self-service path (non-gcs backends)
+    filename: str                        # path within the dataset; a canonical relative path for catalog-only files
+    storage_path: Optional[str] = None  # {bucket}/{key} for a stored file; a free-form location for a catalog-only one
+    storage_backend: str = Field(default="gcs")  # "gcs" on every stored file (responses show the store's type instead, and ck_associatedfile_stored_has_store relies on it); a free-text label on catalog-only ones
+    access_note: Optional[str] = None    # how to access a catalog-only file, which has no self-service path
     size: int = Field(sa_column=Column(BigInteger()))
     sha256_hash: str
-    storage_generation: Optional[str] = None
+    storage_version: Optional[str] = Field(default=None, sa_column=Column("storage_generation", String))  # the column keeps its earlier name
     storage_crc32c: Optional[str] = None
     sha256_verified_at: Optional[datetime] = Field(default=None, sa_column=Column(DateTime(timezone=True)))
-    store_id: Optional[str] = None  # the store holding a stored file (STORAGE_STORES id); null until files assign-store records it
+    store_id: Optional[str] = None  # the STORAGE_STORES id holding a stored file; null for catalog-only records
     dataset_id: int = Field(foreign_key="dataset.id")
     dataset: "Dataset" = Relationship(back_populates='associated_files')
     ingestion_requests: List["IngestionRequest"] = Relationship(back_populates="associated_file")
+
+    @hybrid_property
+    def is_stored(self) -> bool:
+        return self.store_id is not None
+
+    @is_stored.inplace.expression
+    @classmethod
+    def _is_stored(cls):
+        return cls.store_id.is_not(None)
 
 
 class DatasetLink(SQLModel, table = True):
@@ -820,7 +834,7 @@ class FileVersion(SQLModel, table=True):
     file_mfid: str = Field(index=True)
     dataset_mfid: str
     storage_path: str
-    storage_generation: Optional[str] = None
+    storage_version: Optional[str] = Field(default=None, sa_column=Column("storage_generation", String))  # the column keeps its earlier name
     size: int = Field(sa_column=Column(BigInteger(), nullable=False))
     sha256_hash: str
     storage_crc32c: Optional[str] = None
@@ -832,7 +846,7 @@ class FileVersion(SQLModel, table=True):
     attempts: int = Field(default=0, sa_column=Column(Integer(), nullable=False, server_default="0"))
     failure_code: Optional[str] = None
     filename: Optional[str] = None
-    store_id: Optional[str] = None
+    store_id: str = Field(sa_column=Column(String, nullable=False))
     ingestion_requests: Optional[list[dict[str, Any]]] = Field(default=None, sa_column=Column(JSON().with_variant(JSONB(), "postgresql")))
 
 
@@ -857,7 +871,7 @@ class UploadSession(SQLModel, table=True):
     size: Optional[int] = Field(default=None, sa_column=Column(BigInteger()))
     protocol: Optional[str] = None
     bucket: Optional[str] = None
-    store_id: Optional[str] = None
+    store_id: str = Field(sa_column=Column(String, nullable=False))
     provider_upload_id: Optional[str] = None
     state: Optional[str] = None
     part_size: Optional[int] = Field(default=None, sa_column=Column(BigInteger()))
@@ -868,7 +882,7 @@ class UploadSession(SQLModel, table=True):
     result_file_mfid: Optional[str] = None
     replace_file_mfid: Optional[str] = Field(default=None, index=True)
     replace_base_etag: Optional[str] = None
-    storage_generation: Optional[str] = None
+    storage_version: Optional[str] = Field(default=None, sa_column=Column("storage_generation", String))  # the column keeps its earlier name
     failure_code: Optional[str] = None
     lease_owner: Optional[str] = None
     version: Optional[int] = None

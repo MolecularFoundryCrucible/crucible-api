@@ -9,7 +9,6 @@ from sqlalchemy.sql import and_, exists
 from sqlmodel import Session, select
 
 from app.services import instrument_members
-from app.utils.auth_utils import forget_cached_keys
 from app.api.dependencies import get_engine
 from app.api.path_params import ResourceMfid
 from app.general_utils import get_utc_datetime
@@ -1140,9 +1139,6 @@ def transfer_ownership(mfid: str, body: TransferOwnershipRequest,
         elif resource.resource_type == "instrument":
             instrument = session.exec(select(Instrument).where(Instrument.unique_id == mfid)).one()
             previous_owner = instrument_members.transfer_ownership(session, instrument, new_owner)
-            for person in (new_owner, previous_owner):
-                if person is not None:
-                    forget_cached_keys(session, person.id)
         else:
             previous_owner = _transfer_resource_owner_acl(session, resource, mfid, new_owner)
 

@@ -109,18 +109,15 @@ def test_making_a_service_account_an_administrator_needs_a_recent_browser_sign_i
     assert _role_events(db_engine) == []
 
 
-def test_a_role_change_is_recorded_and_drops_the_cached_keys(db_engine, monkeypatch):
+def test_a_role_change_is_recorded_once(db_engine):
     _seed(db_engine)
-    forgotten = []
-    monkeypatch.setattr("app.api.routes.service_accounts.forget_cached_keys", lambda session, user_id: forgotten.append(user_id))
     admin = _fresh_session_admin(db_engine)
     target = internal_id(db_engine, "0tp5sa0ne00000000000000001")
     update_service_account_platform_role("0tp5sa0ne00000000000000001", ServiceAccountPlatformRoleUpdate(platform_role="admin"), admin)
     update_service_account_platform_role("0tp5sa0ne00000000000000001", ServiceAccountPlatformRoleUpdate(platform_role="admin"), admin)
-    assert forgotten == [target]
     assert _role_events(db_engine) == [(target, admin.internal_user_id)]
     update_service_account_platform_role("0tp5sa0ne00000000000000001", ServiceAccountPlatformRoleUpdate(platform_role="none"), Principal(user_id="admin", platform_role=PlatformRole.ADMIN))
-    assert forgotten == [target, target] and len(_role_events(db_engine)) == 2
+    assert len(_role_events(db_engine)) == 2
 
 
 @pytest.mark.parametrize("role", ["none", "contributor", "admin"])

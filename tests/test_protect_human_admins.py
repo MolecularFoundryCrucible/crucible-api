@@ -80,16 +80,13 @@ def test_stale_hub_session_is_asked_to_sign_in_again(client, auth_as, people):
     assert role(client, PERSON, "contributor").status_code == 200
 
 
-def test_role_change_is_recorded_and_drops_cached_keys(client, auth_as, people, monkeypatch):
-    forgotten = []
-    monkeypatch.setattr("app.api.routes.users.forget_cached_keys", lambda session, user_id: forgotten.append(user_id))
+def test_role_change_is_recorded(client, auth_as, people):
     as_hub(auth_as, client)
     assert role(client, OTHER_ADMIN, "contributor").status_code == 200
     with Session(people) as session:
         demoted = session.exec(select(User).where(User.unique_id == OTHER_ADMIN)).one()
         actor = session.exec(select(User.id).where(User.unique_id == ADMIN)).one()
         event = session.exec(select(AuthEvent)).one()
-    assert forgotten == [demoted.id]
     assert (event.event, event.user_id, event.actor_user_id) == ("role_changed", demoted.id, actor)
 
 

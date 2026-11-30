@@ -175,9 +175,8 @@ def _authorize_user(credentials: HTTPAuthorizationCredentials) -> Principal:
 
 
 def load_principal(session, user_id: Optional[int], active_only: bool = False) -> Principal:
-    """Build a Principal from the database: two queries, the user's columns and their memberships.
-    With active_only, a disabled or pending user gets 401. Split out of authorize_user so the query
-    is testable without an API key or a live request."""
+    """Build a Principal from the database in two queries, the user's columns and their memberships.
+    With active_only, a disabled or pending user gets 401."""
     from app.tables import AccessGroup, User, UserAccessGroupLink
 
     user = session.exec(
@@ -214,8 +213,7 @@ def load_principal(session, user_id: Optional[int], active_only: bool = False) -
         groups.append(GroupMembership(id=public_id, group_name=PUBLIC_GROUP_NAME,
                                       role=Role.VIEWER, group_type=AccessGroupType.SYSTEM.value))
 
-    # Materialize to plain, immutable data so the cached value is safe to share
-    # across threads and doesn't depend on the closed session.
+    # Plain, immutable data that does not depend on the closed session.
     return Principal(
         user_id=user.unique_id,
         internal_user_id=user.id,

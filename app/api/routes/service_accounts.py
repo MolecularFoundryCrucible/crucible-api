@@ -114,7 +114,6 @@ def update_service_account_platform_role(
             session.add(user)
             record_event(session, AuthEventType.ROLE_CHANGED, user=user, actor=caller_row(session, auth_res))
             session.commit()
-            forget_cached_keys(session, user.id)
             session.refresh(user)
         return _service_account_admin_detail(session, user)
 

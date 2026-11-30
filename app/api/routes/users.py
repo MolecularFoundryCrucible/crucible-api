@@ -613,7 +613,6 @@ def update_user_platform_role(
         session.add(user)
         record_event(session, AuthEventType.ROLE_CHANGED, user=user, actor=caller_row(session, auth_res))
         session.commit()
-        forget_cached_keys(session, user.id)
         session.refresh(user)
         key_status = _admin_key_status(session, auth_res, user)
         return _user_read(auth_res, user, key_status=key_status, with_capabilities=True)
@@ -674,8 +673,8 @@ def reject_user(user_ref: UserRef, auth_res: Annotated[Principal, Depends(author
 
 @router.post("/users/{user_ref}/disable", response_model=UserRead, responses={401: {"description": "A Hub session needs a recent sign-in to change a human administrator"}, 409: {"description": "This is the last active human platform administrator"}})
 def disable_user(user_ref: UserRef, auth_res: Annotated[Principal, Depends(authorize_user)]):
-    """Switch an account off: every sign-in, API key and Hub session stops working. Other server
-    workers honor it within the API key cache lifetime. Platform administrators only."""
+    """Switch an account off: every sign-in, API key and Hub session stops working on the next
+    request. Platform administrators only."""
     with Session(get_engine()) as session:
         user = _account_to_switch(session, user_ref, auth_res)
         if user.disabled_at is None:
@@ -692,7 +691,6 @@ def disable_user(user_ref: UserRef, auth_res: Annotated[Principal, Depends(autho
             void_links(session, user)
             record_event(session, AuthEventType.DISABLED, user=user, actor=caller_row(session, auth_res))
             session.commit()
-            forget_cached_keys(session, user.id)
         session.refresh(user)
         return _user_read(auth_res, user, key_status=_admin_key_status(session, auth_res, user), with_capabilities=True)
 

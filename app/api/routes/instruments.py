@@ -26,7 +26,7 @@ from app.services.instrument_members import (
 from app.services.resource_access import may_view_members, record_roles
 from app.services.resource_details import ResourceDetailOptions, load_instrument_detail
 from app.utils.auth_utils import (
-    authorize_user, fetch_acl_rows, forget_cached_keys, require_grant, require_permission)
+    authorize_user, fetch_acl_rows, require_grant, require_permission)
 from app.services.resource_pagination import (
     ResourcePaginationSpec, execute_resource_page, prepare_resource_pagination)
 from app.utils.instrument_utils import assert_instrument_id_available, get_instrument_or_404
@@ -338,7 +338,6 @@ def create_instrument(auth_res: Annotated[Principal, Depends(authorize_user)], i
         members = create_members_group(session, db_instrument.unique_id, owner_user)
 
         session.commit()
-        forget_cached_keys(session, owner_user.id)
         caller = auth_res
         if auth_res.is_user(owner_user):
             caller = replace(auth_res, groups=auth_res.groups + (GroupMembership(
@@ -612,7 +611,6 @@ def add_instrument_user(
         session.add(UserAccessGroupLink(user_id=user.id, accessgroup_id=group.id, role=target.db_value))
         touch_resource_modification_time(session, instrument_mfid)
         session.commit()
-        forget_cached_keys(session, user.id)
         return load_members(session, auth_res, instrument_mfid)
 
 
@@ -643,7 +641,6 @@ def set_instrument_user_role(
         session.add(link)
         touch_resource_modification_time(session, instrument_mfid)
         session.commit()
-        forget_cached_keys(session, user.id)
         return load_members(session, auth_res, instrument_mfid)
 
 
@@ -674,7 +671,6 @@ def remove_instrument_user(
         session.delete(link)
         touch_resource_modification_time(session, instrument_mfid)
         session.commit()
-        forget_cached_keys(session, user.id)
         return load_members(session, auth_res, instrument_mfid)
 
 

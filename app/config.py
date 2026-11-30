@@ -521,10 +521,13 @@ class IngestionSettings(SettingsGroup):
     port: int = 5672
     user: str | None = None
     routing_suffix: str | None = None
+    exchange: Literal["crucible"] | None = Field(None, description="crucible: publish to the topic exchanges crucible.ingestion and crucible.postprocessing, which rabbitmq/10-crucible-api.json declares; unset: publish to the default exchange keyed by queue name.")
     password: SecretStr | None = Field(None, validation_alias="RABBITMQ_DEFAULT_PW")
 
     def problems(self, settings: "Settings") -> list[str]:
-        return self.missing("host", "user", "routing_suffix", "password") if self.enabled else []
+        if not self.enabled:
+            return []
+        return self.missing("host", "user", "password", *(() if self.exchange else ("routing_suffix",)))
 
 
 class PrintingSettings(SettingsGroup):

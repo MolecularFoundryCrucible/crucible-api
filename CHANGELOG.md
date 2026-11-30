@@ -14,6 +14,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 ### Added
 
+- `RMQ_EXCHANGE=crucible` publishes ingestion requests to the topic exchange `crucible.ingestion` keyed by size tier, and postprocessing runs to `crucible.postprocessing` keyed by pipeline; unset, messages go to the default exchange keyed by queue name as before. The image ships the exchanges as a RabbitMQ definitions file at `/usr/share/crucible/rabbitmq/10-crucible-api.json`, and `docs/asyncapi.yaml` describes the messages ([Workers](docs/workers.md#messages-and-topology)).
+- Messages carry `message_id` (stable per ingestion request or postprocessing run), `type` (`crucible.ingestion.requested.v1`, `crucible.postprocessing.requested.v1`), `timestamp`, `content_type` and `app_id`.
 - Platform administrators create API keys for any account, person or service account, with `POST /users/{user_ref}/apikeys` (a Hub session with a recent sign-in); the account keeps its other keys, so a service account's key can be replaced without downtime.
 - `never_expires` on API key creation makes a key work until it is revoked.
 

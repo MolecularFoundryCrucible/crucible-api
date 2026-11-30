@@ -75,8 +75,18 @@ def test_an_unknown_default_store_is_refused_with_the_upload_code(client, projec
     assert {key: response.json()["detail"][key] for key in ("code", "store_id")} == {"code": "unknown_store", "store_id": "gone"}
 
 
-@pytest.mark.parametrize("body", [{"colour": 1}, {"default_store_id": "gone"}, {"default_store_id": 3}])
-def test_resource_settings_refuse_unknown_keys_and_stores(client, project, body):
+def test_a_saved_default_whose_store_was_removed_does_not_block_other_changes(client, project, monkeypatch):
+    url = "/projects/proj_x/settings"
+    assert patch(client, url, {"default_store_id": "vm"}).status_code == 200
+    monkeypatch.setenv("STORAGE_STORES", json.dumps(STORES[:1]))
+    get_settings.cache_clear()
+    unchanged = patch(client, url, {})
+    assert unchanged.status_code == 200, unchanged.text
+    assert [w["code"] for w in unchanged.json()["warnings"]] == ["default_store_unavailable"]
+
+
+@pytest.mark.parametrize("body", [{"colour": 1}, {"default_store_id": 3}])
+def test_resource_settings_refuse_unknown_keys_and_invalid_values(client, project, body):
     assert patch(client, "/projects/proj_x/settings", body).status_code == 422
 
 

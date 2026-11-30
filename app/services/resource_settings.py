@@ -47,7 +47,9 @@ def update_settings(engine, mfid: str, model: type[BaseModel], patch: Any, if_ma
             if not if_match_satisfied(if_match, current):
                 raise HTTPException(status_code=412, detail={"code": "etag_mismatch", "etag": current, "message": "Settings changed since the given ETag"})
             merged = merge_patch(row.settings if row else {}, patch)
-            wanted = merged.get("default_store_id")
+            # Only a store the patch names is checked: a saved default whose store was removed later stays,
+            # and is reported as a default_store_unavailable warning.
+            wanted = patch.get("default_store_id")
             if isinstance(wanted, str) and get_settings().storage.store(wanted) is None:
                 raise unknown_store(wanted)
             try:

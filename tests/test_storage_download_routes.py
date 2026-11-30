@@ -147,8 +147,8 @@ def test_ingest_refuses_a_file_outside_its_dataset(client, db_engine, admin):
     assert _ingestion_requests(db_engine) == []
 
 
-PATH_ERROR = "storage_path is assigned by the upload API for GCS files"
-CONTENT_ERROR = "size and sha256_hash are determined by the stored object for GCS files"
+PATH_ERROR = "storage_path of a stored file is set by its upload"
+CONTENT_ERROR = "size and sha256_hash of a stored file come from its content"
 
 
 @pytest.mark.parametrize("body, detail", [
@@ -307,3 +307,14 @@ def test_a_file_without_a_location_is_not_found_on_s3(client, db_engine, admin, 
     response = client.get(f"/datasets/{DS}/download_links")
     assert response.status_code == 200, response.text
     assert response.json() == {file_mfid: None}
+
+
+def test_a_file_is_stored_because_it_has_a_store_not_because_of_its_label(client, db_engine, signer, admin):
+    file_mfid = _file(db_engine, f"mf-storage-prod/{DS}/scan.pdf", backend="globus")
+    assert client.get(f"/files/{file_mfid}/download_link").json()["url"] is None
+    with Session(db_engine) as session:
+        record = session.exec(select(AssociatedFile).where(AssociatedFile.mfid == file_mfid)).one()
+        record.store_id = "mf-storage-prod"
+        session.add(record)
+        session.commit()
+    assert client.get(f"/files/{file_mfid}/download_link").json()["url"] is not None

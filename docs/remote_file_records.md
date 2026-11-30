@@ -33,11 +33,14 @@ The path rules and the unique index do not apply to stored records; records from
 
 ## The "gcs" value
 
-`storage_backend` `"gcs"` marks a record whose content the API stores and serves, in the store its `store_id` names. Despite the name it covers every store type, S3-compatible ones included; it dates from when Google Cloud Storage was the only storage. Such a record is created only by an upload (or a replacement), which sets `storage_path`, `storage_generation`, `store_id` and the verified checksums. Its filename follows the upload filename rules, it can be downloaded, ingested, replaced, deleted into the trash and restored. Every other value marks a catalog-only record.
+A file is stored when it has a store (`store_id`): its content is in that store, and the API signs its downloads, ingests, replaces and trashes it. A file without a store is catalog-only. The code asks `AssociatedFile.is_stored`, and the database's filename rules for catalog-only files are keyed on `store_id` too.
+
+`storage_backend` is a label. Stored files carry `"gcs"`, whatever the store's type (Google Cloud Storage or S3-compatible), because clients read it; it dates from when Google Cloud Storage was the only storage. A stored file gets it from its upload, and `ck_associatedfile_stored_has_store` keeps every `"gcs"` file in a store. Catalog-only files carry free text that names where they are.
 
 Known issues, to review:
 
-- The name says Google Cloud Storage but means "stored by this API" in any store.
+- The label says Google Cloud Storage but means "stored by this API" in any store.
 - It is also the default of `storage_backend` on `POST /datasets/{dataset_mfid}/files`, where it is refused, so a catalog request must always name its backend.
 - `storage_backend` is free text: a typo such as `"GCS"` makes a catalog-only record.
-- Stored-ness is told by `storage_backend == "gcs"` throughout the code and in check constraints and partial indexes (`ck_associatedfile_*`, `uq_associatedfile_non_gcs_dataset_filename`), so renaming the value needs a migration and a compatibility window for clients that send or read it.
+- Clients send and read the value, so changing it needs a compatibility window.
+- Store types with capabilities (for example a read-only `globus` store whose files are registered rather than uploaded) would give stored files a label per store type; the planned design is in the store capabilities work.

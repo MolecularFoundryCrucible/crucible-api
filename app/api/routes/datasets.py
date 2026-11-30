@@ -40,6 +40,7 @@ from app.tables import (
 from app.models.response_schemas import DatasetSampleLinkResponse, MessageResponse
 from app.models.facets import FacetResponse
 from app.models.datasets import (
+    STORED_BACKEND,
     KeywordRead,
     AssociatedFileCreate, AssociatedFileRead,
     DatasetCreate, DatasetInstrumentAssign, DatasetInstrumentRead,
@@ -90,7 +91,7 @@ from app.utils.search_utils import (
 from app.models.query_params import requested_owners
 from app.utils.user_utils import owned_by_any, owner_fields, owner_unique_id, owners_of, resolve_create_owner
 from app.utils.sql_utils import record_resource, is_public, public_grant_exists, add_or_update, assert_mfid_available, assert_not_pending_deletion, assert_parent_accepts_assignment, select_active, generate_kw_query, sql_create_resource_acl, create_standard_acls, touch_resource_modification_time, set_public, deletion_filter_for, dataset_or_404, file_named, offset_page
-from app.utils.gcs_record_utils import write_record, dataset_record
+from app.utils.record_utils import write_record, dataset_record
 from app.services.storage_downloads import StorageNotConfigured, signed_download
 from app.storage import StoreUnavailable
 
@@ -1224,7 +1225,7 @@ def generate_dataset_download_links(
     ] = "attachment",
 ):
     '''
-    Returns signed GCS download URLs (1-hour expiry) for all files in the dataset,
+    Returns signed download URLs (1-hour expiry) for all files in the dataset,
     keyed by AssociatedFile mfid. Backfills missing storage_path records on the fly.
     '''
 
@@ -1236,10 +1237,10 @@ def generate_dataset_download_links(
             select(AssociatedFile).where(AssociatedFile.dataset_id == ds.id)
         ).all()
 
-        mfid_to_path = {af.mfid: (af.storage_path, af.storage_version, af.filename, af.store_id) if af.storage_backend == "gcs" and af.storage_path else None for af in af_records}
+        mfid_to_path = {af.mfid: (af.storage_path, af.storage_version, af.filename, af.store_id) if af.is_stored and af.storage_path else None for af in af_records}
 
     # Generate signed URLs outside the DB session; null for missing blobs. Keyless signing is a call
-    # to Google per URL (about 0.1 s), so a large dataset is signed in parallel.
+    # to the provider per URL (Google: about 0.1 s), so a large dataset is signed in parallel.
     def sign(item):
         mfid, storage_path = item
         if storage_path is None:
@@ -1272,21 +1273,21 @@ def read_associated_files(auth_res: Annotated[Principal, Depends(authorize_user)
         return [AssociatedFileRead.model_validate(f, update={"dataset_mfid": f.dataset.unique_id}) for f in files]
 
 
-@router.post("/datasets/{dataset_mfid}/files", response_model=AssociatedFileRead, responses={409: {"description": "A file with this filename already exists in the dataset with different content: `{\"detail\": {\"code\": \"filename_exists\", \"file_mfid\": ..., \"etag\": ..., \"message\": ...}}`; update it through `PATCH /files/{file_mfid}` (remote files) or `POST /files/{file_mfid}/upload/multipart/initiate` (GCS files). A filename reserved by an active multipart upload returns a plain string detail"}})
+@router.post("/datasets/{dataset_mfid}/files", response_model=AssociatedFileRead, responses={409: {"description": "A file with this filename already exists in the dataset with different content: `{\"detail\": {\"code\": \"filename_exists\", \"file_mfid\": ..., \"etag\": ..., \"message\": ...}}`; update it through `PATCH /files/{file_mfid}` (catalog-only files) or `POST /files/{file_mfid}/upload/multipart/initiate` (stored files). A filename reserved by an active multipart upload returns a plain string detail"}, 422: {"description": "`storage_backend` is `\"gcs\"` or omitted (`stored_file_needs_upload`): stored files are created by uploading them"}})
 def add_associated_file(auth_res: Annotated[Principal, Depends(authorize_user)],
                         dsid: DatasetMfid,
                         associated_file: AssociatedFileCreate):
     '''
-    Adds a file record to a dataset.
+    Adds a catalog-only record of a file kept elsewhere to a dataset; stored files are created by uploading them.
     Filenames are unique within a dataset, so identical content under different filenames gets separate records.
     Repeating a filename with the same sha256_hash, size, and storage_backend returns the existing record unchanged
     (storage_path and access_note are not compared); any other difference returns 409 `filename_exists` with the
-    existing file's MFID and ETag. Non-GCS filenames must be canonical relative POSIX paths (422 otherwise).
+    existing file's MFID and ETag. Filenames must be canonical relative POSIX paths (422 otherwise).
     Use POST /files/{file_id}/ingest to trigger ingestion.
     Requires contributor access.
     '''
 
-    if associated_file.storage_backend == "gcs":
+    if associated_file.storage_backend == STORED_BACKEND:
         raise HTTPException(422, {"code": "stored_file_needs_upload", "message": "A file in this server's storage is created by uploading it (POST /datasets/{dataset_mfid}/upload/multipart/initiate); to catalog a file kept elsewhere, name its storage_backend"})
     with Session(get_engine()) as session:
         ds = dataset_or_404(session, dsid)

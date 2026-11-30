@@ -1,5 +1,5 @@
 from app.tables import Dataset, Instrument, Sample, User
-from app.utils.gcs_record_utils import instrument_record
+from app.utils.record_utils import instrument_record
 from app.utils.user_utils import owner_reference
 
 

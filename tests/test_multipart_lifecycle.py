@@ -818,14 +818,14 @@ def test_replace_of_catalog_record_is_400(flow):
     client, engine, _ = flow
     with Session(engine) as session:
         dataset = session.exec(select(Dataset).where(Dataset.unique_id == "ds")).one()
-        record = AssociatedFile(store_id="dedicated", dataset_id=dataset.id, filename="remote.h5", size=5, sha256_hash="b" * 64, storage_backend="globus", storage_path="globus://x/remote.h5")
+        record = AssociatedFile(dataset_id=dataset.id, filename="remote.h5", size=5, sha256_hash="b" * 64, storage_backend="globus", storage_path="globus://x/remote.h5")
         session.add(record)
         session.commit()
         session.refresh(record)
         mfid = record.mfid
     response = replace_start(flow, mfid)
     assert response.status_code == 400
-    assert response.json()["detail"] == "Only GCS files can be replaced; edit catalog-only records with PATCH /files/{file_id}"
+    assert response.json()["detail"] == "Only stored files can be replaced; edit catalog-only records with PATCH /files/{file_id}"
 
 
 def test_replace_requires_edit(flow):
@@ -966,7 +966,7 @@ def test_edit_revoked_during_replace_completion_fails_with_403(flow, kept):
     assert kept() == []
 
 
-def test_storage_backend_changed_during_replace_fails_publication(flow, kept):
+def test_a_file_made_catalog_only_during_replace_fails_publication(flow, kept):
     client, engine, storage = flow
     file = published_file(flow)
     response = replace_start(flow, file["mfid"])
@@ -975,7 +975,7 @@ def test_storage_backend_changed_during_replace_fails_publication(flow, kept):
     with Session(engine) as session:
         record = session.exec(select(AssociatedFile).where(AssociatedFile.mfid == file["mfid"])).one()
         assert file_etag(record.storage_path, record.storage_version, record.sha256_hash, record.size) == file["etag"]
-        record.storage_backend = "local"
+        record.storage_backend, record.store_id = "local", None
         session.add(record)
         session.commit()
     result = complete(flow, identifier)

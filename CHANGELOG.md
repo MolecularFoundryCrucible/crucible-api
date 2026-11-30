@@ -29,6 +29,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 ### Changed
 
 - `POST /datasets/{dataset_mfid}/files` creates catalog-only records only: `storage_backend` `"gcs"`, the default, answers 422 `stored_file_needs_upload`. Stored files are created by uploading them.
+- A file is stored when it has a store (`store_id`), not because of its `storage_backend` label; the filename rules and unique index for catalog-only files are keyed on `store_id`. Error messages say "stored" and "catalog-only" instead of "GCS" and "non-GCS"; their codes are unchanged.
 
 ## [4.1.1] - 2026-11-25
 

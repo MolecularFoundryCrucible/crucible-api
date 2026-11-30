@@ -258,7 +258,7 @@ def _run_stores(args: argparse.Namespace) -> int:
 
     settings = get_settings().storage
     with Session(get_engine()) as session:
-        counts = dict(session.exec(select(AssociatedFile.store_id, func.count()).where(AssociatedFile.storage_backend == "gcs").group_by(AssociatedFile.store_id)).all())
+        counts = dict(session.exec(select(AssociatedFile.store_id, func.count()).where(AssociatedFile.is_stored).group_by(AssociatedFile.store_id)).all())
     configured = [store.id for store in settings.stores]
     for store_id in configured + sorted(set(counts) - set(configured)):
         state = "configured" if store_id in configured else "NOT CONFIGURED"

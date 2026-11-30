@@ -260,8 +260,8 @@ def reserve_replace(engine, principal, file_mfid, body, key, if_match, config):
         require_permission(session, current, dsid, Permission.READ)
         require_permission(session, current, dsid, Permission.EDIT)
         assert_not_pending_deletion(session, dsid)
-        if file.storage_backend != "gcs":
-            raise HTTPException(400, "Only GCS files can be replaced; edit catalog-only records with PATCH /files/{file_id}")
+        if not file.is_stored:
+            raise HTTPException(400, "Only stored files can be replaced; edit catalog-only records with PATCH /files/{file_id}")
         if key:
             previous = idempotent(session, principal, dsid, key, fingerprint)
             if previous is not None:
@@ -441,7 +441,7 @@ def complete(engine, storage, principal, dsid, body):
                         code = "permission_revoked"
                     else:
                         file = session.exec(select(AssociatedFile).where(AssociatedFile.mfid == current.replace_file_mfid).with_for_update()).one_or_none()
-                        code = None if file is not None and file.storage_backend == "gcs" and file_etag(file.storage_path, file.storage_version, file.sha256_hash, file.size) == current.replace_base_etag else "file_changed"
+                        code = None if file is not None and file.is_stored and file_etag(file.storage_path, file.storage_version, file.sha256_hash, file.size) == current.replace_base_etag else "file_changed"
                 else:
                     authorize(session, principal, dsid)
                     conflict = file_named(session, dataset.id, current.associated_file_name)

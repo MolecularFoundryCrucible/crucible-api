@@ -88,7 +88,7 @@ def test_associated_file_storage_backend_defaults_to_gcs(db_engine):
 
 def test_associated_file_create_schema_defaults_and_overrides():
     default = AssociatedFileCreate(filename="a.txt", size=1, sha256_hash="h1")
-    assert default.storage_backend == "gcs"
+    assert default.storage_backend is None
     assert default.access_note is None
 
     remote = AssociatedFileCreate(

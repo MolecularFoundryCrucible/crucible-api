@@ -1287,7 +1287,7 @@ def add_associated_file(auth_res: Annotated[Principal, Depends(authorize_user)],
     Requires contributor access.
     '''
 
-    if is_store_type(associated_file.storage_backend):
+    if associated_file.storage_backend is None or is_store_type(associated_file.storage_backend):
         raise HTTPException(422, {"code": "stored_file_needs_upload", "message": "A file in this server's storage is created by uploading it (POST /datasets/{dataset_mfid}/upload/multipart/initiate); to catalog a file kept elsewhere, name its storage_backend"})
     with Session(get_engine()) as session:
         ds = dataset_or_404(session, dsid)

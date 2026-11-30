@@ -257,11 +257,6 @@ def file_etag(storage_path, storage_version, sha256_hash, size):
     return '"' + hashlib.sha256(identity.encode()).hexdigest()[:32] + '"'
 
 
-# The storage_backend saved on stored files. Code tells stored files from catalog-only ones by their store (AssociatedFile.is_stored),
-# and responses show the store's type instead (stored_backend).
-STORED_BACKEND = "gcs"
-
-
 def stored_backend(store_id: Optional[str]) -> Optional[str]:
     """The storage_backend a stored file reports: its store's type. None for a catalog-only file, or a
     store this server does not configure."""
@@ -301,7 +296,7 @@ class AssociatedFileCreate(SQLModel):
     filename: str
     size: int
     sha256_hash: str
-    storage_backend: str = STORED_BACKEND
+    storage_backend: Optional[str] = Field(default=None, description="Where the file is kept, such as globus or nersc-perlmutter. Required; store types (gcs, s3) are refused.")
     storage_path: Optional[str] = Field(
         default=None,
         description="Where the file is, such as a file system path or a Globus URI.",
@@ -310,7 +305,7 @@ class AssociatedFileCreate(SQLModel):
 
     @model_validator(mode="after")
     def validate_storage_path(self):
-        if not is_store_type(self.storage_backend):
+        if self.storage_backend is not None and not is_store_type(self.storage_backend):
             validate_catalog_filename(self.filename)
         return self
 

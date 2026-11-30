@@ -76,7 +76,7 @@ class AssociatedFile(SQLModel, table=True):
     mfid: str = Field(default_factory=get_mfid_value, unique=True, index=True)
     filename: str                        # path within the dataset; a canonical relative path for non-GCS files
     storage_path: Optional[str] = None  # {bucket}/{key} for a stored file; a free-form location for a catalog-only one
-    storage_backend: str = Field(default="gcs")  # "gcs" for stored files; a free-text label for catalog-only ones
+    storage_backend: str = Field(default="gcs")  # "gcs" on every stored file (responses show the store's type instead, and ck_associatedfile_stored_has_store relies on it); a free-text label on catalog-only ones
     access_note: Optional[str] = None    # how to access this file when there's no self-service path (non-gcs backends)
     size: int = Field(sa_column=Column(BigInteger()))
     sha256_hash: str

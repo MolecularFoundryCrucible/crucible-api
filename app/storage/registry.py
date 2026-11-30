@@ -1,8 +1,10 @@
-from typing import Literal
+from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 STORE_ID_PATTERN = r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+StoreType = Literal["gcs", "s3"]
+STORE_TYPES = get_args(StoreType)
 
 
 class StoreConfig(BaseModel):
@@ -13,7 +15,7 @@ class StoreConfig(BaseModel):
     id: str = Field(pattern=STORE_ID_PATTERN, max_length=63)
     display_name: str = Field(min_length=1)
     description: str | None = None
-    type: Literal["gcs", "s3"]
+    type: StoreType
     bucket: str = Field(min_length=1)
     read_buckets: tuple[str, ...] = ()
     endpoint_url: str | None = None

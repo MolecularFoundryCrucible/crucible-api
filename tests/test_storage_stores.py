@@ -141,9 +141,11 @@ def test_stores_are_listed_without_endpoints_or_secrets(stores):
 def test_file_responses_name_their_store(stores):
     client, engine, known, _ = stores
     file = complete((client, engine, known["default"]), publish((client, engine, known["default"]))).json()
-    assert file["store_id"] == "default"
+    assert (file["store_id"], file["storage_backend"]) == ("default", "gcs")
     move_to(engine, file["mfid"], "vm", known["vm"], known["default"])
-    assert client.get(f"/files/{file['mfid']}").json()["store_id"] == "vm"
+    moved = client.get(f"/files/{file['mfid']}").json()
+    assert (moved["store_id"], moved["storage_backend"]) == ("vm", "s3")
+    assert client.patch(f"/files/{file['mfid']}", json={"storage_backend": "s3"}).status_code == 200
     with Session(engine) as session:
         dataset_id = session.exec(select(AssociatedFile.dataset_id).where(AssociatedFile.mfid == file["mfid"])).one()
         session.add(AssociatedFile(dataset_id=dataset_id, filename="remote.h5", storage_backend="nersc-perlmutter", storage_path="/global/cfs/x", size=1, sha256_hash="b" * 64))

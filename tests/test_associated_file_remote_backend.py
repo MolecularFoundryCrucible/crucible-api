@@ -380,7 +380,7 @@ def test_non_gcs_rejects_noncanonical_filenames(client, db_engine, auth_as, file
     assert response.status_code == 422, response.text
 
 
-@pytest.mark.parametrize("backend", [{}, {"storage_backend": "gcs"}])
+@pytest.mark.parametrize("backend", [{}, {"storage_backend": "gcs"}, {"storage_backend": "s3"}])
 def test_stored_files_are_created_by_uploading_not_by_cataloging(client, db_engine, auth_as, backend):
     _writer(db_engine, auth_as, "ds_stored_record")
     response = client.post("/datasets/ds_stored_record/files", json={"filename": "scan.tif", "size": 1, "sha256_hash": "g", **backend})
@@ -420,8 +420,9 @@ def test_patch_guards_file_identity(client, db_engine, auth_as):
     renamed = client.patch(f"/files/{remote}", json={"filename": "other/file"})
     assert (renamed.status_code, renamed.json()["detail"]["code"]) == (409, "filename_immutable")
     assert client.patch(f"/files/{remote}", json={"filename": "dir/file"}).status_code == 200
-    switched = client.patch(f"/files/{remote}", json={"storage_backend": "gcs"})
-    assert (switched.status_code, switched.json()["detail"]["code"]) == (409, "storage_backend_class_change")
+    for store_type in ("gcs", "s3"):
+        switched = client.patch(f"/files/{remote}", json={"storage_backend": store_type})
+        assert (switched.status_code, switched.json()["detail"]["code"]) == (409, "storage_backend_class_change")
     assert client.patch(f"/files/{remote}", json={"storage_backend": "lawrencium"}).status_code == 200
     clash = client.patch(f"/files/{gcs}", json={"filename": "b.tif"})
     assert (clash.status_code, clash.json()["detail"]["code"]) == (409, "filename_exists")

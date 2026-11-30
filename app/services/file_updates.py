@@ -1,6 +1,6 @@
 from fastapi import HTTPException
 
-from app.models.datasets import STORED_BACKEND
+from app.models.datasets import is_store_type, stored_backend
 from app.models.multipart import checked_filename
 from app.tables import AssociatedFile
 from app.utils.sql_utils import file_named
@@ -11,15 +11,19 @@ LOCATION_FIELDS = ("storage_path", "storage_backend")
 
 
 def apply_file_update(session, file: AssociatedFile, changed: dict) -> None:
-    """Apply a PATCH to a file record, or raise. A stored file's content, size, hash and location come
-    from its upload and cannot be edited, though it can be renamed under the upload filename rules; a
-    catalog-only record's filename is its identity, and the rest is free text. A record never moves
-    between stored and catalog-only."""
+    """Apply a PATCH to a file record, or raise. A stored file's content, size, hash, location and
+    storage_backend come from its upload and its store and cannot be edited, though it can be renamed
+    under the upload filename rules; a catalog-only record's filename is its identity, and the rest is
+    free text. A record never moves between stored and catalog-only."""
     def differs(name):
         return name in changed and changed[name] != getattr(file, name)
 
-    if "storage_backend" in changed and (changed["storage_backend"] == STORED_BACKEND) != file.is_stored:
-        raise HTTPException(status_code=409, detail={"code": "storage_backend_class_change", "message": "A file cannot move between stored and catalog-only"})
+    if "storage_backend" in changed:
+        if file.is_stored:
+            if changed.pop("storage_backend") not in (file.storage_backend, stored_backend(file.store_id)):
+                raise HTTPException(status_code=409, detail={"code": "storage_backend_class_change", "message": "A stored file's storage_backend comes from its store"})
+        elif is_store_type(changed["storage_backend"]):
+            raise HTTPException(status_code=409, detail={"code": "storage_backend_class_change", "message": "A catalog-only file cannot become stored; upload it instead"})
     if differs("filename"):
         if not file.is_stored:
             raise HTTPException(status_code=409, detail={"code": "filename_immutable", "message": "The filename of a catalog-only file is its identity and cannot change"})

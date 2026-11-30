@@ -257,8 +257,25 @@ def file_etag(storage_path, storage_version, sha256_hash, size):
     return '"' + hashlib.sha256(identity.encode()).hexdigest()[:32] + '"'
 
 
-# The storage_backend clients see on stored files. Code tells stored files from catalog-only ones by their store (AssociatedFile.is_stored).
+# The storage_backend saved on stored files. Code tells stored files from catalog-only ones by their store (AssociatedFile.is_stored),
+# and responses show the store's type instead (stored_backend).
 STORED_BACKEND = "gcs"
+
+
+def stored_backend(store_id: Optional[str]) -> Optional[str]:
+    """The storage_backend a stored file reports: its store's type. None for a catalog-only file, or a
+    store this server does not configure."""
+    from app.config import get_settings
+
+    store = get_settings().storage.store(store_id) if store_id else None
+    return store.type if store else None
+
+
+def is_store_type(storage_backend: Optional[str]) -> bool:
+    """Whether a storage_backend names a store type, which only stored files report."""
+    from app.storage.registry import STORE_TYPES
+
+    return storage_backend in STORE_TYPES
 
 
 def validate_catalog_filename(value: str) -> str:
@@ -293,7 +310,7 @@ class AssociatedFileCreate(SQLModel):
 
     @model_validator(mode="after")
     def validate_storage_path(self):
-        if self.storage_backend != STORED_BACKEND:
+        if not is_store_type(self.storage_backend):
             validate_catalog_filename(self.filename)
         return self
 
@@ -311,6 +328,11 @@ class AssociatedFileRead(SQLModel):
     sha256_hash: str
     storage_version: Optional[str] = Field(default=None, exclude=True)
     store_id: Optional[str] = Field(default=None, description="The store holding a stored file (see GET /storage/stores); null for a catalog-only record.")
+
+    @model_validator(mode="after")
+    def report_the_store_type(self):
+        self.storage_backend = stored_backend(self.store_id) or self.storage_backend
+        return self
 
     @computed_field
     @property

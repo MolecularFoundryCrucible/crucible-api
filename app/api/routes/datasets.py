@@ -40,7 +40,7 @@ from app.tables import (
 from app.models.response_schemas import DatasetSampleLinkResponse, MessageResponse
 from app.models.facets import FacetResponse
 from app.models.datasets import (
-    STORED_BACKEND,
+    is_store_type,
     KeywordRead,
     AssociatedFileCreate, AssociatedFileRead,
     DatasetCreate, DatasetInstrumentAssign, DatasetInstrumentRead,
@@ -1273,7 +1273,7 @@ def read_associated_files(auth_res: Annotated[Principal, Depends(authorize_user)
         return [AssociatedFileRead.model_validate(f, update={"dataset_mfid": f.dataset.unique_id}) for f in files]
 
 
-@router.post("/datasets/{dataset_mfid}/files", response_model=AssociatedFileRead, responses={409: {"description": "A file with this filename already exists in the dataset with different content: `{\"detail\": {\"code\": \"filename_exists\", \"file_mfid\": ..., \"etag\": ..., \"message\": ...}}`; update it through `PATCH /files/{file_mfid}` (catalog-only files) or `POST /files/{file_mfid}/upload/multipart/initiate` (stored files). A filename reserved by an active multipart upload returns a plain string detail"}, 422: {"description": "`storage_backend` is `\"gcs\"` or omitted (`stored_file_needs_upload`): stored files are created by uploading them"}})
+@router.post("/datasets/{dataset_mfid}/files", response_model=AssociatedFileRead, responses={409: {"description": "A file with this filename already exists in the dataset with different content: `{\"detail\": {\"code\": \"filename_exists\", \"file_mfid\": ..., \"etag\": ..., \"message\": ...}}`; update it through `PATCH /files/{file_mfid}` (catalog-only files) or `POST /files/{file_mfid}/upload/multipart/initiate` (stored files). A filename reserved by an active multipart upload returns a plain string detail"}, 422: {"description": "`storage_backend` names a store type (`\"gcs\"`, `\"s3\"`) or is omitted (`stored_file_needs_upload`): stored files are created by uploading them"}})
 def add_associated_file(auth_res: Annotated[Principal, Depends(authorize_user)],
                         dsid: DatasetMfid,
                         associated_file: AssociatedFileCreate):
@@ -1287,7 +1287,7 @@ def add_associated_file(auth_res: Annotated[Principal, Depends(authorize_user)],
     Requires contributor access.
     '''
 
-    if associated_file.storage_backend == STORED_BACKEND:
+    if is_store_type(associated_file.storage_backend):
         raise HTTPException(422, {"code": "stored_file_needs_upload", "message": "A file in this server's storage is created by uploading it (POST /datasets/{dataset_mfid}/upload/multipart/initiate); to catalog a file kept elsewhere, name its storage_backend"})
     with Session(get_engine()) as session:
         ds = dataset_or_404(session, dsid)

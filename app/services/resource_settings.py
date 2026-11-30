@@ -6,10 +6,15 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
+from app.config import get_settings
 from app.general_utils import get_utc_datetime, if_match_satisfied, merge_patch
 from app.models.preferences import serialized_size
 from app.models.resource_settings import MAX_SETTINGS_BYTES, RESOURCE_SETTINGS_SCHEMA_VERSION, ResourceSettingsRead, unavailable_default
 from app.tables import ResourceSettings
+
+
+def unknown_store(store_id: str) -> HTTPException:
+    return HTTPException(422, {"code": "unknown_store", "store_id": store_id, "message": f"{store_id} is not a store on this server (see GET /storage/stores)"})
 
 
 def settings_etag(revision: int) -> str:
@@ -42,6 +47,9 @@ def update_settings(engine, mfid: str, model: type[BaseModel], patch: Any, if_ma
             if not if_match_satisfied(if_match, current):
                 raise HTTPException(status_code=412, detail={"code": "etag_mismatch", "etag": current, "message": "Settings changed since the given ETag"})
             merged = merge_patch(row.settings if row else {}, patch)
+            wanted = merged.get("default_store_id")
+            if isinstance(wanted, str) and get_settings().storage.store(wanted) is None:
+                raise unknown_store(wanted)
             try:
                 model.model_validate(merged)
             except ValidationError as error:

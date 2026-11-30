@@ -69,6 +69,12 @@ def test_a_project_admin_sets_and_clears_the_default_store(client, project):
     assert (cleared.json()["settings"], cleared.json()["revision"]) == ({}, 2)
 
 
+def test_an_unknown_default_store_is_refused_with_the_upload_code(client, project):
+    response = patch(client, "/projects/proj_x/settings", {"default_store_id": "gone"})
+    assert response.status_code == 422
+    assert {key: response.json()["detail"][key] for key in ("code", "store_id")} == {"code": "unknown_store", "store_id": "gone"}
+
+
 @pytest.mark.parametrize("body", [{"colour": 1}, {"default_store_id": "gone"}, {"default_store_id": 3}])
 def test_resource_settings_refuse_unknown_keys_and_stores(client, project, body):
     assert patch(client, "/projects/proj_x/settings", body).status_code == 422

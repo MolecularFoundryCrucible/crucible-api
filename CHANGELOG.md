@@ -18,6 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 ### Fixed
 
+- `PATCH /projects/{project_ref}/settings` and `PATCH /instruments/{instrument_ref}/settings` answer an unknown `default_store_id` with 422 `{"code": "unknown_store", "store_id": ..., "message": ...}`, as uploads do, instead of a validation error list.
 - Ingestion requests and postprocessing runs are no longer lost when RabbitMQ is down, cannot route the message (a missing queue, a wrong routing suffix) or blocks it: the API publishes persistent messages with publisher confirms and the mandatory flag, records `published_at` once RabbitMQ takes a message, and `messaging publish-pending` sends what is still unsent. `POST /files/{file_id}/ingest` and `POST /datasets/{dataset_mfid}/postprocess` no longer answer 503 `ingestion_unavailable` or `pipeline_unavailable`; the request is kept with `published_at` null, and ingest adds a `queue_deferred` warning.
 
 ## [4.1.1] - 2026-11-25

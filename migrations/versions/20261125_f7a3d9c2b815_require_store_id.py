@@ -26,17 +26,18 @@ NEW = {"guard": "store_id IS NOT NULL", "path": "ck_associatedfile_catalog_filen
 
 
 def _replace_filename_rules(old, new):
-    """Swap the catalog filename rules from one guard to the other without blocking writes for the
-    length of a table scan: the new checks are added NOT VALID and validated afterwards, and the new
-    index is built concurrently before the old one is dropped."""
+    """Swap the catalog filename rules from one guard to the other. The new checks are added NOT VALID
+    and validated after the transaction, so the full-table scan does not block writes. The partial
+    index covers only catalog-only rows and is built in the transaction: CREATE INDEX CONCURRENTLY
+    would wait on a second upgrade run that is queued for the upgrade lock."""
     for kind, rule in (("path", PATH_RULES), ("controls", CONTROLS)):
         op.execute(f"ALTER TABLE associatedfile ADD CONSTRAINT {new[kind]} CHECK ({new['guard']} OR ({rule})) NOT VALID")
         op.drop_constraint(old[kind], "associatedfile", type_="check")
+    op.drop_index(old["index"], table_name="associatedfile")
+    op.create_index(new["index"], "associatedfile", ["dataset_id", "filename"], unique=True, postgresql_where=sa.text(new["where"]))
     with op.get_context().autocommit_block():
         for kind in ("path", "controls"):
             op.execute(f"ALTER TABLE associatedfile VALIDATE CONSTRAINT {new[kind]}")
-        op.create_index(new["index"], "associatedfile", ["dataset_id", "filename"], unique=True, postgresql_where=sa.text(new["where"]), postgresql_concurrently=True, if_not_exists=True)
-        op.drop_index(old["index"], table_name="associatedfile", postgresql_concurrently=True, if_exists=True)
 
 
 def upgrade():

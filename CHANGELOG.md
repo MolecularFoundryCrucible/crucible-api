@@ -6,39 +6,43 @@
 
 ### Upgrade notes
 
-- Needs migration `f7a3d9c2b815`, which requires a store on every stored file, file version and upload session; it stops, with the counts, while a row has none. An installation still on the single-store settings upgrades through 4.1.x and runs `files assign-store` there first.
-- Needs migration `e5b2c8f1a604`, which adds `published_at` to ingestion requests and postprocessing runs and marks every existing one as sent.
-- Needs migration `a8e4f2c61d37`, which stores the ingestion request, deletion request and deletion audit timestamps as `TIMESTAMPTZ` (a value without a zone is read as UTC, a blank one becomes null) and adds `warnings` to ingestion requests; it stops, with the counts, while a value is not a timestamp. It rewrites those three tables under a lock; about 1 s per 350,000 ingestion requests.
-- `RMQ_EXCHANGE` is optional; set it to `crucible` only once the broker has the exchanges from `10-crucible-api.json` and the workers' queues are bound to them. Keep `RMQ_ROUTING_SUFFIX` set until then.
-- Schedule `python -m app.cli messaging publish-pending` every minute wherever ingestion is enabled (one at a time, like `storage cleanup`); without it, work RabbitMQ did not take at once is never sent, and fails only when this command next runs a day later.
-
-### Added
-
-- `RMQ_EXCHANGE=crucible` publishes ingestion requests to the topic exchange `crucible.ingestion` keyed by size tier, and postprocessing runs to `crucible.postprocessing` keyed by pipeline; unset, messages go to the default exchange keyed by queue name as before. The image ships the exchanges as a RabbitMQ definitions file at `/usr/share/crucible/rabbitmq/10-crucible-api.json`, and `docs/asyncapi.yaml` describes the messages ([Workers](docs/workers.md#messages-and-topology)).
-- Messages carry `message_id` (stable per ingestion request or postprocessing run), `type` (`crucible.ingestion.requested.v1`, `crucible.postprocessing.requested.v1`), `timestamp`, `content_type` and `app_id`.
-- Platform administrators create API keys for any account, person or service account, with `POST /users/{user_ref}/apikeys` (a Hub session with a recent sign-in); the account keeps its other keys, so a service account's key can be replaced without downtime.
-- `never_expires` on API key creation makes a key work until it is revoked.
-- Ingestion requests keep the `warnings` they were created with (`no_live_worker`, `store_not_read`, `queue_deferred`), so `GET /ingestion_requests` and `GET /ingestion_requests/{id}` return them too, and the API logs each one as `ingest_warning`.
-- Service accounts can register instruments, like any account (#291); `can_register_instrument` is always true.
-
-### Fixed
-
-- `PATCH /projects/{project_ref}/settings` and `PATCH /instruments/{instrument_ref}/settings` answer an unknown `default_store_id` with 422 `{"code": "unknown_store", "store_id": ..., "message": ...}`, as uploads do, instead of a validation error list.
-- Ingestion requests and postprocessing runs are no longer lost when RabbitMQ is down, cannot route the message (a missing queue, a wrong routing suffix) or blocks it: the API publishes persistent messages with publisher confirms and the mandatory flag, records `published_at` once RabbitMQ takes a message, and `messaging publish-pending` sends what is still unsent. `POST /files/{file_id}/ingest` and `POST /datasets/{dataset_mfid}/postprocess` no longer answer 503 `ingestion_unavailable` or `pipeline_unavailable`; the request is kept with `published_at` null, and ingest adds a `queue_deferred` warning.
-- Group memberships and platform roles are read on every request instead of being cached with the API key for up to `AUTH_CACHE_TTL` per worker: a new project or instrument can be used by its creator at once on every worker, and removals, demotions and disabled accounts apply on the next request. Only the API key lookup stays cached.
-
-### Removed
-
-- The lookup that located a stored file without `storage_path` by its basename on first download, ingestion or replacement: such a file now answers 404 "File not found in storage".
-- `python -m app.cli files assign-store` and `files backfill-locations`, which moved installations to stores; they remain in 4.1.x.
+- Run migrations `f7a3d9c2b815`, `e5b2c8f1a604` and `a8e4f2c61d37`. They stop with counts if a stored file has no store or a timestamp is unreadable; fix those rows and rerun.
+- Still on single-store settings: upgrade to 4.1.x and run `files assign-store` first.
+- Relabel catalog-only files labelled `"s3"` before upgrading.
+- Schedule `python -m app.cli messaging publish-pending` every minute, one at a time, wherever ingestion is enabled.
+- To use the RabbitMQ exchanges, import `/usr/share/crucible/rabbitmq/10-crucible-api.json`, bind the workers' queues, then set `RMQ_EXCHANGE=crucible`; keep `RMQ_ROUTING_SUFFIX` until then.
+- Clients that send `time_completed` must include a time zone.
 
 ### Changed
 
-- Every timestamp the API returns is UTC with a `Z` suffix and declared as `date-time`: `time_created` and `time_completed` of ingestion requests, `request_time`, `review_time` and `deleted_at` of deletion requests and the deletion audit log, and `created_at` and `expires_at` of `api_key_status` and `GET /account/verify`, which were dates. `expires_at` there is null for a key that never expires. `dataset.timestamp` and `sample.timestamp` stay producer-supplied text.
-- `PATCH /ingestion_requests/{id}` requires `time_completed` to be an ISO 8601 timestamp with a time zone (422 otherwise) and stores it in UTC.
-- `POST /datasets/{dataset_mfid}/files` creates catalog-only records only: a missing `storage_backend` or a store type (`"gcs"`, `"s3"`) answers 422 `stored_file_needs_upload`. Stored files are created by uploading them. The upgrade stops while a catalog-only record is labelled `"s3"`; relabel it first.
-- `storage_backend` of a stored file reports its store's type (`"gcs"` or `"s3"`), so files in S3 stores now show `"s3"` instead of `"gcs"`; it can be set only on catalog-only records, which refuse store types.
-- A file is stored when it has a store (`store_id`), not because of its `storage_backend` label; the filename rules and unique index for catalog-only files are keyed on `store_id`. Error messages say "stored" and "catalog-only" instead of "GCS" and "non-GCS"; their codes are unchanged.
+- Every API timestamp is UTC with `Z`; API key `created_at` and `expires_at` are timestamps instead of dates. `dataset.timestamp` and `sample.timestamp` stay free text.
+- `PATCH /ingestion_requests/{id}` refuses a `time_completed` without a time zone (422).
+- `POST /datasets/{dataset_mfid}/files` creates catalog-only records only; stored files are uploaded (422 `stored_file_needs_upload`).
+- `storage_backend` of a stored file is its store's type (`"gcs"` or `"s3"`) and can be set only on catalog-only records.
+- A file is stored when it has a `store_id`; error messages say "stored" and "catalog-only" instead of "GCS" and "non-GCS".
+- `POST /files/{file_id}/ingest` and `POST /datasets/{dataset_mfid}/postprocess` no longer answer 503 when RabbitMQ is unavailable; the work is sent later.
+
+### Removed
+
+- The basename lookup for stored files without `storage_path`; they answer 404.
+- `files assign-store` and `files backfill-locations`; they remain in 4.1.x.
+
+### Added
+
+- `RMQ_EXCHANGE=crucible` publishes to the topic exchanges `crucible.ingestion` and `crucible.postprocessing` ([Workers](docs/workers.md#messages-and-topology), `docs/asyncapi.yaml`).
+- Messages carry `message_id`, `type`, `timestamp`, `content_type` and `app_id`.
+- `messaging publish-pending` sends work RabbitMQ did not take at once; `published_at` records when it did.
+- Platform administrators create API keys for any account with `POST /users/{user_ref}/apikeys`.
+- `never_expires` creates an API key that works until revoked.
+- Ingestion requests keep their creation `warnings`, returned by `GET /ingestion_requests` and logged as `ingest_warning`.
+- Any account, service accounts included, can register instruments (#291).
+
+### Fixed
+
+- Ingestion requests and postprocessing runs are no longer lost when RabbitMQ is down or cannot route them.
+- Membership and platform role changes apply on the next request on every worker.
+- `PATCH .../settings` answers an unknown `default_store_id` with 422 `unknown_store`.
+- `api_key_status` no longer shows an expiry for keys that never expire.
 
 ## [4.1.1] - 2026-11-25
 

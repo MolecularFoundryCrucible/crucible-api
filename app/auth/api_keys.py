@@ -110,7 +110,7 @@ def replace_keys(session: Session, user: User, *, now: datetime | None = None) -
 
 
 def key_status(key: ApiKey | None):
-    """The `api_key_status` shape for a key: valid, creation and expiry dates, and last use."""
+    """The `api_key_status` shape for a key: valid, creation and expiry (null when it never expires), and last use."""
     from app.models.users import ServiceAccountKeyStatus
 
     if key is None:

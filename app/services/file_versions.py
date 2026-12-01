@@ -24,6 +24,14 @@ def utc(value):
     return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
 
+def _saved_time(value):
+    # Versions saved before these were timestamps hold whatever text a client sent.
+    try:
+        return utc(datetime.fromisoformat(value)) if value else None
+    except ValueError:
+        return None
+
+
 def keep_version(session: Session, file: AssociatedFile, dataset_mfid: str, when) -> FileVersion | None:
     """Record the file's current content as a version, in the caller's transaction, before the file is
     repointed. Only objects the API owns and has a version for are kept: anything else (another
@@ -165,7 +173,7 @@ def restore_deleted(engine, stores, dataset_mfid: str, file_mfid: str, when) -> 
             reused = session.get(IngestionRequest, values["id"]) is not None
             # Versions saved before published_at existed hold requests that were sent or failed; they are not sent again.
             published = (datetime.fromisoformat(values["published_at"]) if values["published_at"] else None) if "published_at" in values else when
-            times = {name: utc(datetime.fromisoformat(values[name])) if values.get(name) else None for name in ("time_created", "time_completed")}
+            times = {name: _saved_time(values.get(name)) for name in ("time_created", "time_completed")}
             values = {**values, **times, "published_at": published, **({"id": None} if reused else {})}
             session.add(IngestionRequest(**values))
         version.restored_at = when

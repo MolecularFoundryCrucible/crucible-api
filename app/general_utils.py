@@ -1,9 +1,6 @@
 import re
 from datetime import datetime, timezone
 
-from app.models.timestamps import serialize_utc_datetime
-
-
 def refuse_public_change(data):
     """For update models: whether a record is public changes only through its access routes, so a
     request trying to change it here fails instead of quietly doing nothing."""
@@ -59,8 +56,7 @@ def blank_to_none(val):
 
 
 def get_utc_isoformat():
-    """Now, as ISO 8601 in UTC with a Z suffix, like every timestamp the API returns."""
-    return serialize_utc_datetime(datetime.now(timezone.utc))
+    return datetime.now(timezone.utc).isoformat()
 
 
 def get_utc_datetime():

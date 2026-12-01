@@ -14,18 +14,32 @@ COLUMNS = {
     "deletionrequest": ("request_time", "review_time"),
     "deletionauditlog": ("request_time", "review_time", "deleted_at"),
 }
-ZONE = "'(Z|[+-][0-9]{2}(:?[0-9]{2})?)$'"
 
 
-def _as_timestamptz(column):
-    # Values without a zone were written by an older API in UTC.
-    return f"CASE WHEN {column} ~ {ZONE} THEN {column}::timestamptz ELSE {column}::timestamp AT TIME ZONE 'UTC' END"
+def _unreadable(connection):
+    counts = {}
+    for table, columns in COLUMNS.items():
+        for column in columns:
+            count = connection.execute(sa.text(f"SELECT count(*) FROM {table} WHERE {column} IS NOT NULL AND NOT pg_input_is_valid({column}, 'timestamptz')")).scalar()
+            if count:
+                counts[f"{table}.{column}"] = count
+    return counts
 
 
 def upgrade():
+    connection = op.get_bind()
+    # Values without a zone were written by an older API in UTC.
+    op.execute(sa.text("SET LOCAL TIME ZONE 'UTC'"))
+    for table, columns in COLUMNS.items():
+        for column in columns:
+            op.execute(sa.text(f"UPDATE {table} SET {column} = NULL WHERE trim({column}) = ''"))
+    if connection.execute(sa.text("SELECT current_setting('server_version_num')::int >= 160000")).scalar():
+        unreadable = _unreadable(connection)
+        if unreadable:
+            raise RuntimeError(f"Timestamps PostgreSQL cannot read, by column: {unreadable}. Correct or clear them, then run the migration again.")
     # One ALTER per table, so each table is rewritten once.
     for table, columns in COLUMNS.items():
-        changes = ", ".join(f"ALTER COLUMN {column} TYPE TIMESTAMPTZ USING {_as_timestamptz(column)}" for column in columns)
+        changes = ", ".join(f"ALTER COLUMN {column} TYPE TIMESTAMPTZ USING {column}::timestamptz" for column in columns)
         op.execute(sa.text(f"ALTER TABLE {table} {changes}"))
     op.add_column("ingestionrequest", sa.Column("warnings", JSONB(), nullable=False, server_default=sa.text("'[]'")))
 

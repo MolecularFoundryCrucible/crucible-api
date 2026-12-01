@@ -136,6 +136,9 @@ class TestCreateInstrument:
         assert rejected.status_code == 403, rejected.text
 
         auth_as("instrument-service-account", groups=[], platform_role=PlatformRole.ADMIN, is_service_account=True)
+        with Session(db_engine) as session:
+            _user(session, "instrument-service-account", is_service_account=True)
+        assert client.post("/instruments", json={**INSTRUMENT_PAYLOAD, "instrument_id": "xrd-2"}).status_code == 422
         allowed = client.post("/instruments", json={**INSTRUMENT_PAYLOAD, "instrument_id": "xrd-2", "owner_orcid": "0000-0004"})
         assert allowed.status_code == 200, allowed.text
 

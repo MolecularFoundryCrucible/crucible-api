@@ -315,6 +315,8 @@ def create_instrument(auth_res: Annotated[Principal, Depends(authorize_user)], i
             instrument_details.pop("owner_orcid", None),
             user_unique_id,
         )
+        if owner_user.is_service_account:
+            raise HTTPException(status_code=422, detail="A service account cannot own an instrument; name a person with owner")
         if (
             owner_user.unique_id != user_unique_id
             and not auth_res.is_platform_admin

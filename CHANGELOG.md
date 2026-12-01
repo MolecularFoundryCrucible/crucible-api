@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- An upgrade refused for files without a store stops before any 4.2 migration, so 4.1.x can still run `files assign-store`.
+
 ## [4.2.0] - 2026-12-01
 
 ### Upgrade notes

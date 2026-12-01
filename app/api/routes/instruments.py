@@ -298,12 +298,6 @@ def create_instrument(auth_res: Annotated[Principal, Depends(authorize_user)], i
     '''
     Register a new instrument in the database.
     '''
-    if auth_res.is_service_account and not auth_res.is_platform_admin:
-        raise HTTPException(
-            status_code=403,
-            detail="Only service accounts with the platform admin role can register instruments",
-        )
-
     user_unique_id = auth_res.user_id
     with Session(get_engine()) as session:
         assert_instrument_id_available(session, instrument.instrument_id)
@@ -315,8 +309,6 @@ def create_instrument(auth_res: Annotated[Principal, Depends(authorize_user)], i
             instrument_details.pop("owner_orcid", None),
             user_unique_id,
         )
-        if owner_user.is_service_account:
-            raise HTTPException(status_code=422, detail="A service account cannot own an instrument; name a person with owner")
         if (
             owner_user.unique_id != user_unique_id
             and not auth_res.is_platform_admin

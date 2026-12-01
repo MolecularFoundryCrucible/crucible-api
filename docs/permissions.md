@@ -98,7 +98,7 @@ A project has two identifiers. The MFID (`unique_id`) is immutable and is used f
 
 - An instrument has two groups. Its members group holds the instrument record's `owner` grant, so a member's role on the instrument is their membership role, and `viewer` on every dataset assigned to the instrument, so every member reads those datasets and never more. Its operator group of bound service accounts holds `contributor` on the same datasets. See [instrument access](instrument_access.md).
 - A service account is a user with `is_service_account` set. The flag grants nothing. New service accounts receive platform role `contributor`, which permits reading and creating everywhere, including creating records owned by a named researcher.
-- A service account without platform role `admin` is capped at `contributor` on every record, regardless of its grants or group roles. It cannot edit, delete, manage grants, transfer ownership, hold a project role above `contributor`, or register instruments.
+- A service account without platform role `admin` is capped at `contributor` on every record, regardless of its grants or group roles. It cannot edit, delete, manage grants, transfer ownership, or hold a project role above `contributor`. Like any account, it can register an instrument.
 - Granting a service account administrator rights (`PATCH /service_accounts/{service_account_ref}`) requires a human administrator in a recently authenticated browser session, never an API key. The change is recorded in the sign-in history as `role_changed`.
 
 ## Platform administrators and elevated mode

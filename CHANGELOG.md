@@ -20,7 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 - Platform administrators create API keys for any account, person or service account, with `POST /users/{user_ref}/apikeys` (a Hub session with a recent sign-in); the account keeps its other keys, so a service account's key can be replaced without downtime.
 - `never_expires` on API key creation makes a key work until it is revoked.
 - Ingestion requests keep the `warnings` they were created with (`no_live_worker`, `store_not_read`, `queue_deferred`), so `GET /ingestion_requests` and `GET /ingestion_requests/{id}` return them too, and the API logs each one as `ingest_warning`.
-- Service accounts with the platform admin role can register instruments (#291), naming a person as `owner`: a service account never owns an instrument (422).
+- Service accounts can register instruments, like any account (#291); `can_register_instrument` is always true.
 
 ### Changed
 

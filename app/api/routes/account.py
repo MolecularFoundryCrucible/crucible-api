@@ -69,7 +69,7 @@ def _account_capabilities(principal: Principal) -> AccountCapabilities:
         can_manage_service_accounts=principal.is_platform_admin,
         can_manage_users=principal.is_platform_admin,
         can_create_project=True,
-        can_register_instrument=not principal.is_service_account,
+        can_register_instrument=not principal.is_service_account or principal.is_platform_admin,
         can_create_sample=True,
         can_create_dataset=True,
         can_create_for_others=has_global_permission(principal, Permission.CREATE),

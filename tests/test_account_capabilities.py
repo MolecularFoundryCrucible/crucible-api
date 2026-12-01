@@ -47,7 +47,7 @@ from app.utils.permissions import PlatformRole, Principal
                 "can_manage_service_accounts": True,
                 "can_manage_users": True,
                 "can_create_project": True,
-                "can_register_instrument": False,
+                "can_register_instrument": True,
                 "can_create_sample": True,
                 "can_create_dataset": True,
                 "can_create_for_others": True,

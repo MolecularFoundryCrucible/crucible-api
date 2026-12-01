@@ -1,3 +1,4 @@
+from datetime import datetime
 from datetime import timedelta
 
 import pytest
@@ -310,11 +311,11 @@ def lifecycle_report():
 
 def ingestion_request(engine, file_mfid, **values):
     with Session(engine) as session:
-        request = IngestionRequest(dataset_mfid="ds", file_mfid=file_mfid, file_to_upload="dedicated/ds/x", ingestion_class="Reader", status="completed", time_created="2026-11-01T00:00:00Z", **values)
+        request = IngestionRequest(dataset_mfid="ds", file_mfid=file_mfid, file_to_upload="dedicated/ds/x", ingestion_class="Reader", status="completed", time_created=datetime.fromisoformat("2026-11-01T00:00:00Z"), **values)
         session.add(request)
         session.commit()
         session.refresh(request)
-        return request.model_dump()
+        return request.model_dump(mode="json")
 
 
 def deleted(flow, filename="data.bin"):
@@ -337,7 +338,7 @@ def test_deleting_a_file_puts_its_content_in_the_trash(flow):
 def test_deleting_a_file_keeps_its_ingestion_requests_in_the_version(flow):
     client, engine, _ = flow
     file = published_file(flow)
-    request = ingestion_request(engine, file["mfid"], time_completed="2026-11-02T00:00:00Z", ingestion_githash="abc")
+    request = ingestion_request(engine, file["mfid"], time_completed=datetime.fromisoformat("2026-11-02T00:00:00Z"), ingestion_githash="abc")
     assert client.delete(f"/files/{file['mfid']}").status_code == 200
     with Session(engine) as session:
         assert session.exec(select(IngestionRequest)).all() == []
@@ -421,7 +422,7 @@ def test_restoring_a_deleted_file_brings_it_back_with_the_same_mfid(flow):
 
 def ingestion_requests(engine):
     with Session(engine) as session:
-        return [row.model_dump() for row in session.exec(select(IngestionRequest).order_by(IngestionRequest.id)).all()]
+        return [row.model_dump(mode="json") for row in session.exec(select(IngestionRequest).order_by(IngestionRequest.id)).all()]
 
 
 def test_restoring_a_deleted_file_brings_back_its_ingestion_requests(flow):

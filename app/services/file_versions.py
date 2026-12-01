@@ -165,7 +165,8 @@ def restore_deleted(engine, stores, dataset_mfid: str, file_mfid: str, when) -> 
             reused = session.get(IngestionRequest, values["id"]) is not None
             # Versions saved before published_at existed hold requests that were sent or failed; they are not sent again.
             published = (datetime.fromisoformat(values["published_at"]) if values["published_at"] else None) if "published_at" in values else when
-            values = {**values, "published_at": published, **({"id": None} if reused else {})}
+            times = {name: utc(datetime.fromisoformat(values[name])) if values.get(name) else None for name in ("time_created", "time_completed")}
+            values = {**values, **times, "published_at": published, **({"id": None} if reused else {})}
             session.add(IngestionRequest(**values))
         version.restored_at = when
         session.add(version)

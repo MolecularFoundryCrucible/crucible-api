@@ -118,8 +118,8 @@ def key_status(key: ApiKey | None):
     created, expires = as_utc(key.created_at), as_utc(key.expires_at)
     return ServiceAccountKeyStatus(
         valid=status_of(key) == "active",
-        created_at=created.date().isoformat(),
-        expires_at=(expires or created + KEY_LIFETIME).date().isoformat(),
+        created_at=created,
+        expires_at=expires,
         last_used_at=key.last_used_at,
     )
 

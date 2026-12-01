@@ -141,7 +141,7 @@ class Sample(SQLModel, table = True):
     resource: Optional["Resource"] = Relationship(
         sa_relationship_kwargs={
             "primaryjoin": "foreign(Resource.mfid)==Sample.unique_id",
-            "lazy": "noload",
+            "lazy": "raise",
             "viewonly": True,
         }
     )
@@ -185,7 +185,7 @@ class Dataset(SQLModel, table=True):
     keywords: List[Keyword] = Relationship(back_populates="datasets", link_model=DatasetKeywordLink)
     thumbnails: List[Thumbnail] = Relationship(back_populates = "dataset")
     associated_files: List[AssociatedFile] = Relationship(back_populates = "dataset")
-    resource: Optional["Resource"] = Relationship(sa_relationship_kwargs={"primaryjoin": "foreign(Resource.mfid)==Dataset.unique_id", "lazy": "noload", "viewonly": True})
+    resource: Optional["Resource"] = Relationship(sa_relationship_kwargs={"primaryjoin": "foreign(Resource.mfid)==Dataset.unique_id", "lazy": "raise", "viewonly": True})
     parents: List["Dataset"] = Relationship(
         back_populates="children",
         link_model=DatasetLink,
@@ -588,7 +588,7 @@ class Project(SQLModel, table=True):
     last_activity_at: Optional[datetime] = Field(default=None, sa_column=Column(DateTime(timezone=True), index=True))
     proposal_sync: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, server_default=false()))
     resource: Optional["Resource"] = Relationship(
-        sa_relationship_kwargs={"primaryjoin": "foreign(Resource.mfid)==Project.unique_id", "lazy": "noload"}
+        sa_relationship_kwargs={"primaryjoin": "foreign(Resource.mfid)==Project.unique_id", "lazy": "raise", "viewonly": True}
     )
 
 
@@ -687,8 +687,8 @@ class DeletionRequest(SQLModel, table=True):
     requester_user_id: Optional[int] = Field(default=None, foreign_key="user.id", index=True)
     reason: Optional[str] = Field(default=None)
     status: str = Field(default="pending", index=True)
-    request_time: Optional[str] = Field(default_factory=get_utc_isoformat)
-    review_time: Optional[str] = Field(default=None)
+    request_time: Optional[datetime] = Field(default_factory=get_utc_datetime, sa_type=DateTime(timezone=True))
+    review_time: Optional[datetime] = Field(default=None, sa_type=DateTime(timezone=True))
     reviewer_id: Optional[str] = Field(default=None)
     reviewer_user_id: Optional[int] = Field(default=None, foreign_key="user.id", index=True)
     reviewer_notes: Optional[str] = Field(default=None)
@@ -735,12 +735,12 @@ class DeletionAuditLog(SQLModel, table=True):
     requester_id: str = Field(index=True)
     requester_user_id: Optional[int] = Field(default=None, foreign_key="user.id", index=True)
     reason: Optional[str] = Field(default=None)
-    request_time: Optional[str] = Field(default=None)
+    request_time: Optional[datetime] = Field(default=None, sa_type=DateTime(timezone=True))
     reviewer_id: str = Field(index=True)
     reviewer_user_id: Optional[int] = Field(default=None, foreign_key="user.id", index=True)
     reviewer_notes: Optional[str] = Field(default=None)
-    review_time: Optional[str] = Field(default=None)
-    deleted_at: str = Field(index=True)        # set by the API at deletion time
+    review_time: Optional[datetime] = Field(default=None, sa_type=DateTime(timezone=True))
+    deleted_at: datetime = Field(sa_column=Column(DateTime(timezone=True), nullable=False, index=True))  # set by the API at deletion time
     project_id: Optional[str] = Field(default=None, index=True)
     project_mfid: Optional[str] = Field(default=None, index=True)
 
@@ -783,8 +783,9 @@ class IngestionRequest(SQLModel, table=True):
     file_to_upload: Optional[str] = None
     ingestion_githash: Optional[str] = None
     ingestion_class: Optional[str] = None
-    time_created: Optional[str] = None
-    time_completed: Optional[str] = None
+    time_created: Optional[datetime] = Field(default=None, sa_type=DateTime(timezone=True))
+    time_completed: Optional[datetime] = Field(default=None, sa_type=DateTime(timezone=True))
+    warnings: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON().with_variant(JSONB(), "postgresql"), nullable=False, server_default=text("'[]'")))
     status: Optional[str] = None
     published_at: Optional[datetime] = Field(default=None, sa_type=DateTime(timezone=True))
     associated_file: Optional["AssociatedFile"] = Relationship(back_populates="ingestion_requests")

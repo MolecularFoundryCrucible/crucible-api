@@ -3,6 +3,7 @@ from typing import Optional
 
 from pydantic import Field
 from sqlmodel import SQLModel
+from app.models.timestamps import UtcDatetime
 
 from app.models.users import UserPublicRead
 
@@ -105,8 +106,8 @@ class DeletionRequestRead(SQLModel):
     requester: Optional[UserPublicRead]
     reason: Optional[str] = None
     status: DeletionRequestStatus
-    request_time: Optional[str] = None
-    review_time: Optional[str] = None
+    request_time: Optional[UtcDatetime] = None
+    review_time: Optional[UtcDatetime] = None
     reviewer_id: Optional[str] = None
     reviewer: Optional[UserPublicRead]
     reviewer_notes: Optional[str] = None
@@ -140,12 +141,12 @@ class DeletionAuditLogRead(SQLModel):
         description="Current public-safe requester identity when the account still exists.",
     )
     reason: Optional[str] = None
-    request_time: Optional[str] = None
+    request_time: Optional[UtcDatetime] = None
     reviewer_id: str
     reviewer: Optional[UserPublicRead] = Field(
         default=None,
         description="Current public-safe reviewer identity when the account still exists.",
     )
     reviewer_notes: Optional[str] = None
-    review_time: Optional[str] = None
-    deleted_at: str
+    review_time: Optional[UtcDatetime] = None
+    deleted_at: UtcDatetime

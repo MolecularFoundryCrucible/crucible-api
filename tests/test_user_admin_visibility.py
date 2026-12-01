@@ -97,7 +97,7 @@ def test_admin_singleton_sees_target_role_and_key_status(client, db_engine, auth
     }
     assert body["api_key_status"] is not None
     assert body["api_key_status"]["valid"] is True
-    assert body["api_key_status"]["created_at"] == "2026-09-16"
+    assert body["api_key_status"]["created_at"].startswith("2026-09-16T")
 
 
 def test_admin_service_account_singleton_gets_no_role_change_flag(client, db_engine, auth_as):

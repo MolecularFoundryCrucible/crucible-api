@@ -298,10 +298,10 @@ def create_instrument(auth_res: Annotated[Principal, Depends(authorize_user)], i
     '''
     Register a new instrument in the database.
     '''
-    if auth_res.is_service_account:
+    if auth_res.is_service_account and not auth_res.is_platform_admin:
         raise HTTPException(
             status_code=403,
-            detail="Service accounts cannot register instruments",
+            detail="Only service accounts with the platform admin role can register instruments",
         )
 
     user_unique_id = auth_res.user_id

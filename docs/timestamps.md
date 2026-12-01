@@ -1,6 +1,8 @@
 # Timestamps
 
-This page describes the `creation_time` and `modification_time` of projects, samples, datasets and instruments.
+Every timestamp the API stores is a PostgreSQL `TIMESTAMPTZ`, and every one it returns is ISO 8601 in UTC with a `Z` suffix, declared as `format: date-time` in the OpenAPI schema. A timestamp a client sends, such as an ingestion request's `time_completed`, must carry a time zone (422 otherwise) and is stored in UTC. The only exceptions are `dataset.timestamp` and `sample.timestamp`, described below.
+
+This page also describes the `creation_time` and `modification_time` of projects, samples, datasets and instruments.
 
 ## Lifecycle times
 

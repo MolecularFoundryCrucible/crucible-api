@@ -6,11 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 ## [Unreleased]
 
+## [4.2.0] - 2026-12-01
+
 ### Upgrade notes
 
 - Needs migration `f7a3d9c2b815`, which requires a store on every stored file, file version and upload session; it stops, with the counts, while a row has none. An installation still on the single-store settings upgrades through 4.1.x and runs `files assign-store` there first.
 - Needs migration `e5b2c8f1a604`, which adds `published_at` to ingestion requests and postprocessing runs and marks every existing one as sent.
 - Needs migration `a8e4f2c61d37`, which stores the ingestion request, deletion request and deletion audit timestamps as `TIMESTAMPTZ` (a value without a zone is read as UTC, a blank one becomes null) and adds `warnings` to ingestion requests; it stops, with the counts, while a value is not a timestamp. It rewrites those three tables under a lock; about 1 s per 350,000 ingestion requests.
+- `RMQ_EXCHANGE` is optional; set it to `crucible` only once the broker has the exchanges from `10-crucible-api.json` and the workers' queues are bound to them. Keep `RMQ_ROUTING_SUFFIX` set until then.
 - Schedule `python -m app.cli messaging publish-pending` every minute wherever ingestion is enabled (one at a time, like `storage cleanup`); without it, work RabbitMQ did not take at once is never sent, and fails only when this command next runs a day later.
 
 ### Added
@@ -21,11 +24,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 - `never_expires` on API key creation makes a key work until it is revoked.
 - Ingestion requests keep the `warnings` they were created with (`no_live_worker`, `store_not_read`, `queue_deferred`), so `GET /ingestion_requests` and `GET /ingestion_requests/{id}` return them too, and the API logs each one as `ingest_warning`.
 - Service accounts can register instruments, like any account (#291); `can_register_instrument` is always true.
-
-### Changed
-
-- Every timestamp the API returns is UTC with a `Z` suffix and declared as `date-time`: `time_created` and `time_completed` of ingestion requests, `request_time`, `review_time` and `deleted_at` of deletion requests and the deletion audit log, and `created_at` and `expires_at` of `api_key_status` and `GET /account/verify`, which were dates. `expires_at` there is null for a key that never expires. `dataset.timestamp` and `sample.timestamp` stay producer-supplied text.
-- `PATCH /ingestion_requests/{id}` requires `time_completed` to be an ISO 8601 timestamp with a time zone (422 otherwise) and stores it in UTC.
 
 ### Fixed
 
@@ -40,6 +38,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 
 ### Changed
 
+- Every timestamp the API returns is UTC with a `Z` suffix and declared as `date-time`: `time_created` and `time_completed` of ingestion requests, `request_time`, `review_time` and `deleted_at` of deletion requests and the deletion audit log, and `created_at` and `expires_at` of `api_key_status` and `GET /account/verify`, which were dates. `expires_at` there is null for a key that never expires. `dataset.timestamp` and `sample.timestamp` stay producer-supplied text.
+- `PATCH /ingestion_requests/{id}` requires `time_completed` to be an ISO 8601 timestamp with a time zone (422 otherwise) and stores it in UTC.
 - `POST /datasets/{dataset_mfid}/files` creates catalog-only records only: a missing `storage_backend` or a store type (`"gcs"`, `"s3"`) answers 422 `stored_file_needs_upload`. Stored files are created by uploading them. The upgrade stops while a catalog-only record is labelled `"s3"`; relabel it first.
 - `storage_backend` of a stored file reports its store's type (`"gcs"` or `"s3"`), so files in S3 stores now show `"s3"` instead of `"gcs"`; it can be set only on catalog-only records, which refuse store types.
 - A file is stored when it has a store (`store_id`), not because of its `storage_backend` label; the filename rules and unique index for catalog-only files are keyed on `store_id`. Error messages say "stored" and "catalog-only" instead of "GCS" and "non-GCS"; their codes are unchanged.

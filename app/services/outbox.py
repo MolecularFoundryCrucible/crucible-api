@@ -101,10 +101,7 @@ def publish(engine, model, row_id: int) -> bool:
 def _created(row) -> datetime | None:
     if isinstance(row, PostprocessingRun):
         return _utc(row.requested_at)
-    try:
-        return _utc(datetime.fromisoformat(row.time_created)) if row.time_created else None
-    except ValueError:
-        return None
+    return _utc(row.time_created) if row.time_created else None
 
 
 def publish_pending(engine, now: datetime | None = None) -> dict[str, int]:

@@ -298,12 +298,6 @@ def create_instrument(auth_res: Annotated[Principal, Depends(authorize_user)], i
     '''
     Register a new instrument in the database.
     '''
-    if auth_res.is_service_account:
-        raise HTTPException(
-            status_code=403,
-            detail="Service accounts cannot register instruments",
-        )
-
     user_unique_id = auth_res.user_id
     with Session(get_engine()) as session:
         assert_instrument_id_available(session, instrument.instrument_id)

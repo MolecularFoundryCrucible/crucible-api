@@ -14,7 +14,7 @@ from app.tables import (
     IngestionRequest,
 )
 from app.config import require_feature
-from app.general_utils import get_utc_isoformat
+from app.general_utils import get_utc_datetime
 from app.utils.sql_utils import assert_not_pending_deletion, deletion_filter_for, offset_page, select_readable_file, touch_resource_modification_time
 from app.models.datasets import AssociatedFileRead, AssociatedFileUpdate
 from app.services import outbox
@@ -203,19 +203,25 @@ def create_file_ingestion_request(
             file_mfid=af.mfid,
             file_to_upload=af.storage_path,
             ingestion_class=ingestion_class,
-            time_created=get_utc_isoformat(),
+            time_created=get_utc_datetime(),
             status=status,
         )
+        warnings = ingest_warnings(session, ingestion_class, af.storage_path.partition("/")[0]) if status == "requested" else []
+        ingestion_request.warnings = [warning.model_dump(exclude_none=True) for warning in warnings]
         session.add(ingestion_request)
         session.commit()
-        session.refresh(ingestion_request)
-
         ir_id = ingestion_request.id
-        warnings = ingest_warnings(session, ingestion_class, af.storage_path.partition("/")[0]) if status == "requested" else []
 
     if status == "requested" and not outbox.publish(get_engine(), IngestionRequest, ir_id):
         warnings.append(IngestWarning(code="queue_deferred", message="The message queue did not take the request now; it is sent again automatically"))
 
     with Session(get_engine()) as session:
         created = session.exec(select(IngestionRequest).where(IngestionRequest.id == ir_id)).one()
-        return IngestionRequestCreated.model_validate(created, update={"warnings": warnings})
+        if len(warnings) > len(created.warnings):
+            created.warnings = [warning.model_dump(exclude_none=True) for warning in warnings]
+            session.add(created)
+            session.commit()
+            session.refresh(created)
+        for warning in warnings:
+            logger.warning("ingest_warning request=%s code=%s ingestor=%s bucket=%s", ir_id, warning.code, warning.ingestion_class or "-", warning.bucket or "-")
+        return IngestionRequestCreated.model_validate(created)

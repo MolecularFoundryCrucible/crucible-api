@@ -1,3 +1,4 @@
+from datetime import datetime
 
 import pytest
 from sqlmodel import Session, select
@@ -28,9 +29,9 @@ def _person_with_history(db_engine):
         request = DeletionRequest(resource_id="gone-dataset", requester_id=OLD, requester_user_id=user.id, status="rejected")
         session.add(request)
         session.add(DeletionAuditLog(resource_id="mine", resource_type="dataset", requester_id=OLD, requester_user_id=user.id,
-                                     reviewer_id=OLD, reviewer_user_id=user.id, deleted_at="2026-11-01T00:00:00+00:00"))
+                                     reviewer_id=OLD, reviewer_user_id=user.id, deleted_at=datetime.fromisoformat("2026-11-01T00:00:00+00:00")))
         session.add(DeletionAuditLog(resource_id="old-unlinked", resource_type="dataset", requester_id=GONE, reviewer_id=GONE,
-                                     deleted_at="2026-10-01T00:00:00+00:00"))
+                                     deleted_at=datetime.fromisoformat("2026-10-01T00:00:00+00:00")))
         session.commit()
         user.unique_id = NEW
         session.commit()

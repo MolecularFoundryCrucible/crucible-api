@@ -87,6 +87,15 @@ def test_ingest_warns_when_no_live_worker_can_take_the_request(client, db_engine
     assert fine.json()["warnings"] == []
 
 
+def test_ingest_warnings_are_kept_on_the_request_and_logged(client, db_engine, admin, clock, caplog):
+    file_mfid = _file(db_engine, f"mf-storage-prod/{DS}/scan.pdf")
+    with patch("app.services.outbox.send_pika_message", side_effect=OSError("broker down")), caplog.at_level("WARNING"):
+        created = client.post(f"/files/{file_mfid}/ingest").json()
+    later = client.get(f"/ingestion_requests/{created['id']}").json()
+    assert [w["code"] for w in later["warnings"]] == [w["code"] for w in created["warnings"]] == ["no_live_worker", "queue_deferred"]
+    assert f"ingest_warning request={created['id']} code=no_live_worker" in caplog.text
+
+
 def test_ingestor_details_describe_and_suggest_by_file_name(client, admin, clock):
     assert register(client, "worker-a", [{"name": "MrcIngestor", "description": "old", "file_extensions": [".MRC"]}, "H5Ingestor"]).status_code == 200
     clock["value"] = timedelta(minutes=1)

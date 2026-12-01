@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from typing import List, Literal, Optional
 
 from app.models.users import UserRead
@@ -12,8 +12,7 @@ class DatasetSampleLinkResponse(BaseModel):
     sample_mfid: str
     sample_name: str
     sample_type: Optional[str]
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class AccountInfo(BaseModel):
@@ -24,8 +23,8 @@ class AccountInfo(BaseModel):
 
 class ApiKeyVerify(BaseModel):
     valid: bool
-    created_at: str
-    expires_at: str
+    created_at: UtcDatetime
+    expires_at: Optional[UtcDatetime] = None
     last_used_at: Optional[UtcDatetime] = None
 
 

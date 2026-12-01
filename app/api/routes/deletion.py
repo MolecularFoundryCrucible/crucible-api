@@ -1,4 +1,5 @@
 import json
+from datetime import datetime
 import logging
 from typing import Annotated, Optional, Union
 
@@ -56,7 +57,7 @@ from app.utils.cursor_utils import (
 )
 from app.utils.sql_utils import touch_resource_modification_time
 from app.utils.deletion_utils import deletion_preview_read, deletion_summary
-from app.general_utils import get_utc_isoformat
+from app.general_utils import get_utc_datetime
 
 router = APIRouter(tags=["deletion"])
 
@@ -216,7 +217,10 @@ def _decode_deletion_cursor_position(
 ) -> tuple[object, ...]:
     expected_length = 4 if sort is DeletionRequestSort.REQUESTER_NAME else 1
     if sort is DeletionRequestSort.REQUEST_TIME:
-        return (primary,)
+        try:
+            return (datetime.fromisoformat(primary) if primary is not None else None,)
+        except ValueError as exc:
+            raise CursorError("Invalid cursor sort position") from exc
     try:
         position = json.loads(primary) if primary is not None else [None]
     except json.JSONDecodeError as exc:
@@ -623,7 +627,7 @@ def review_deletion_request(
         req.reviewer_id = reviewer.unique_id
         req.reviewer_user_id = reviewer.id
         req.reviewer_notes = reviewer_notes
-        req.review_time = get_utc_isoformat()
+        req.review_time = get_utc_datetime()
         session.add(req)
         project_id, project_mfid = _resolve_project_refs(
             req.resource_id,
@@ -687,7 +691,7 @@ def review_deletion_request(
                 reviewer_user_id=reviewer.id,
                 reviewer_notes=reviewer_notes,
                 review_time=req.review_time,
-                deleted_at=get_utc_isoformat(),
+                deleted_at=get_utc_datetime(),
             )
             session.add(audit)
 
@@ -791,8 +795,8 @@ def hard_delete_resource_route(
                 reviewer_id=actor.unique_id,
                 reviewer_user_id=actor.id,
                 reviewer_notes="force=True",
-                review_time=get_utc_isoformat(),
-                deleted_at=get_utc_isoformat(),
+                review_time=get_utc_datetime(),
+                deleted_at=get_utc_datetime(),
             )
             session.add(audit)
 
@@ -836,8 +840,8 @@ def hard_delete_resource_route(
             reviewer_id=actor.unique_id,
             reviewer_user_id=actor.id,
             reviewer_notes="force=True",
-            review_time=get_utc_isoformat(),
-            deleted_at=get_utc_isoformat(),
+            review_time=get_utc_datetime(),
+            deleted_at=get_utc_datetime(),
         )
         session.add(audit)
 
@@ -957,6 +961,10 @@ def list_deletion_audit(
                 cursor_deleted_at = cursor_primary_value(decoded_cursor)
                 if cursor_deleted_at is None:
                     raise CursorError("Invalid cursor position")
+                try:
+                    cursor_deleted_at = datetime.fromisoformat(cursor_deleted_at)
+                except ValueError as exc:
+                    raise CursorError("Invalid cursor position") from exc
                 cursor_audit_id = int(decoded_cursor.unique_id)
             except (CursorError, ValueError) as exc:
                 raise HTTPException(status_code=422, detail="Invalid cursor") from exc

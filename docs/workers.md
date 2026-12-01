@@ -25,7 +25,7 @@ Registration needs a service account, of any platform role; a person's key is re
 
 - `GET /ingestors` lists the names of live ingestion workers' ingestors, sorted. `GET /ingestors/details` adds each one's description and file extensions; with `?file_name=scan.mrc` it returns only the ingestors whose extensions match, as suggestions for that file. When workers describe the same ingestor differently, as in a rollout, the most recently seen one wins. Both are empty when ingestion is disabled or no worker is live.
 - `GET /workers` lists the registrations kept, live or not, sorted by `worker_id` (filter with `?kind=ingestion` and `?live=true` or `false`), with their versions and stores. Administrators and support may read it.
-- `POST /files/{file_id}/ingest` with `status=requested` still queues the request, and returns `warnings`: `no_live_worker` when no live worker offers the named ingestor (or none is live, when no ingestor is named), and `store_not_read` when no live worker reads the file's bucket. Nothing is recorded on the request.
+- `POST /files/{file_id}/ingest` with `status=requested` still queues the request, and returns `warnings`: `no_live_worker` when no live worker offers the named ingestor (or none is live, when no ingestor is named), and `store_not_read` when no live worker reads the file's bucket. The request keeps them, with `queue_deferred` when the message queue did not take it at once, so `GET /ingestion_requests/{id}` shows them later, and the API logs each one as `ingest_warning request=<id> code=<code>`.
 
 Worker health is not part of the API's `/health`: alert on an empty `GET /workers?kind=ingestion` in the deployment's monitoring instead.
 

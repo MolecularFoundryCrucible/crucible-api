@@ -131,17 +131,11 @@ class TestCreateInstrument:
         assert resp.json()["owner_orcid"] == "0000-0004"
         assert resp.json()["owner"]["unique_id"] == "0000-0004"
 
-        auth_as(
-            "instrument-service-account",
-            groups=[],
-            platform_role=PlatformRole.ADMIN,
-            is_service_account=True,
-        )
-        rejected = client.post(
-            "/instruments",
-            json={**INSTRUMENT_PAYLOAD, "instrument_id": "xrd-2"},
-        )
-        assert rejected.status_code == 403, rejected.text
+        with Session(db_engine) as session:
+            _user(session, "instrument-service-account", is_service_account=True)
+        auth_as("instrument-service-account", groups=[], platform_role=PlatformRole.CONTRIBUTOR, is_service_account=True)
+        allowed = client.post("/instruments", json={**INSTRUMENT_PAYLOAD, "instrument_id": "xrd-2"})
+        assert allowed.status_code == 200, allowed.text
 
 
 class TestServiceAccountBinding:

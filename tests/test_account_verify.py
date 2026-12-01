@@ -42,8 +42,8 @@ def test_api_key_callers_get_the_key_they_presented(account, db_engine):
     as_caller("api_key", db_engine)
     body = verify(account, OLD_KEY).json()
     assert body["valid"] is True
-    assert body["created_at"] == (date.today() - timedelta(days=100)).isoformat()
-    assert body["expires_at"] == (date.today() + timedelta(days=265)).isoformat()
+    assert body["created_at"].startswith((date.today() - timedelta(days=100)).isoformat()) and body["created_at"].endswith("Z")
+    assert body["expires_at"].startswith((date.today() + timedelta(days=265)).isoformat())
 
 
 def test_hub_callers_get_the_newest_key(account, db_engine):
@@ -51,7 +51,7 @@ def test_hub_callers_get_the_newest_key(account, db_engine):
     add_key(db_engine, NEW_KEY, date.today() - timedelta(days=10))
     as_caller("session", db_engine)
     body = verify(account).json()
-    assert (body["valid"], body["created_at"]) == (True, (date.today() - timedelta(days=10)).isoformat())
+    assert body["valid"] and body["created_at"].startswith((date.today() - timedelta(days=10)).isoformat())
 
 
 def test_hub_callers_see_an_expired_key_as_invalid(account, db_engine):
@@ -59,7 +59,7 @@ def test_hub_callers_see_an_expired_key_as_invalid(account, db_engine):
     as_caller("session", db_engine)
     body = verify(account).json()
     assert body["valid"] is False
-    assert body["expires_at"] == (date.today() - timedelta(days=35)).isoformat()
+    assert body["expires_at"].startswith((date.today() - timedelta(days=35)).isoformat())
 
 
 def test_a_key_expires_on_its_first_anniversary(account, db_engine):

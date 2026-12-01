@@ -1,3 +1,4 @@
+from datetime import datetime
 import pytest
 from fastapi import HTTPException
 from sqlmodel import Session
@@ -38,7 +39,7 @@ def _seed_audit_entries(db_engine):
                 requester_user_id=user_id_or_none(session, "requester"),
                 reviewer_id="reviewer",
                 reviewer_user_id=user_id_or_none(session, "reviewer"),
-                deleted_at="2026-09-23T08:00:00+00:00",
+                deleted_at=datetime.fromisoformat("2026-09-23T08:00:00+00:00"),
             ))
         session.commit()
 

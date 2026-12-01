@@ -1,3 +1,4 @@
+from datetime import datetime
 import pytest
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
@@ -406,7 +407,7 @@ def test_project_filter_returns_canonical_project_reference(db_engine):
 
 
 def test_deletion_request_order_uses_id_as_timestamp_tiebreaker(db_engine):
-    request_time = "2026-09-22T12:00:00Z"
+    request_time = datetime.fromisoformat("2026-09-22T12:00:00Z")
     with Session(db_engine) as session:
         for suffix in ("one", "two"):
             resource_id = f"dataset-{suffix}"
@@ -464,7 +465,7 @@ def test_deletion_request_cursor_is_stable_when_earlier_requests_change(db_engin
                     requester_id="requester",
                     requester_user_id=user_id_or_none(session, "requester"),
                     status="pending",
-                    request_time=f"2026-09-{index:02d}T12:00:00Z",
+                    request_time=datetime.fromisoformat(f"2026-09-{index:02d}T12:00:00Z"),
                 ),
             ])
         session.commit()
@@ -499,7 +500,7 @@ def test_deletion_request_cursor_is_stable_when_earlier_requests_change(db_engin
                 requester_id="requester",
                 requester_user_id=user_id_or_none(session, "requester"),
                 status="pending",
-                request_time="2026-09-04T12:00:00Z",
+                request_time=datetime.fromisoformat("2026-09-04T12:00:00Z"),
             ),
         ])
         session.commit()
@@ -531,7 +532,7 @@ def test_deletion_request_cursor_is_bound_to_query_and_principal(db_engine):
                     requester_id="requester",
                     requester_user_id=user_id_or_none(session, "requester"),
                     status="pending",
-                    request_time=f"2026-09-{index:02d}T12:00:00Z",
+                    request_time=datetime.fromisoformat(f"2026-09-{index:02d}T12:00:00Z"),
                 ),
             ])
         session.commit()

@@ -57,8 +57,8 @@ class UserCapabilities(SQLModel):
 
 class ServiceAccountKeyStatus(SQLModel):
     valid: bool
-    created_at: str
-    expires_at: str
+    created_at: UtcDatetime
+    expires_at: Optional[UtcDatetime] = Field(default=None, description="Null for a key that never expires")
     last_used_at: Optional[UtcDatetime] = Field(default=None, description="Last authenticated use, recorded at most every 10 minutes.")
 
 

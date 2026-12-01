@@ -1,9 +1,5 @@
 # Changelog
 
-This changelog records changes that affect API users, operators, or downstream clients. Add entries under `Unreleased` in the same change that modifies the observable contract or operational behavior. Internal-only changes do not require an entry.
-
-The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The major version follows the API version (`/api/vN`); minor releases may change deployment settings, remove routes deprecated in the previous release, and add migrations, each listed under `Upgrade notes`.
-
 ## [Unreleased]
 
 ## [4.2.0] - 2026-12-01

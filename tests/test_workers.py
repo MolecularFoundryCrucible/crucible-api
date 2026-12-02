@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 import pytest
 
-from app.services import workers
+from app.services.workers import live
 from app.utils.permissions import PlatformRole
 from tests.test_storage_download_routes import DS, _file, _switch
 
@@ -23,16 +23,16 @@ def admin(auth_as):
 
 @pytest.fixture
 def clock(monkeypatch):
-    start = workers.now()
+    start = live.now()
     offset = {"value": timedelta()}
-    monkeypatch.setattr(workers, "now", lambda: start + offset["value"])
+    monkeypatch.setattr(live, "now", lambda: start + offset["value"])
     return offset
 
 
 def test_live_workers_advertise_their_ingestors(client, admin, clock, monkeypatch):
     first = register(client, "worker-a", ["H5Ingestor", "TifIngestor"])
     assert first.status_code == 200, first.text
-    assert first.json()["heartbeat_seconds"] < workers.TTL.total_seconds()
+    assert first.json()["heartbeat_seconds"] < live.TTL.total_seconds()
     clock["value"] = timedelta(minutes=5)
     assert register(client, "worker-b", ["MrcIngestor", "H5Ingestor"]).status_code == 200
     assert client.get("/ingestors").json() == ["H5Ingestor", "MrcIngestor", "TifIngestor"]
@@ -74,7 +74,7 @@ def test_only_service_accounts_register_and_admins_or_support_list(client, auth_
 
 def test_ingest_warns_when_no_live_worker_can_take_the_request(client, db_engine, admin, clock):
     file_mfid = _file(db_engine, f"mf-storage-prod/{DS}/scan.pdf")
-    with patch("app.services.outbox.send_pika_message") as send:
+    with patch("app.services.workers.outbox.send_pika_message") as send:
         nobody = client.post(f"/files/{file_mfid}/ingest")
         register(client, "worker-a", ["H5Ingestor"], buckets=["other-bucket"])
         wrong = client.post(f"/files/{file_mfid}/ingest", params={"ingestion_class": "TifIngestor"})
@@ -89,7 +89,7 @@ def test_ingest_warns_when_no_live_worker_can_take_the_request(client, db_engine
 
 def test_ingest_warnings_are_kept_on_the_request_and_logged(client, db_engine, admin, clock, caplog):
     file_mfid = _file(db_engine, f"mf-storage-prod/{DS}/scan.pdf")
-    with patch("app.services.outbox.send_pika_message", side_effect=OSError("broker down")), caplog.at_level("WARNING"):
+    with patch("app.services.workers.outbox.send_pika_message", side_effect=OSError("broker down")), caplog.at_level("WARNING"):
         created = client.post(f"/files/{file_mfid}/ingest").json()
     later = client.get(f"/ingestion_requests/{created['id']}").json()
     assert [w["code"] for w in later["warnings"]] == [w["code"] for w in created["warnings"]] == ["no_live_worker", "queue_deferred"]

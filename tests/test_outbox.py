@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from sqlmodel import Session, select
 
-from app.services import outbox
+from app.services.workers import outbox
 from app.tables import IngestionRequest, PostprocessingRun
 from app.utils.permissions import Role
 from tests.test_postprocessing import as_member, datasets  # noqa: F401
@@ -14,7 +14,7 @@ LATER = timedelta(minutes=2)
 
 
 def broker(fails=False):
-    return patch("app.services.outbox.send_pika_message", side_effect=ConnectionError("broker down") if fails else None)
+    return patch("app.services.workers.outbox.send_pika_message", side_effect=ConnectionError("broker down") if fails else None)
 
 
 def rows(engine, model):

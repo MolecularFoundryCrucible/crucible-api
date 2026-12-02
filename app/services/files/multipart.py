@@ -15,9 +15,9 @@ from app.models.datasets import AssociatedFileRead, file_etag
 from app.models.multipart import EMPTY_SHA256, MultipartStatus
 from app.storage import StorageFailure, UploadMissing, store_config
 from app.storage.crc32c import combine_parts
-from app.services.file_versions import keep_version
-from app.services.store_choice import choose_store
-from app.services.storage_downloads import multipart_prefix
+from app.services.files.versions import keep_version
+from app.services.files.store_choice import choose_store
+from app.services.files.downloads import multipart_prefix
 from app.utils.auth_utils import caller_row, is_caller, load_principal, require_permission
 from app.utils.permissions import Permission, PlatformRole
 from app.utils.sql_utils import assert_not_pending_deletion, file_named, get_active_deletion_request, touch_resource_modification_time

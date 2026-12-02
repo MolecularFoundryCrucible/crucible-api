@@ -12,7 +12,7 @@ from app.storage import Part, StorageFailure, UploadMissing
 from app.storage import gcs
 from tests.stores import gcs as gcs_store, use_stores
 from app.storage.gcs import GoogleStore
-from app.services.multipart import now
+from app.services.files.multipart import now
 
 
 def adapter():

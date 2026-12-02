@@ -17,16 +17,16 @@ from app.config import require_feature
 from app.general_utils import get_utc_datetime
 from app.utils.sql_utils import assert_not_pending_deletion, deletion_filter_for, offset_page, select_readable_file, touch_resource_modification_time
 from app.models.datasets import AssociatedFileRead, AssociatedFileUpdate
-from app.services import outbox
-from app.services.file_updates import apply_file_update
-from app.services.workers import ingest_warnings
+from app.services.workers import outbox
+from app.services.files.updates import apply_file_update
+from app.services.workers.ingestors import ingest_warnings
 from app.models.ingestion import INGESTION_CLASS_PATTERN, IngestionRequestCreated, IngestWarning
 from app.models.pagination import PaginatedResponse
 from app.models.response_schemas import DownloadLinkRead, MessageResponse
 from app.api.errors import STORAGE_NOT_CONFIGURED_RESPONSE, STORE_UNAVAILABLE_RESPONSE
-from app.services.file_versions import trash_file
-from app.services.multipart import now, replace_in_progress
-from app.services.storage_downloads import StorageLocationError, resolve_storage_object, signed_download
+from app.services.files.versions import trash_file
+from app.services.files.multipart import now, replace_in_progress
+from app.services.files.downloads import StorageLocationError, resolve_storage_object, signed_download
 from app.storage import store_config
 
 from app.utils.auth_utils import authorize_user, permission_filter, require_permission

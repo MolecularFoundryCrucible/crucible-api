@@ -3,7 +3,7 @@ import json
 import pytest
 
 from app.config import ConfigurationError, check_settings, get_settings
-from app.services.storage_downloads import StorageLocationError, resolve_storage_object, store_buckets
+from app.services.files.downloads import StorageLocationError, resolve_storage_object, store_buckets
 from tests.stores import gcs, use_stores
 
 DS = "0t3qajrnzhtn7000x6s0x427hg"

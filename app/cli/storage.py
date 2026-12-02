@@ -271,8 +271,8 @@ def _run_stores(args: argparse.Namespace) -> int:
 def _run_cleanup(args: argparse.Namespace) -> int:
     from app.api.dependencies import get_engine
     from app.config import check_settings, get_settings
-    from app.services.multipart import now
-    from app.services.storage_cleanup import run_cleanup
+    from app.services.files.multipart import now
+    from app.services.files.cleanup import run_cleanup
     from app.storage import get_default_store, get_store
 
     try:

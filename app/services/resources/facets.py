@@ -30,7 +30,7 @@ from app.models.query_params import (
     SortDirection,
 )
 from app.models.users import UserPublicRead
-from app.services.resource_filters import resource_scope_predicates
+from app.services.resources.filters import resource_scope_predicates
 from app.utils.cursor_utils import CursorError, filter_fingerprint, new_cursor, validate_cursor
 from app.utils.instrument_utils import resolve_instrument_filter_mfid, resolve_instrument_mfids_to_references
 from app.utils.permissions import Principal

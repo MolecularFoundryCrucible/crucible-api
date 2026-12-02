@@ -5,7 +5,7 @@ from sqlmodel import Session
 
 from app.api.dependencies import get_engine
 from app.models.workers import WORKER_ID_PATTERN, WorkerKind, WorkerRead, WorkerRegister, WorkerRegistered
-from app.services import workers
+from app.services.workers import registry
 from app.utils.auth_utils import authorize_user
 from app.utils.permissions import PlatformRole, Principal
 
@@ -24,14 +24,14 @@ def register_worker(worker_id: WorkerId, body: WorkerRegister, auth_res: Annotat
     _require_service_account(auth_res)
     if body.kind == "postprocessing" and not auth_res.is_platform_admin:
         raise HTTPException(status_code=403, detail="Postprocessing workers register with a service account that has the platform admin role")
-    return workers.register(get_engine(), auth_res, worker_id, body)
+    return registry.register(get_engine(), auth_res, worker_id, body)
 
 
 @router.delete("/workers/{worker_id}", status_code=204)
 def deregister_worker(worker_id: WorkerId, auth_res: Annotated[Principal, Depends(authorize_user)]):
     '''Remove a worker's registration, as on a clean shutdown; succeeds when there is none. Requires a service account.'''
     _require_service_account(auth_res)
-    workers.deregister(get_engine(), worker_id)
+    registry.deregister(get_engine(), worker_id)
     return Response(status_code=204)
 
 
@@ -41,4 +41,4 @@ def list_workers(auth_res: Annotated[Principal, Depends(authorize_user)], kind: 
     if not (auth_res.is_platform_admin or auth_res.platform_role is PlatformRole.SUPPORT):
         raise HTTPException(status_code=403, detail="Not authorized")
     with Session(get_engine()) as session:
-        return workers.list_workers(session, kind, live)
+        return registry.list_workers(session, kind, live)

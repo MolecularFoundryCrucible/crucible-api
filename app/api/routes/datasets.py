@@ -12,8 +12,8 @@ from sqlalchemy.orm import selectinload
 
 from sqlmodel import and_, Session, select
 
-from app.services.related_records import dataset_responses
-from app.services.resource_access import record_roles
+from app.services.resources.related_records import dataset_responses
+from app.services.resources.access import record_roles
 from app.services.instrument_members import grant_dataset as grant_instrument_members, revoke_dataset as revoke_instrument_members
 from app.api.dependencies import get_engine, get_trgm_search_threshold
 from app.api.path_params import ChildDatasetMfid, DatasetMfid, ParentDatasetMfid, SampleMfid
@@ -53,11 +53,11 @@ from app.models.pagination import PaginatedResponse
 from app.models.query_params import (
     UNIQUE_ID_FILTER_DEPRECATION, DatasetDetailQuery, DatasetFacetQuery, DatasetListQuery, DatasetSearchQuery)
 from app.models.projects import ProjectReferenceRead, ProjectScope
-from app.services import multipart
-from app.services.resource_details import ResourceDetailOptions, load_dataset_detail
-from app.services.resource_facets import list_dataset_facets
-from app.services.resource_filters import resource_scope_predicates
-from app.services.resource_pagination import (
+from app.services.files import multipart
+from app.services.resources.details import ResourceDetailOptions, load_dataset_detail
+from app.services.resources.facets import list_dataset_facets
+from app.services.resources.filters import resource_scope_predicates
+from app.services.resources.pagination import (
     ResourcePaginationSpec,
     execute_resource_page,
     prepare_resource_pagination,
@@ -92,7 +92,7 @@ from app.models.query_params import requested_owners
 from app.utils.user_utils import owned_by_any, owner_fields, owner_unique_id, owners_of, resolve_create_owner
 from app.utils.sql_utils import record_resource, is_public, public_grant_exists, add_or_update, assert_mfid_available, assert_not_pending_deletion, assert_parent_accepts_assignment, select_active, generate_kw_query, sql_create_resource_acl, create_standard_acls, touch_resource_modification_time, set_public, deletion_filter_for, dataset_or_404, file_named, offset_page
 from app.utils.record_utils import write_record, dataset_record
-from app.services.storage_downloads import StorageNotConfigured, signed_download
+from app.services.files.downloads import StorageNotConfigured, signed_download
 from app.storage import StoreUnavailable
 
 router = APIRouter(tags=["datasets"])

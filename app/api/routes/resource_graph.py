@@ -6,7 +6,7 @@ from sqlmodel import Session
 from app.api.dependencies import get_engine
 from app.models.query_params import ResourceGraphQuery
 from app.models.resource_graph import ResourceGraphResponse
-from app.services.resource_graph import build_resource_graph
+from app.services.resources.graph import build_resource_graph
 from app.utils.auth_utils import authorize_user
 from app.utils.permissions import Principal
 

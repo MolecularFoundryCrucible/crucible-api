@@ -18,7 +18,8 @@ from app.models.datasets import KeywordRead
 from app.models.health import LivenessResponse, ReadinessResponse
 from app.models.response_schemas import FeaturesRead
 from app.models.workers import IngestorDetail
-from app.services.workers import capabilities, capability_details
+from app.services.workers.ingestors import capability_details
+from app.services.workers.live import capabilities
 from app.utils.auth_utils import authorize_user
 from app.utils.multipart_config import MultipartStorageConfig
 from app.utils.permissions import Principal

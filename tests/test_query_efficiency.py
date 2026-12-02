@@ -216,7 +216,7 @@ def _grants_world(db_engine, people, projects):
 def test_grant_principals_resolve_in_constant_queries(db_engine, people, projects):
     from sqlmodel import select
 
-    from app.services.resource_access import access_grant_reads
+    from app.services.resources.access import access_grant_reads
     from app.tables import ResourceACL
     _grants_world(db_engine, people, projects)
     with Session(db_engine) as session:

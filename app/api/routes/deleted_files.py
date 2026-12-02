@@ -9,8 +9,8 @@ from app.api.path_params import DatasetMfid
 from app.models.datasets import AssociatedFileRead, DeletedFileRead
 from app.models.pagination import PaginatedResponse
 from app.models.response_schemas import MessageResponse
-from app.services.file_versions import RestoreRefused, deleted_versions, purge_deleted, restore_deleted
-from app.services.multipart import now
+from app.services.files.versions import RestoreRefused, deleted_versions, purge_deleted, restore_deleted
+from app.services.files.multipart import now
 from app.storage import get_store
 from app.tables import FileVersion
 from app.utils.auth_utils import authorize_user, require_permission

@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from sqlmodel import Session, select
 
 from app.tables import Instrument, Resource, UploadSession, User
-from app.services import multipart
+from app.services.files import multipart
 from app.utils.permissions import PlatformRole, Principal
 
 OLD = "0000-0002-1825-0097"

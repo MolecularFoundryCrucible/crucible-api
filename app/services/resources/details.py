@@ -29,10 +29,10 @@ from app.utils.auth_utils import (
     fetch_acl_rows,
     require_permission,
 )
-from app.services.capabilities import record_capabilities
-from app.services.related_records import dataset_responses
+from app.services.resources.capabilities import record_capabilities
+from app.services.resources.related_records import dataset_responses
 from app.services.instrument_members import load_members as load_instrument_members
-from app.services.resource_access import may_view_members, record_role
+from app.services.resources.access import may_view_members, record_role
 from app.utils.instrument_utils import dataset_instrument_fields, resolve_instrument_mfids_to_references
 from app.utils.link_utils import fetch_readable_links, fetch_readable_sample_datasets
 from app.utils.permissions import Permission, Principal, Role, effective_role

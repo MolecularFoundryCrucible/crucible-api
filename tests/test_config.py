@@ -266,7 +266,7 @@ def test_invalid_multipart_settings_stop_the_check(empty):
 
 
 def test_send_pika_message_uses_configured_broker(empty, monkeypatch):
-    from app.utils import rmq_utils
+    from app.services.workers import broker
 
     empty.setenv("RMQ_HOST", "broker.lab")
     empty.setenv("RMQ_PORT", "5673")
@@ -293,14 +293,14 @@ def test_send_pika_message_uses_configured_broker(empty, monkeypatch):
             properties = kwargs["properties"]
             seen["properties"] = (properties.message_id, properties.type, properties.content_type, properties.app_id, properties.delivery_mode, isinstance(properties.timestamp, int))
 
-    monkeypatch.setattr(rmq_utils.pika, "BlockingConnection", Connection)
-    rmq_utils.send_pika_message("{}", "", "ingestion-lab-small", "pw", message_id="ingestion-request:7", message_type="crucible.ingestion.requested.v1")
+    monkeypatch.setattr(broker.pika, "BlockingConnection", Connection)
+    broker.send_pika_message("{}", "", "ingestion-lab-small", "pw", message_id="ingestion-request:7", message_type="crucible.ingestion.requested.v1")
     assert seen == {"host": "broker.lab", "port": 5673, "user": "crucible", "routing_key": "ingestion-lab-small",
                     "properties": ("ingestion-request:7", "crucible.ingestion.requested.v1", "application/json", "crucible-api", 2, True)}
 
 
 def test_a_message_the_broker_cannot_route_raises_and_closes_the_connection(empty, monkeypatch):
-    from app.utils import rmq_utils
+    from app.services.workers import broker
 
     empty.setenv("RMQ_HOST", "broker.lab")
     empty.setenv("RMQ_USER", "crucible")
@@ -312,7 +312,7 @@ def test_a_message_the_broker_cannot_route_raises_and_closes_the_connection(empt
 
         def basic_publish(self, **kwargs):
             calls.append(("publish", kwargs.get("mandatory"), kwargs["properties"].delivery_mode))
-            raise rmq_utils.pika.exceptions.UnroutableError([])
+            raise broker.pika.exceptions.UnroutableError([])
 
     class Connection:
         def __init__(self, parameters):
@@ -324,10 +324,10 @@ def test_a_message_the_broker_cannot_route_raises_and_closes_the_connection(empt
         def close(self):
             calls.append("close")
 
-    monkeypatch.setattr(rmq_utils.pika, "BlockingConnection", Connection)
-    with pytest.raises(rmq_utils.pika.exceptions.UnroutableError):
-        rmq_utils.send_pika_message("{}", "", "ingestion-typo-small", "pw")
-    assert calls == [("blocked_timeout", rmq_utils.PUBLISH_TIMEOUT), "confirm", ("publish", True, 2), "close"]
+    monkeypatch.setattr(broker.pika, "BlockingConnection", Connection)
+    with pytest.raises(broker.pika.exceptions.UnroutableError):
+        broker.send_pika_message("{}", "", "ingestion-typo-small", "pw")
+    assert calls == [("blocked_timeout", broker.PUBLISH_TIMEOUT), "confirm", ("publish", True, 2), "close"]
 
 
 KEY_VERSION = "projects/1/secrets/crucible-key/versions/1"

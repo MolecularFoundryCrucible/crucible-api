@@ -7,8 +7,8 @@ from sqlmodel import Session, select
 
 from app.auth.api_keys import MAX_ACTIVE_KEYS, store_key
 from app.tables import ApiKey, User
-from app.utils import auth_utils
-from app.utils.permissions import PlatformRole
+from app.auth import authentication
+from app.auth.permissions import PlatformRole
 
 ADA = "0tmnyhfztdwc1000w2kspzsnh0"
 BOB = "0tmnyhfztdwc1000w2kspzsnh1"
@@ -18,8 +18,8 @@ ADMIN = "0tmnyhfztdwc1000w2kspzsnh9"
 @pytest.fixture
 def people(db_engine, use_engine):
     use_engine(db_engine)
-    with auth_utils._auth_cache_lock:
-        auth_utils._auth_cache.clear()
+    with authentication._auth_cache_lock:
+        authentication._auth_cache.clear()
     with Session(db_engine) as session:
         for unique_id, username, role in ((ADA, "ada", "none"), (BOB, "bob", "none"), (ADMIN, "boss", "admin")):
             session.add(User(unique_id=unique_id, username=username, first_name="A", last_name="B", email=None, platform_role=role))
@@ -37,7 +37,7 @@ def as_hub(auth_as, unique_id, *, age=timedelta(seconds=5), role=PlatformRole.NO
 
 
 def authorize(key):
-    return auth_utils._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=key))
+    return authentication._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=key))
 
 
 def create(client, name="laptop", **body):
@@ -286,7 +286,7 @@ def test_administrators_create_keys_for_people_and_service_accounts_with_a_recen
 
 def test_a_cached_key_sees_new_memberships_and_roles_on_the_next_request(people):
     from app.tables import AccessGroup, UserAccessGroupLink
-    from app.utils.permissions import Role
+    from app.auth.permissions import Role
 
     key = "crucible_fresh-memberships-key-00000000000000000000000000"
     with Session(people) as session:

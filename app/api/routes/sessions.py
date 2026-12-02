@@ -10,10 +10,11 @@ from app.auth.sessions import ActiveSession, active_sessions, end_session, end_s
 from app.tables import AuthEvent, User
 from app.models.identities import AuthEventRead, SessionRead
 from app.models.pagination import PaginatedResponse
-from app.utils.auth_utils import authorize_user, caller_row, require_human_admin_safeguard, require_platform_admin, require_recent_session
+from app.auth.authentication import authorize_user
+from app.auth.authorization import caller_row, require_human_admin_safeguard, require_platform_admin, require_recent_session
 from app.utils.cursor_utils import CursorError, cursor_primary_value, filter_fingerprint, new_cursor, validate_cursor
-from app.utils.permissions import Principal
-from app.utils.user_utils import person_by_reference, resolve_user_by_identifier
+from app.auth.permissions import Principal
+from app.services.users import person_by_reference, resolve_user_by_identifier
 
 router = APIRouter(tags=["account"])
 

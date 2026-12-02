@@ -3,7 +3,7 @@ from sqlmodel import Session
 
 from app.api.routes.account import _account_capabilities
 from app.tables import User
-from app.utils.permissions import PlatformRole, Principal
+from app.auth.permissions import PlatformRole, Principal
 
 
 @pytest.mark.parametrize(

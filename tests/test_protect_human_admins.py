@@ -5,8 +5,8 @@ from sqlmodel import Session, select
 
 from app.cli import admin as admin_cli
 from app.tables import AuthEvent, User
-from app.utils import auth_utils
-from app.utils.permissions import PlatformRole
+from app.auth import authentication
+from app.auth.permissions import PlatformRole
 
 ADMIN = "0tmnyhfztdwc1000w2kspzsnh0"
 OTHER_ADMIN = "0tmnyhfztdwc1000w2kspzsnh1"
@@ -100,9 +100,9 @@ def test_demoted_admin_key_loses_admin_rights_at_once(people, use_engine):
         session.commit()
     from fastapi.security import HTTPAuthorizationCredentials
     credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials=key)
-    assert auth_utils._authorize_user(credentials).is_platform_admin
+    assert authentication._authorize_user(credentials).is_platform_admin
     assert admin_cli._run_set_role(type("Args", (), {"user": OTHER_ADMIN, "role": "none"})()) == 0
-    assert not auth_utils._authorize_user(credentials).is_platform_admin
+    assert not authentication._authorize_user(credentials).is_platform_admin
 
 
 def test_cli_set_role_changes_roles_and_keeps_the_last_admin(people, use_engine, capsys):

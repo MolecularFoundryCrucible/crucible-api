@@ -9,7 +9,7 @@ from sqlalchemy.ext.hybrid import hybrid_property
 from sqlmodel import Field, SQLModel, Relationship
 from mfid import mfid
 from app.config import ORCID_ISSUERS
-from app.general_utils import get_utc_datetime, get_utc_isoformat
+from app.utils.general import get_utc_datetime, get_utc_isoformat
 
 
 def get_mfid_value():
@@ -313,7 +313,7 @@ class User(SQLModel, table=True):
         if self.orcid_identity is not None:
             return self.orcid_identity.subject
         from app.config import get_settings
-        from app.general_utils import is_orcid
+        from app.utils.general import is_orcid
 
         if get_settings().auth.identity_lookup or self.is_service_account or not is_orcid(self.unique_id):
             return None

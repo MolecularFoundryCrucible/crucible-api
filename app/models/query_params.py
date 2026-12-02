@@ -17,7 +17,7 @@ from app.models.resource_graph import (
     GraphRelationshipKind,
     GraphRelationshipTypeFilter,
 )
-from app.utils.permissions import PlatformRole
+from app.auth.permissions import PlatformRole
 from app.models.access import AccessPermission
 
 

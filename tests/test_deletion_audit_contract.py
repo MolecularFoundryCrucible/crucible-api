@@ -8,7 +8,7 @@ from app.api.main import app
 from app.tables import DeletionAuditLog, User
 from app.models.deletion import DeletableResourceType, DeletionAuditScope
 from app.models.query_params import SortDirection
-from app.utils.permissions import PlatformRole
+from app.auth.permissions import PlatformRole
 from tests.people import person_principal, user_id_or_none
 
 

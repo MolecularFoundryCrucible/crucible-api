@@ -6,8 +6,8 @@ from sqlmodel import Session
 from app.api.dependencies import get_engine
 from app.models.workers import WORKER_ID_PATTERN, WorkerKind, WorkerRead, WorkerRegister, WorkerRegistered
 from app.services.workers import registry
-from app.utils.auth_utils import authorize_user
-from app.utils.permissions import PlatformRole, Principal
+from app.auth.authentication import authorize_user
+from app.auth.permissions import PlatformRole, Principal
 
 router = APIRouter(tags=["workers"])
 WorkerId = Annotated[str, Path(pattern=WORKER_ID_PATTERN)]

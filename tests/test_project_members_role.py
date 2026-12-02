@@ -6,7 +6,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.tables import AccessGroup, Project, ResourceACL, User, UserAccessGroupLink
 from app.api.routes.projects import _get_project_users
-from app.utils.permissions import Principal
+from app.auth.permissions import Principal
 from app.tables import UserIdentity
 
 

@@ -9,7 +9,7 @@ from app.services.files import multipart as service
 from app.services.files.versions import RestoreRefused, purge_deleted, restore_deleted, restore_latest
 from app.services.files.cleanup import run_cleanup
 from app.storage import StorageFailure
-from app.utils.deletion_utils import hard_delete_resource
+from app.services.resources.deletion import hard_delete_resource
 from tests.test_multipart_lifecycle import BASE, CRC, DATA, SHA, change, files, published_file, put, replace, replace_start, row, start
 import tests.test_multipart_lifecycle as lifecycle
 

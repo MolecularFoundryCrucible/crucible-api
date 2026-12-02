@@ -2,7 +2,7 @@ import pytest
 from sqlmodel import Session, select
 
 from app.tables import AccessGroup, Dataset, Resource, ResourceACL, Sample, User
-from app.utils.permissions import PUBLIC_GROUP_NAME, AccessGroupType, PlatformRole, Role
+from app.auth.permissions import PUBLIC_GROUP_NAME, AccessGroupType, PlatformRole, Role
 
 ME = "0000-0007-0000-0001"
 

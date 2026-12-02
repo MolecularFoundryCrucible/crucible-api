@@ -2,7 +2,7 @@
 existing service-account test creates the User row directly and skips this
 route entirely. Written while fixing a real bug: the SA's own personal
 access group link was created with no role, which fails closed to viewer
-(see _standing in auth_utils.py) instead of the owner standing a human user
+(see _standing in app/auth/authentication.py) instead of the owner standing a human user
 gets at login (auth.py). Left uncaught, a service account recorded as a
 resource's own owner_orcid would be capped at viewer on it via its own
 group, unable to edit or delete something it's supposed to own.
@@ -10,7 +10,7 @@ group, unable to edit or delete something it's supposed to own.
 from sqlmodel import Session, select
 
 from app.tables import AccessGroup, User, UserAccessGroupLink
-from app.utils.permissions import PlatformRole
+from app.auth.permissions import PlatformRole
 
 
 def test_creates_personal_group_at_owner_standing(client, db_engine, auth_as):

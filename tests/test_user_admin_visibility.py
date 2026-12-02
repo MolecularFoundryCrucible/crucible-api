@@ -5,7 +5,7 @@ from sqlmodel import Session, select
 
 from app.tables import ApiKey, Project, User
 from app.models.query_params import UserListQuery
-from app.utils.permissions import PlatformRole
+from app.auth.permissions import PlatformRole
 from tests.people import internal_id, add_old_style_key
 
 PERSON = "0000-0001-2345-6789"

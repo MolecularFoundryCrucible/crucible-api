@@ -184,7 +184,7 @@ def _link_grant(session: Session, code: str, verifier: str, client_id: str, call
     family = access_token_family(session, session_token, now=current)
     if family.user_id != grant.user_id or family.client_id != client_id or grant.session_family_id is None or family.id != grant.session_family_id:
         raise InvalidGrant
-    from app.utils.auth_utils import STEP_UP_MAX_AGE
+    from app.auth.authorization import STEP_UP_MAX_AGE
 
     if family.auth_time is None or current - as_utc(family.auth_time) > timedelta(seconds=STEP_UP_MAX_AGE):
         raise LinkSessionStale
@@ -304,7 +304,7 @@ def holdings(session: Session, user: User) -> list[str]:
         AccessGroupJoinRequest, ApiKey, Dataset, DeletionRequest, Instrument, PostprocessingRun, Project, ResourceACL, Sample, UploadSession,
         UserAccessGroupLink,
     )
-    from app.utils.user_utils import identity_group_of
+    from app.services.users import identity_group_of
 
     own_group = identity_group_of(session, user.id)
     own_group_id = own_group.id if own_group is not None else None

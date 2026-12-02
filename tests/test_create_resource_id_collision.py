@@ -12,7 +12,7 @@ in one query.
 from sqlmodel import Session, select
 
 from app.tables import AccessGroup, Dataset, Resource, Sample, User, UserAccessGroupLink
-from app.utils.permissions import AccessGroupType, PlatformRole
+from app.auth.permissions import AccessGroupType, PlatformRole
 
 
 def test_dataset_same_type_collision_is_409(client, db_engine, auth_as):

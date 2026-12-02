@@ -4,7 +4,7 @@ from unittest.mock import MagicMock
 import pytest
 
 import app.storage.gcs as google
-import app.utils.record_utils as record_utils
+from app.services.resources import records
 
 
 @pytest.fixture
@@ -13,11 +13,11 @@ def storage(monkeypatch):
     client.bucket.return_value.blob.return_value.exists.return_value = False
     monkeypatch.setattr(google, "server_client", lambda: client)
     store = google.GoogleStore(SimpleNamespace(bucket=None, signer_service_account=None, project=None))
-    monkeypatch.setattr(record_utils, "get_default_store", lambda: store)
+    monkeypatch.setattr(records, "get_default_store", lambda: store)
     return client
 
 
-@pytest.mark.parametrize("write, name", [(record_utils.write_record, "record.json"), (record_utils.write_metadata, "metadata.json")])
+@pytest.mark.parametrize("write, name", [(records.write_record, "record.json"), (records.write_metadata, "metadata.json")])
 def test_writes_go_to_the_configured_bucket(storage, monkeypatch, write, name):
     monkeypatch.setenv("RECORD_BUCKET", "mf-record-staging")
     write("ds1", {"a": 1}, "actor", "create")
@@ -32,7 +32,7 @@ def test_writes_are_skipped_without_a_bucket(storage, monkeypatch, caplog, value
         monkeypatch.delenv("RECORD_BUCKET", raising=False)
     else:
         monkeypatch.setenv("RECORD_BUCKET", value)
-    record_utils.write_record("ds1", {"a": 1}, "actor", "create")
-    record_utils.write_metadata("ds1", {"a": 1}, "actor", "create")
+    records.write_record("ds1", {"a": 1}, "actor", "create")
+    records.write_metadata("ds1", {"a": 1}, "actor", "create")
     storage.bucket.assert_not_called()
     assert "RECORD_BUCKET is not set" in caplog.text

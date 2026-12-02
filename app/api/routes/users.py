@@ -12,16 +12,17 @@ from sqlmodel import Session, select
 
 from app.api.dependencies import get_engine, get_trgm_search_threshold
 from app.api.path_params import DatasetMfid, UserRef
-from app.general_utils import is_orcid, is_valid_mfid
+from app.utils.general import is_orcid, is_valid_mfid
 from app.tables import (
     UserIdentity,
     AccessGroup, Dataset, Project, Resource, ScientificMetadataBinary, User, UserAccessGroupLink, get_mfid_value,
 )
-from app.utils.auth_utils import caller_row, forget_cached_keys, authorize_user, fetch_acl_rows, require_human_admin_safeguard, require_recent_authentication, require_platform_admin, require_self_or_platform_admin, resolve_access_principal
+from app.auth.authentication import forget_cached_keys, authorize_user
+from app.auth.authorization import caller_row, fetch_acl_rows, require_human_admin_safeguard, require_recent_authentication, require_platform_admin, require_self_or_platform_admin, resolve_access_principal
 from app.utils.cursor_utils import (
     CursorError, cursor_primary_value, filter_fingerprint, new_cursor, validate_cursor,
 )
-from app.utils.permissions import AccessGroupType, Permission, effective_role, has_global_permission, PlatformRole, Principal, Role
+from app.auth.permissions import AccessGroupType, Permission, effective_role, has_global_permission, PlatformRole, Principal, Role
 from app.utils.search_utils import (
     MAX_SEARCH_QUERY_LENGTH,
     SEARCH_QUERY_LIMIT_DESCRIPTION,
@@ -39,8 +40,8 @@ from app.auth.registration import NotPending, StillReferenced, approve_pending_u
 from app.auth.identity import IdentityTaken, default_orcid_issuer, find_identity
 from app.auth.tokens import revoke_all_tokens
 from app.services.proposals import find_mf_user_proposals, usable_discovered_projects
-from app.utils.user_utils import assert_profile_fields_available, assert_username_kept_for_password, assert_self_chosen_username_allowed, commit_user, person_by_reference, profile_conflict, provision_user, resolve_user_by_identifier
-from app.utils.project_utils import project_fields, project_leads, resolve_project_reference
+from app.services.users import assert_profile_fields_available, assert_username_kept_for_password, assert_self_chosen_username_allowed, commit_user, person_by_reference, profile_conflict, provision_user, resolve_user_by_identifier
+from app.services.resources.projects import project_fields, project_leads, resolve_project_reference
 from app.models.pagination import PaginatedResponse
 from app.services.resources.pagination import execute_resource_page, prepare_resource_pagination
 from app.api.routes.projects import PROJECT_PAGINATION

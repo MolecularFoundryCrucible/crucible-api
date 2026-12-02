@@ -1,7 +1,7 @@
 from sqlmodel import Session
 
 from app.tables import User
-from app.utils.permissions import PlatformRole
+from app.auth.permissions import PlatformRole
 
 
 PERSON_ORCID = "0000-0001-2345-6789"

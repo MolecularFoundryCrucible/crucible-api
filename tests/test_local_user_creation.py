@@ -3,7 +3,7 @@ from sqlmodel import Session, select
 from app.api.routes import users as users_routes
 from app.tables import AccessGroup, User, UserAccessGroupLink
 from app.models.users import AccountProfileUpdate, UserCreate, UserUpdate
-from app.utils.permissions import AccessGroupType, PlatformRole
+from app.auth.permissions import AccessGroupType, PlatformRole
 
 
 def test_platform_admin_can_create_orcidless_human(client, db_engine, auth_as, monkeypatch):

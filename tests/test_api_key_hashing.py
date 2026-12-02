@@ -5,8 +5,8 @@ import pytest
 from sqlmodel import Session, select
 
 from app.tables import ApiKey, User
-from app.utils import auth_utils
-from app.utils.permissions import PlatformRole
+from app.auth import authentication
+from app.auth.permissions import PlatformRole
 
 ADA = "0tmnyhfztdwc1000w2kspzsnh0"
 ADMIN = "0tmnyhfztdwc1000w2kspzsnh9"
@@ -86,12 +86,12 @@ def test_a_service_account_key_authenticates_through_its_hash(client, auth_as, d
     key = created.json()["api_key"]
     with Session(db_engine) as session:
         assert session.exec(select(ApiKey).where(ApiKey.key_hash == hashlib.sha256(key.encode()).hexdigest())).one() is not None
-    assert auth_utils._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=key)).is_service_account
+    assert authentication._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=key)).is_service_account
 
 
 def test_an_invalid_key_is_401_and_never_a_redirect(client, db_engine, ada):
     from app.api.main import app
-    from app.utils.auth_utils import authenticate_user
+    from app.auth.authentication import authenticate_user
 
     app.dependency_overrides.pop(authenticate_user, None)
     for path in ("/account/profile", "/datasets", "/users"):

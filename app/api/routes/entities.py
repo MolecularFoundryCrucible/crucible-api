@@ -9,10 +9,11 @@ from app.tables import (
     Dataset, DatasetLink, DatasetSampleLink, Sample, SampleLink,
 )
 from app.models.response_schemas import EntityGraph
-from app.utils.auth_utils import authorize_user, permission_filter
-from app.utils.project_utils import resolve_project_reference
+from app.auth.authentication import authorize_user
+from app.auth.authorization import permission_filter
+from app.services.resources.projects import resolve_project_reference
 from app.utils.sql_utils import deletion_filter_for, select_active
-from app.utils.permissions import Permission, Principal
+from app.auth.permissions import Permission, Principal
 
 router = APIRouter(tags=["entities"])
 

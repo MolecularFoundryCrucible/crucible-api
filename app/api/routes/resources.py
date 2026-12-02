@@ -11,7 +11,7 @@ from sqlmodel import Session, select
 from app.services import instrument_members
 from app.api.dependencies import get_engine
 from app.api.path_params import ResourceMfid
-from app.general_utils import get_utc_datetime
+from app.utils.general import get_utc_datetime
 from app.tables import (
     AccessGroup,
     Dataset,
@@ -24,7 +24,7 @@ from app.models.ai import ChunkHit, ChunkSearchRequest, ResourceEmbeddingRead
 from app.models.access import AccessGrantRead, AccessGrantWrite
 from app.models.datasets import DatasetResponse, ScientificMetadataBinaryRead
 from app.models.deletion import DeletionRequestCapabilities, DeletionRequestRead
-from app.utils.deletion_utils import deletion_preview_read, deletion_summary
+from app.services.resources.deletion import deletion_preview_read, deletion_summary
 from app.models.instrument import InstrumentResponse
 from app.models.links import LinkedResource
 from app.models.projects import ProjectWithLead
@@ -41,8 +41,9 @@ from app.models.query_params import (
 from app.models.response_schemas import DetailResponse
 from app.services.resources.access import access_grant_read, access_grant_reads, may_view_members, with_grant_capabilities
 from app.services.resources.details import ResourceDetailOptions, load_resource_detail
-from app.utils.auth_utils import authorize_user, caller_row, fetch_acl_rows, permission_filter, project_member_filter, require_grant, require_permission, resource_affiliation_filter
-from app.utils.permissions import (
+from app.auth.authentication import authorize_user
+from app.auth.authorization import caller_row, fetch_acl_rows, permission_filter, project_member_filter, require_grant, require_permission, resource_affiliation_filter
+from app.auth.permissions import (
     PUBLIC_GROUP_NAME,
     AccessGroupType,
     Permission,
@@ -51,10 +52,10 @@ from app.utils.permissions import (
     has_permission,
 )
 from app.utils.sql_utils import add_or_update, set_public, sql_create_resource_acl, touch_resource_modification_time
-from app.utils.record_utils import dataset_record, sample_record, write_metadata, write_record
-from app.utils.link_utils import fetch_readable_links
-from app.utils.project_utils import resolve_project_identifiers, resolve_project_reference
-from app.utils.user_utils import identity_group_of, identity_group_owner, close_pending_join_requests, owner_fields, owner_unique_id, owners_of, person_by_reference, resolve_user_by_identifier
+from app.services.resources.records import dataset_record, sample_record, write_metadata, write_record
+from app.services.resources.links import fetch_readable_links
+from app.services.resources.projects import resolve_project_identifiers, resolve_project_reference
+from app.services.users import identity_group_of, identity_group_owner, close_pending_join_requests, owner_fields, owner_unique_id, owners_of, person_by_reference, resolve_user_by_identifier
 from app.utils.cursor_utils import (
     CursorError,
     filter_fingerprint,

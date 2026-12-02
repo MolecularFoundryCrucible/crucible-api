@@ -13,7 +13,7 @@ from app.tables import (
 )
 from app.models.query_params import DatasetFacetField, DatasetFacetQuery
 from app.utils.cursor_utils import filter_fingerprint, new_cursor
-from app.utils.permissions import AccessGroupType, Role
+from app.auth.permissions import AccessGroupType, Role
 from tests.people import user_id_or_none
 
 

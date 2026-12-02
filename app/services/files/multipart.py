@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, or_
 from sqlmodel import Session, select
 
-from app.general_utils import if_match_satisfied
+from app.utils.general import if_match_satisfied
 from app.tables import AssociatedFile, Dataset, UploadSession
 from app.models.datasets import AssociatedFileRead, file_etag
 from app.models.multipart import EMPTY_SHA256, MultipartStatus
@@ -18,8 +18,9 @@ from app.storage.crc32c import combine_parts
 from app.services.files.versions import keep_version
 from app.services.files.store_choice import choose_store
 from app.services.files.downloads import multipart_prefix
-from app.utils.auth_utils import caller_row, is_caller, load_principal, require_permission
-from app.utils.permissions import Permission, PlatformRole
+from app.auth.authentication import load_principal
+from app.auth.authorization import caller_row, is_caller, require_permission
+from app.auth.permissions import Permission, PlatformRole
 from app.utils.sql_utils import assert_not_pending_deletion, file_named, get_active_deletion_request, touch_resource_modification_time
 
 PROTOCOL = "gcs_xml_v1"

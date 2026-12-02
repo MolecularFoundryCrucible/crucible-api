@@ -6,7 +6,7 @@ from app.api.routes.users import list_users, read_user
 from app.tables import User
 from app.models.query_params import UserListQuery
 from app.models.users import UserPublicRead, UserRead
-from app.utils.permissions import PlatformRole, Principal
+from app.auth.permissions import PlatformRole, Principal
 
 
 USER_ID = "0000-0001-2345-6789"

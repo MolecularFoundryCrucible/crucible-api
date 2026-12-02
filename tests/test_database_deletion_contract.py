@@ -3,7 +3,7 @@ from fastapi import HTTPException
 from sqlmodel import Session, select
 
 import app.api.routes.deletion as deletion_routes
-import app.utils.deletion_utils as deletion_utils
+from app.services.resources import deletion
 from app.tables import (
     AccessGroup,
     Dataset,
@@ -16,7 +16,7 @@ from app.tables import (
     User,
     UserRecentResource,
 )
-from app.utils.permissions import AccessGroupType, GroupMembership, PlatformRole, Role
+from app.auth.permissions import AccessGroupType, GroupMembership, PlatformRole, Role
 from tests.people import person_principal, user_id_or_none
 
 
@@ -104,7 +104,7 @@ def test_approval_rolls_back_audit_and_status_when_deletion_fails(db_engine, mon
     def fail_delete(*args, **kwargs):
         raise RuntimeError("delete failed")
 
-    monkeypatch.setattr(deletion_utils, "hard_delete_resource", fail_delete)
+    monkeypatch.setattr(deletion, "hard_delete_resource", fail_delete)
 
     with pytest.raises(RuntimeError, match="delete failed"):
         deletion_routes.review_deletion_request(
@@ -216,7 +216,7 @@ def test_forced_deletion_removes_resource_embeddings(db_engine, resource_type):
 
 @pytest.mark.parametrize("resource_type", ["dataset", "sample"])
 def test_forced_deletion_removes_recent_resource_entries(db_engine, resource_type):
-    from app.general_utils import get_utc_datetime
+    from app.utils.general import get_utc_datetime
     group_id, _ = _setup(db_engine, resource_type=resource_type)
     with Session(db_engine) as session:
         user = User(first_name="Recent", last_name="Viewer", email=None, unique_id="0000-0003-0000-0001", username="recent")
@@ -237,7 +237,7 @@ def test_forced_deletion_removes_recent_resource_entries(db_engine, resource_typ
 
 
 def test_forced_deletion_removes_postprocessing_runs(db_engine):
-    from app.general_utils import get_utc_datetime
+    from app.utils.general import get_utc_datetime
     from app.tables import PostprocessingRun
     group_id, _ = _setup(db_engine)
     with Session(db_engine) as session:

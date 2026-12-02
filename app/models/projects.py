@@ -32,7 +32,7 @@ class ProjectCreate(SQLModel):
     def check_project_id(cls, v):
         """Format and reserved-name check. The collision check against existing
         access groups needs a session and lives in the route."""
-        from app.utils.project_utils import validate_project_id
+        from app.services.resources.projects import validate_project_id
         return validate_project_id(v)
     owner_ref: Optional[str] = Field(
         default=None,
@@ -126,5 +126,5 @@ class ProjectUpdate(SQLModel):
     @field_validator("project_id")
     @classmethod
     def check_project_id(cls, v):
-        from app.utils.project_utils import validate_project_id
+        from app.services.resources.projects import validate_project_id
         return validate_project_id(v) if v is not None else v

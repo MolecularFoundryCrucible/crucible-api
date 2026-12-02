@@ -12,7 +12,7 @@ from app.tables import (
     AccessGroup, AuthEvent, DeviceAuthorization, AccessToken, LoginCode, LoginTransaction, RefreshToken, TokenFamily, LocalCredential,
     LoginThrottle, PasswordToken, User, UserAccessGroupLink,
 )
-from app.utils.auth_utils import authenticate_user
+from app.auth.authentication import authenticate_user
 
 API_URL = "http://localhost:7777"
 PASSWORD = "violet ladder under quiet rain"
@@ -144,7 +144,7 @@ def test_open_registration_with_passwords_is_refused_at_startup(monkeypatch):
 
 
 def test_administrators_see_how_waiting_people_signed_up_and_can_open_them(client, setup, auth_as):
-    from app.utils.permissions import PlatformRole
+    from app.auth.permissions import PlatformRole
 
     assert submit(client).status_code == 200
     waiting = person(setup, "rfranklin")

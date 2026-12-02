@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlmodel import Session, select
 
 from app.auth.common import as_utc
-from app.general_utils import is_valid_mfid
+from app.utils.general import is_valid_mfid
 from app.services.workers import live
 from app.tables import PipelineRegistration
 

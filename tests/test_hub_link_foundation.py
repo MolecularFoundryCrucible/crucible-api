@@ -72,14 +72,14 @@ def test_hub_principal_carries_its_token_family(engine, use_engine, monkeypatch)
     from sqlmodel import Session, select
 
     from app.tables import TokenFamily
-    from app.utils import auth_utils
+    from app.auth import authentication
     from app.auth.tokens import issue_tokens
     from tests.people import internal_id
 
     use_engine(engine)
-    monkeypatch.setattr(auth_utils, "_PUBLIC_GROUP_ID", None)
+    monkeypatch.setattr(authentication, "_PUBLIC_GROUP_ID", None)
     pair = issue_tokens(engine, internal_id(engine, "0000-0000-0000-0001"), "crucible-hub")
-    principal = auth_utils._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=pair.access_token))
+    principal = authentication._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=pair.access_token))
     with Session(engine) as session:
         family = session.exec(select(TokenFamily)).one()
     assert principal.session_family_id == family.id

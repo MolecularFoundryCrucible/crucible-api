@@ -12,8 +12,8 @@ from sqlalchemy.pool import StaticPool
 
 from app.tables import AccessGroup, Instrument, Resource, ResourceACL, User
 from app.models.instrument import InstrumentUpdate
-from app.utils.auth_utils import require_permission, resource_capabilities
-from app.utils.permissions import GroupMembership, Permission, PlatformRole, Principal, Role
+from app.auth.authorization import require_permission, resource_capabilities
+from app.auth.permissions import GroupMembership, Permission, PlatformRole, Principal, Role
 
 MFID, NAME = "inst-1", "xrd-1"
 TABLES = (AccessGroup, Instrument, Resource, ResourceACL, User)

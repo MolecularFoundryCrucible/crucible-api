@@ -2,9 +2,9 @@ import pytest
 from sqlmodel import Session, select
 
 from app.tables import AccessGroup, Dataset, Resource, ResourceACL, Sample
-from app.utils.permissions import PUBLIC_GROUP_NAME, PlatformRole, Role
+from app.auth.permissions import PUBLIC_GROUP_NAME, PlatformRole, Role
 from app.utils.sql_utils import is_public
-from app.utils.user_utils import provision_user
+from app.services.users import provision_user
 
 OWNER = "0000-0000-0000-0001"
 KINDS = {"datasets": {"dataset_name": "x"}, "samples": {"sample_name": "x"}}

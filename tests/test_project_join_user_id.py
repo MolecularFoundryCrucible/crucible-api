@@ -2,7 +2,7 @@
 from sqlmodel import Session, select
 
 from app.tables import AccessGroup, AccessGroupJoinRequest, Project, ResourceACL, User, UserAccessGroupLink
-from app.utils.permissions import AccessGroupType, PlatformRole
+from app.auth.permissions import AccessGroupType, PlatformRole
 
 LEAD = "0000-0001-1111-1111"
 REQUESTER = "0000-0002-2222-2222"

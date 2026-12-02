@@ -5,7 +5,7 @@ from sqlmodel import Session, select
 
 import app.api.routes.deleted_files as routes
 from app.tables import AccessGroup, AssociatedFile, Dataset, FileVersion
-from app.utils.permissions import Role
+from app.auth.permissions import Role
 from tests.test_multipart_lifecycle import DATA, SHA, published_file
 import tests.test_multipart_lifecycle as lifecycle
 

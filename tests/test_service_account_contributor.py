@@ -2,7 +2,7 @@ from sqlalchemy import update
 from sqlmodel import Session, select
 
 from app.tables import AssociatedFile, Dataset, DatasetSampleLink, Resource, Sample
-from app.utils.permissions import PlatformRole
+from app.auth.permissions import PlatformRole
 
 
 def _resource_pair(db_engine, *, project_mfid="project-one", dataset_name="Dataset One"):

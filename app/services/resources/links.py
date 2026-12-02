@@ -11,8 +11,8 @@ from app.tables import (
     SampleLink,
 )
 from app.models.links import LinkedResource
-from app.utils.auth_utils import permission_filter, require_permission
-from app.utils.permissions import Permission, Principal
+from app.auth.authorization import permission_filter, require_permission
+from app.auth.permissions import Permission, Principal
 from app.utils.sql_utils import assert_not_pending_deletion, deletion_filter_for
 
 

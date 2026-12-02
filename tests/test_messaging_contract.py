@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import yaml
 
-from app.utils.permissions import Role
+from app.auth.permissions import Role
 from app.services.workers.pipelines import routing_key
 from tests.test_postprocessing import as_member, datasets  # noqa: F401
 from tests.test_storage_download_routes import DS, _file, admin  # noqa: F401

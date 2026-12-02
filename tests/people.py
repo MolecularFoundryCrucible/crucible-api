@@ -18,7 +18,7 @@ def person_row(session: Session, unique_id: str) -> User:
 def person_principal(user_id: str, **fields):
     """A Principal for a person with a user row, created if missing, in the database the routes use."""
     from app.api.dependencies import get_engine
-    from app.utils.permissions import Principal
+    from app.auth.permissions import Principal
 
     with Session(get_engine()) as session:
         user = session.exec(select(User).where(User.unique_id == user_id)).one_or_none()

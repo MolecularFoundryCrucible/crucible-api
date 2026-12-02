@@ -10,7 +10,7 @@ import itertools
 
 import pytest
 
-from app.utils.permissions import (
+from app.auth.permissions import (
     PUBLIC_GROUP_NAME,
     GroupMembership,
     Permission,

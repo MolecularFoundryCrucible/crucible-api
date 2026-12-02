@@ -4,11 +4,11 @@ import pytest
 from sqlmodel import Session, select
 
 import app.api.routes.join_requests as join_requests_routes
-from app.general_utils import get_utc_datetime
+from app.utils.general import get_utc_datetime
 from app.tables import (
     AccessGroup, AccessGroupJoinRequest, DeletionRequest, Project, Resource, ResourceACL, User, UserAccessGroupLink,
 )
-from app.utils.permissions import AccessGroupType, PlatformRole, Role
+from app.auth.permissions import AccessGroupType, PlatformRole, Role
 
 OWNER, EDITOR, CONTRIBUTOR = "0000-0006-0000-0001", "0000-0006-0000-0002", "0000-0006-0000-0003"
 ALICE, BOB, STRANGER = "0000-0006-0000-0004", "0000-0006-0000-0005", "0000-0006-0000-0006"

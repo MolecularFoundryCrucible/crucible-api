@@ -3,7 +3,7 @@ import csv
 from sqlmodel import Session, select
 
 from app.tables import Dataset, Instrument, Resource, Sample, User
-from app.utils.permissions import PlatformRole
+from app.auth.permissions import PlatformRole
 
 OLD = "0000-0002-1825-0097"
 NEW = "0tmnyhfztdwc1000w2kspzsnh9"

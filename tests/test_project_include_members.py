@@ -10,7 +10,7 @@ the project's own unique_id instead.
 from sqlmodel import Session
 
 from app.tables import AccessGroup, Project, User, UserAccessGroupLink
-from app.utils.permissions import PlatformRole, Role
+from app.auth.permissions import PlatformRole, Role
 
 
 def _setup(db_engine):

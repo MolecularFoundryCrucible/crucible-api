@@ -73,7 +73,7 @@ def _run_end_sessions(args: argparse.Namespace) -> int:
 
     from app.api.dependencies import get_engine
     from app.auth.sessions import active_sessions, end_everyones_sessions, end_sessions
-    from app.utils.user_utils import person_by_reference
+    from app.services.users import person_by_reference
 
     engine = get_engine()
     if args.all:

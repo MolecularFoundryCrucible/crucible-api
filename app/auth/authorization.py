@@ -466,7 +466,7 @@ def resolve_access_principal(
     if user_ref is None:
         return caller
 
-    from app.utils.user_utils import resolve_user_by_identifier
+    from app.services.users import resolve_user_by_identifier
 
     user = resolve_user_by_identifier(session, user_ref)
     if not (
@@ -485,7 +485,7 @@ def access_selector_filter(session, caller: Principal, resource_model,
                            max_selectors: int = 10):
     from app.tables import AccessGroup
     from app.auth.permissions import AccessGroupType
-    from app.utils.project_utils import resolve_project_reference
+    from app.services.resources.projects import resolve_project_reference
 
     requested_users = list(user_refs or ())
     requested_projects = list(project_refs or ())

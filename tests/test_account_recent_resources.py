@@ -3,7 +3,7 @@ from datetime import timedelta
 import pytest
 from sqlmodel import Session, select
 
-from app.general_utils import get_utc_datetime
+from app.utils.general import get_utc_datetime
 from app.tables import (
     AccessGroup, Dataset, DeletionRequest, Instrument, Project, Resource, ResourceACL, Sample, User, UserRecentResource,
 )

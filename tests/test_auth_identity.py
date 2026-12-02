@@ -282,7 +282,7 @@ def test_post_users_does_not_hide_a_failure_that_is_not_a_conflict(client, db_en
 
 
 def test_the_older_email_constraint_is_reported_as_an_email_conflict():
-    from app.utils.user_utils import profile_conflict
+    from app.services.users import profile_conflict
 
     conflict = profile_conflict(IntegrityError("update", {}, Exception('duplicate key value violates unique constraint "uq_user_email"')))
     assert conflict.status_code == 409
@@ -306,7 +306,7 @@ def test_post_users_without_orcid_writes_no_identity_row(client, db_engine, auth
 
 
 def test_provisioning_uses_the_older_flows_issuer_when_the_hub_is_off(db_engine, monkeypatch):
-    from app.utils.user_utils import provision_user
+    from app.services.users import provision_user
 
     monkeypatch.setenv("ORCID_ISSUER", SANDBOX)
     with Session(db_engine) as session, session.begin():
@@ -315,7 +315,7 @@ def test_provisioning_uses_the_older_flows_issuer_when_the_hub_is_off(db_engine,
 
 
 def test_provisioning_uses_the_hub_issuer_when_the_hub_is_on(db_engine, monkeypatch, orcid_provider_settings):
-    from app.utils.user_utils import provision_user
+    from app.services.users import provision_user
 
     monkeypatch.setenv("HUB_AUTH_ENABLED", "true")
     orcid_provider_settings(issuer=SANDBOX)

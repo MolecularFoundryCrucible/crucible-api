@@ -2,8 +2,8 @@ import hashlib
 from typing import List, Literal, Optional
 from pydantic import MISSING, ConfigDict, Field, computed_field, field_validator, model_validator
 from sqlmodel import SQLModel
-from app.general_utils import fold_owner_ref, refuse_instrument_name, refuse_public_change
-from app.general_utils import blank_to_none, is_valid_mfid
+from app.utils.general import fold_owner_ref, refuse_instrument_name, refuse_public_change
+from app.utils.general import blank_to_none, is_valid_mfid
 from app.models.fields import NonEmptyStr
 from app.models.links import LinkedResource
 from app.models.instrument import InstrumentReferenceRead
@@ -85,7 +85,7 @@ class DatasetCreate(SQLModel):
     @classmethod
     def blank_identifiers_to_none(cls, v):
         """Uploaders that send "" instead of omitting the field would otherwise
-        attach the resource to a nameless project. See general_utils."""
+        attach the resource to a nameless project. See app.utils.general."""
         return blank_to_none(v)
 
     @field_validator("instrument_mfid")

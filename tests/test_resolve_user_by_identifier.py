@@ -8,7 +8,7 @@ from sqlmodel import Session, SQLModel, create_engine
 from sqlalchemy.pool import StaticPool
 
 from app.tables import User
-from app.utils.user_utils import resolve_user_by_identifier
+from app.services.users import resolve_user_by_identifier
 from app.tables import UserIdentity
 
 SA_MFID = "0tkn2knjast3h0008nyq9zps2c"  # real SA unique_id shape, see test_resource_access_routes.py

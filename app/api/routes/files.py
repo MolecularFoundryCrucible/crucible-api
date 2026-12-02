@@ -14,7 +14,7 @@ from app.tables import (
     IngestionRequest,
 )
 from app.config import require_feature
-from app.general_utils import get_utc_datetime
+from app.utils.general import get_utc_datetime
 from app.utils.sql_utils import assert_not_pending_deletion, deletion_filter_for, offset_page, select_readable_file, touch_resource_modification_time
 from app.models.datasets import AssociatedFileRead, AssociatedFileUpdate
 from app.services.workers import outbox

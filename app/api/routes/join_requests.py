@@ -11,7 +11,7 @@ from sqlmodel import Session, select
 
 from app.api.dependencies import get_engine
 from app.api.path_params import ProjectRef
-from app.general_utils import get_utc_datetime
+from app.utils.general import get_utc_datetime
 from app.tables import AccessGroup, AccessGroupJoinRequest, DeletionRequest, Project, User
 from app.models.facets import FacetBucket, FacetResponse, ProjectFacetBucket, RequesterFacetBucket
 from app.models.join_requests import (
@@ -27,7 +27,7 @@ from app.auth.authorization import caller_row, is_caller, permission_filter, req
 from app.utils.cursor_utils import CursorError, cursor_primary_value, filter_fingerprint, new_cursor, validate_cursor
 from app.auth.permissions import AccessGroupType, Permission, Principal, Role
 from app.utils.sql_utils import keyset_after, keyset_order
-from app.utils.project_utils import is_project_member, resolve_project_reference, sql_add_user_to_project
+from app.services.resources.projects import is_project_member, resolve_project_reference, sql_add_user_to_project
 from app.models.timestamps import UtcDatetime
 
 router = APIRouter(tags=["join_requests"])

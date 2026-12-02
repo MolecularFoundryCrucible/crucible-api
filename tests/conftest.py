@@ -64,7 +64,7 @@ from app.tables import (
 )
 from app.auth.authentication import authenticate_user
 from app.auth.permissions import GroupMembership, PlatformRole, Principal, Role
-import app.utils.record_utils as record_utils
+from app.services.resources import records
 from fastapi.testclient import TestClient
 
 @event.listens_for(User, "before_insert")
@@ -174,7 +174,7 @@ def fresh_settings(monkeypatch):
 def block_record_bucket(monkeypatch):
     def _refuse():
         raise RuntimeError("tests must not write to the record bucket")
-    monkeypatch.setattr(record_utils, "get_default_store", _refuse)
+    monkeypatch.setattr(records, "get_default_store", _refuse)
 
 
 @pytest.fixture

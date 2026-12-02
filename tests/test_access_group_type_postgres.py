@@ -21,7 +21,7 @@ def test_several_access_groups_are_written_in_one_flush():
 def test_an_instrument_is_created_on_postgres(client, auth_as, use_engine):
     from app.cli.db import upgrade_database
     from app.tables import User
-    from app.utils.user_utils import provision_user
+    from app.services.users import provision_user
 
     with throwaway_database() as engine:
         upgrade_database(engine)

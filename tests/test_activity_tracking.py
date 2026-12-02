@@ -6,7 +6,7 @@ from sqlmodel import Session, select
 
 import app.services.activity as activity
 from app.auth import authentication
-from app.general_utils import get_utc_datetime
+from app.utils.general import get_utc_datetime
 from app.auth.api_keys import key_hash, store_key
 from app.tables import ApiKey, Dataset, Instrument, Project, Resource, Sample, User
 from app.auth.permissions import PlatformRole

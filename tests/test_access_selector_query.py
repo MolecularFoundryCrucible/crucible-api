@@ -19,7 +19,7 @@ from app.models.query_params import (
     DatasetListQuery, ProjectListQuery, ResourceSearchQuery, SampleListQuery)
 from app.auth.authorization import access_selector_filter, project_scope_filter
 from app.auth.permissions import AccessGroupType, GroupMembership, PlatformRole, Principal, Role
-from app.utils.project_utils import resolve_project_filter_mfid
+from app.services.resources.projects import resolve_project_filter_mfid
 
 
 def _seed(db_engine):

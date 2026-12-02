@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from anyascii import anyascii
 from sqlmodel import select
 from app.auth.identity import default_orcid_issuer, ensure_identity, find_identity
-from app.general_utils import is_orcid, is_valid_mfid
+from app.utils.general import is_orcid, is_valid_mfid
 from app.tables import AccessGroup, User, UserAccessGroupLink
 from app.auth.permissions import AccessGroupType, PlatformRole, Role
 
@@ -408,7 +408,7 @@ def sql_add_user_to_access_group(orcid, group_name, session, role=None, group_ty
 
 def close_pending_join_requests(session, accessgroup_id, user, granted_role, actor=None):
     from sqlalchemy import update
-    from app.general_utils import get_utc_datetime
+    from app.utils.general import get_utc_datetime
     from app.tables import AccessGroupJoinRequest
 
     session.execute(

@@ -495,7 +495,7 @@ def test_dataset_deletion_removes_the_session(flow):
     _, engine, _ = flow
     identifier = start(flow)
     put(flow, identifier)
-    from app.utils.deletion_utils import _hard_delete_dataset
+    from app.services.resources.deletion import _hard_delete_dataset
     with Session(engine) as session:
         _hard_delete_dataset("ds", session, session.get(Resource, "ds"))
         session.commit()
@@ -688,7 +688,7 @@ def test_dataset_hard_deleted_during_completion_returns_409_and_removes_the_obje
     put(flow, identifier)
 
     def delete_dataset():
-        from app.utils.deletion_utils import hard_delete_resource
+        from app.services.resources.deletion import hard_delete_resource
         with Session(engine) as session:
             hard_delete_resource("ds", session)
             session.commit()

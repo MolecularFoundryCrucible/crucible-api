@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from app.api.errors import feature_disabled_response
 from app.config import get_secret, get_settings, require_feature
-from app.general_utils import is_valid_mfid
+from app.utils.general import is_valid_mfid
 from app.auth.authentication import authorize_user
 from app.auth.permissions import Principal
 

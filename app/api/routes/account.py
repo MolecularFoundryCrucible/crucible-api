@@ -11,7 +11,7 @@ from sqlalchemy.orm import aliased
 from sqlmodel import Session, select
 
 from app.api.dependencies import get_engine
-from app.general_utils import get_utc_datetime, if_match_satisfied, merge_patch
+from app.utils.general import get_utc_datetime, if_match_satisfied, merge_patch
 from app.tables import Dataset, DeletionRequest, Instrument, Project, Resource, Sample, User, UserPreferences, UserRecentResource
 from app.models.preferences import MAX_DOCUMENT_BYTES, PREFERENCES_SCHEMA_VERSION, PreferencesDocument, PreferencesRead, RecentResourceRead, RecentResourceRecord, serialized_size
 from app.models.response_schemas import AccountInfo, ApiKeyVerify, ProjectSyncResult
@@ -38,7 +38,7 @@ from app.auth.linking import sign_in_labels
 from app.auth.api_keys import find_api_key, key_status, newest_key
 from app.auth.identity import linked_orcid
 from app.services.proposals import ProposalServiceUnavailable, assign_discovered_projects, lookup_proposals
-from app.utils.user_utils import assert_profile_fields_available, assert_username_kept_for_password, assert_self_chosen_username_allowed, commit_user
+from app.services.users import assert_profile_fields_available, assert_username_kept_for_password, assert_self_chosen_username_allowed, commit_user
 from app.auth.common import as_utc
 
 router = APIRouter(tags=["account"])

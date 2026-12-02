@@ -304,7 +304,7 @@ def holdings(session: Session, user: User) -> list[str]:
         AccessGroupJoinRequest, ApiKey, Dataset, DeletionRequest, Instrument, PostprocessingRun, Project, ResourceACL, Sample, UploadSession,
         UserAccessGroupLink,
     )
-    from app.utils.user_utils import identity_group_of
+    from app.services.users import identity_group_of
 
     own_group = identity_group_of(session, user.id)
     own_group_id = own_group.id if own_group is not None else None

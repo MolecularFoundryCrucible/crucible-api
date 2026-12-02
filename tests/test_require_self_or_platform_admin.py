@@ -74,7 +74,7 @@ def test_identity_group_is_found_through_membership_not_its_name(db_engine):
     from sqlmodel import Session
 
     from app.tables import AccessGroup
-    from app.utils.user_utils import identity_group_of, identity_group_owner, provision_user
+    from app.services.users import identity_group_of, identity_group_owner, provision_user
 
     with Session(db_engine) as session:
         user = provision_user(session, unique_id="0000-0002-1825-0097", first_name="Ada", last_name="L", email=None, username="ada")

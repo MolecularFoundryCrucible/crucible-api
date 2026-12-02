@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.config import get_settings
-from app.general_utils import get_utc_datetime, if_match_satisfied, merge_patch
+from app.utils.general import get_utc_datetime, if_match_satisfied, merge_patch
 from app.models.preferences import serialized_size
 from app.models.resource_settings import MAX_SETTINGS_BYTES, RESOURCE_SETTINGS_SCHEMA_VERSION, ResourceSettingsRead, unavailable_default
 from app.tables import ResourceSettings

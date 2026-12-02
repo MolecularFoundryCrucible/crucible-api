@@ -21,7 +21,7 @@ from app.auth.authentication import authorize_user, forget_cached_keys
 from app.auth.authorization import caller_row, require_platform_admin, require_recent_authentication, require_recent_session
 from app.auth.permissions import AccessGroupType, PlatformRole, Principal, Role
 from app.utils.sql_utils import offset_page
-from app.utils.user_utils import assert_username_available, resolve_service_account_reference, sql_add_user_to_access_group
+from app.services.users import assert_username_available, resolve_service_account_reference, sql_add_user_to_access_group
 
 router = APIRouter(tags=["service_accounts"])
 

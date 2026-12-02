@@ -30,7 +30,7 @@ POLICIES = {
 def record_capabilities(session: Session, principal: Principal, resource_type: str, mfid: str, *,
                         acl_rows=None, deletion_requested: Optional[bool] = None) -> ResourceCapabilities:
     from app.auth.authorization import resource_capabilities
-    from app.utils.deletion_utils import has_deletion_blockers
+    from app.services.resources.deletion import has_deletion_blockers
 
     policy = POLICIES[resource_type]
     return resource_capabilities(

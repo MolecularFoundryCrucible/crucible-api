@@ -3,7 +3,7 @@ import logging
 import urllib.parse
 from app.config import get_secret, get_settings, load_env_file
 from app.build_info import version_stamp
-from app.general_utils import get_utc_datetime
+from app.utils.general import get_utc_datetime
 from app.tables import AccessGroup, AssociatedFile, Dataset, DatasetKeywordLink, DeletionRequest, Keyword, Resource, ResourceACL, User
 
 logger = logging.getLogger(__name__)
@@ -170,7 +170,7 @@ def create_standard_acls(session, mfid, owner_id, requestor_id, project_mfid=Non
     from app.auth.permissions import AccessGroupType, Role
 
     if owner_id:
-        from app.utils.user_utils import identity_group_of
+        from app.services.users import identity_group_of
 
         owner = session.exec(select(User).where(User.unique_id == owner_id)).one_or_none()
         owner_ag = identity_group_of(session, owner.id) if owner is not None else None

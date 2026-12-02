@@ -6,7 +6,7 @@ from sqlmodel import Session, select
 
 from app.api.dependencies import get_engine, get_trgm_search_threshold
 from app.api.path_params import InstrumentRef, ServiceAccountRef, UserRef
-from app.general_utils import get_utc_datetime
+from app.utils.general import get_utc_datetime
 from app.models.access import EntryCapabilities
 from app.models.access_groups import AccessGroupMemberRead
 from app.tables import (
@@ -29,7 +29,7 @@ from app.auth.authentication import authorize_user
 from app.auth.authorization import fetch_acl_rows, require_grant, require_permission
 from app.services.resources.pagination import (
     ResourcePaginationSpec, execute_resource_page, prepare_resource_pagination)
-from app.utils.instrument_utils import assert_instrument_id_available, get_instrument_or_404
+from app.services.resources.instruments import assert_instrument_id_available, get_instrument_or_404
 from app.auth.permissions import AccessGroupType, GroupMembership, Permission, Principal, Role, has_permission
 from app.utils.search_utils import (
     apply_trigram_search,
@@ -39,8 +39,8 @@ from app.utils.search_utils import (
 )
 from app.utils.sql_utils import record_resource, add_or_update, assert_not_pending_deletion, touch_resource_modification_time, deletion_filter_for
 from app.models.query_params import requested_owners
-from app.utils.user_utils import owned_by_any, owners_of, resolve_create_owner, resolve_service_account_reference, resolve_user_by_identifier
-from app.utils.record_utils import write_record, instrument_record
+from app.services.users import owned_by_any, owners_of, resolve_create_owner, resolve_service_account_reference, resolve_user_by_identifier
+from app.services.resources.records import write_record, instrument_record
 
 router = APIRouter(tags=["instruments"])
 

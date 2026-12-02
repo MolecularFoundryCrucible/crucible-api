@@ -1,5 +1,7 @@
 """The registry every worker kind shares: registration, renewal, removal and listing."""
+import re
 from datetime import timedelta
+from typing import Any
 
 from fastapi import HTTPException
 from sqlalchemy import delete
@@ -8,12 +10,18 @@ from sqlmodel import Session, select
 
 from app.auth.common import as_utc
 from app.config import get_settings
-from app.models.workers import WorkerRead, WorkerRegister, WorkerRegistered, clean_capabilities
+from app.models.ingestion import INGESTION_CLASS_PATTERN
+from app.models.pipelines import PIPELINE_NAME_PATTERN
+from app.models.workers import EXTENSION_PATTERN, Capability, IgnoredEntry, WorkerRead, WorkerRegister, WorkerRegistered
 from app.services.workers import live, pipelines
 from app.tables import Worker
 
 HEARTBEAT = timedelta(minutes=2, seconds=30)
 WORKER_RETAIN = timedelta(days=1)
+MAX_DESCRIPTION = 2000
+MAX_EXTENSIONS = 50
+FIELDS = {"ingestion": {"name", "description", "file_extensions"}, "postprocessing": {"name", "description", "parameters_schema"}}
+NAMES = {"ingestion": (INGESTION_CLASS_PATTERN, "ingestor"), "postprocessing": (PIPELINE_NAME_PATTERN, "pipeline")}
 
 
 def register(engine, principal, worker_id: str, body: WorkerRegister) -> WorkerRegistered:
@@ -65,6 +73,58 @@ def list_workers(session: Session, kind: str | None = None, alive: bool | None =
         cutoff = live.now() - live.TTL
         query = query.where(Worker.last_seen_at > cutoff if alive else Worker.last_seen_at <= cutoff)
     return [_read(row) for row in session.exec(query).all()]
+
+
+def clean_capabilities(raw: list[dict[str, Any]], kind: str = "ingestion") -> tuple[list[Capability], list[IgnoredEntry], dict[str, dict]]:
+    """Keep what is valid of each capability and report the rest, so one bad entry does not cost the
+    worker its registration: a bad or repeated name drops that capability, a bad field only that field.
+    Extensions are lowercased and given their leading dot. Also returns each pipeline's parameters
+    schema by name: none sent means no parameters; an invalid one is left out."""
+    kept, ignored, seen, schemas = [], [], set(), {}
+    pattern, noun = NAMES[kind]
+    for entry in raw:
+        name = entry.get("name")
+        label = name if isinstance(name, str) else None
+        if not isinstance(name, str) or not re.fullmatch(pattern, name):
+            ignored.append(IgnoredEntry(name=label, field="name", reason=f"not a valid {noun} name"))
+            continue
+        if name in seen:
+            ignored.append(IgnoredEntry(name=name, field="name", reason="listed more than once"))
+            continue
+        seen.add(name)
+        description = entry.get("description")
+        if description is not None and not isinstance(description, str):
+            ignored.append(IgnoredEntry(name=name, field="description", reason="not a string"))
+            description = None
+        elif description is not None and len(description) > MAX_DESCRIPTION:
+            ignored.append(IgnoredEntry(name=name, field="description", reason=f"longer than {MAX_DESCRIPTION} characters"))
+            description = None
+        extensions = set()
+        listed = (entry.get("file_extensions") or []) if kind == "ingestion" else []
+        if not isinstance(listed, list):
+            ignored.append(IgnoredEntry(name=name, field="file_extensions", reason="not a list"))
+            listed = []
+        for extension in listed:
+            normal = extension.strip().lower() if isinstance(extension, str) else None
+            if normal and not normal.startswith("."):
+                normal = "." + normal
+            if normal is None or not re.fullmatch(EXTENSION_PATTERN, normal):
+                ignored.append(IgnoredEntry(name=name, field="file_extensions", reason=f"not a file extension: {extension!r}"))
+            elif len(extensions) >= MAX_EXTENSIONS:
+                ignored.append(IgnoredEntry(name=name, field="file_extensions", reason=f"more than {MAX_EXTENSIONS}: {extension!r}"))
+            else:
+                extensions.add(normal)
+        if kind == "postprocessing":
+            schema = entry.get("parameters_schema", pipelines.NO_PARAMETERS)
+            problem = pipelines.schema_problem(schema)
+            if problem is None:
+                schemas[name] = schema
+            else:
+                ignored.append(IgnoredEntry(name=name, field="parameters_schema", reason=problem))
+        for key in sorted(set(entry) - FIELDS[kind]):
+            ignored.append(IgnoredEntry(name=name, field=key, reason="unknown field"))
+        kept.append(Capability(name=name, description=description, file_extensions=sorted(extensions)))
+    return kept, ignored, schemas
 
 
 def _read(row: Worker) -> WorkerRead:

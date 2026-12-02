@@ -98,7 +98,7 @@ def submit(client, form_token, password=NEW, confirm=None):
 
 def works(token):
     try:
-        authentication._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token))
+        authentication.authenticate_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token))
         return True
     except Exception:
         return False

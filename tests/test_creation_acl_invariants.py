@@ -2,7 +2,7 @@ from sqlmodel import Session, select
 
 from app.tables import AccessGroup, Dataset, Project, Resource, ResourceACL, Sample, User
 from app.auth.permissions import PlatformRole
-from app.utils.sql_utils import set_public
+from app.services.resources.access import set_public
 
 
 def test_dataset_creation_rolls_back_when_owner_group_is_missing(

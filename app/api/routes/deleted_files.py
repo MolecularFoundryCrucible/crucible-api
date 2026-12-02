@@ -16,7 +16,9 @@ from app.tables import FileVersion
 from app.auth.authentication import authorize_user
 from app.auth.authorization import require_permission
 from app.auth.permissions import Permission, Principal
-from app.utils.sql_utils import assert_not_pending_deletion, dataset_or_404, offset_page
+from app.services.resources.pending_deletion import assert_not_pending_deletion
+from app.services.resources.queries import dataset_or_404
+from app.utils.sql_utils import offset_page
 
 router = APIRouter(tags=["files"])
 

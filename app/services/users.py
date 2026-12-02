@@ -11,30 +11,13 @@ from app.auth.identity import default_orcid_issuer, ensure_identity, find_identi
 from app.utils.general import is_orcid, is_valid_mfid
 from app.tables import AccessGroup, User, UserAccessGroupLink
 from app.auth.permissions import AccessGroupType, PlatformRole, Role
+from app.models.users import USERNAME_MAX_LENGTH
 
 logger = logging.getLogger(__name__)
 # urllib3 logs request URLs at DEBUG, and the proposal service takes its API key in the query string.
 logging.getLogger("urllib3.connectionpool").setLevel(logging.WARNING)
 
 
-# A separator (- or _) must always be followed by an alphanumeric run, which
-# structurally rules out leading, trailing, and consecutive separators in one
-# pattern. 24-char cap (not 32) is deliberate: it makes a 26-char MFID
-# (service account identity) provably unable to collide with a username by
-# format, rather than relying on lookup-order precedence to keep them apart.
-_USERNAME_RE = re.compile(r'^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*$')
-_USERNAME_MAX = 24
-
-
-def validate_username_format(username: str) -> str:
-    username = username.lower()
-    if not (3 <= len(username) <= _USERNAME_MAX) or not _USERNAME_RE.fullmatch(username):
-        raise ValueError(
-            f"username must be 3-{_USERNAME_MAX} chars, start with a letter, contain only "
-            "lowercase letters, digits, underscores, hyphens, and never have "
-            "a leading, trailing, or repeated separator"
-        )
-    return username
 
 
 def _sanitize_username_candidate(raw: str) -> str:
@@ -46,7 +29,7 @@ def _sanitize_username_candidate(raw: str) -> str:
     sanitized = re.sub(r'[^a-z0-9_-]', '_', sanitized)
     sanitized = re.sub(r'[_-]{2,}', '_', sanitized)
     sanitized = re.sub(r'^[^a-z]+', '', sanitized)
-    sanitized = sanitized[:_USERNAME_MAX]
+    sanitized = sanitized[:USERNAME_MAX_LENGTH]
     return sanitized.rstrip('_-')
 
 
@@ -235,7 +218,7 @@ def generate_unique_username(session, first_name: str, last_name: str) -> str:
     n = 2
     while is_restricted_username(candidate) or not is_username_available(session, candidate):
         suffix = f"_{n}"
-        candidate = f"{base[:_USERNAME_MAX - len(suffix)]}{suffix}"
+        candidate = f"{base[:USERNAME_MAX_LENGTH - len(suffix)]}{suffix}"
         n += 1
     return candidate
 

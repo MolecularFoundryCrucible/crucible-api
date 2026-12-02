@@ -37,7 +37,9 @@ from app.utils.search_utils import (
     normalize_search_query,
     trigram_rank,
 )
-from app.utils.sql_utils import record_resource, add_or_update, assert_not_pending_deletion, touch_resource_modification_time, deletion_filter_for
+from app.services.resources.rows import record_resource, touch_resource_modification_time
+from app.utils.sql_utils import add_or_update
+from app.services.resources.pending_deletion import assert_not_pending_deletion, deletion_filter_for
 from app.models.query_params import requested_owners
 from app.services.users import owned_by_any, owners_of, resolve_create_owner, resolve_service_account_reference, resolve_user_by_identifier
 from app.services.resources.records import write_record, instrument_record

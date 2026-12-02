@@ -95,7 +95,7 @@ def test_one_clients_code_and_session_are_useless_to_another(two_clients, db_eng
     pair = exchange_handoff_code(db_engine, code, VERIFIER, "crucible-hub", HUB["redirect_uris"][0], now=NOW)
     with pytest.raises(InvalidGrant):
         refresh_tokens(db_engine, pair.refresh_token, "lab-notes", now=NOW)
-    principal = authentication._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=pair.access_token))
+    principal = authentication.authenticate_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=pair.access_token))
     assert (principal.credential, principal.client_id) == (SESSION, "crucible-hub")
 
 
@@ -104,7 +104,7 @@ def test_removing_a_client_ends_its_sessions_at_once(two_clients, db_engine, mon
     monkeypatch.setenv("CRUCIBLE_AUTH_CLIENTS", json.dumps([HUB]))
     config.get_settings.cache_clear()
     with pytest.raises(HTTPException) as refused:
-        authentication._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=pair.access_token))
+        authentication.authenticate_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=pair.access_token))
     assert refused.value.status_code == 401
 
 
@@ -200,7 +200,7 @@ def test_standard_code_exchange_works_once(api, db_engine):
     assert body["expires_in"] < body["refresh_expires_in"] <= 90 * 86400 and body["user_unique_id"]
     assert first.headers["cache-control"] == "no-store"
     assert (exchange(api, code).status_code, exchange(api, code).json()["error"]) == (400, "invalid_grant")
-    principal = authentication._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=body["access_token"]))
+    principal = authentication.authenticate_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=body["access_token"]))
     assert principal.client_id == "crucible-hub"
 
 
@@ -256,10 +256,10 @@ def test_revocation_answers_alike_for_unknown_and_other_clients_tokens(api, db_e
     for auth, token in ((HUB_AUTH, "chbr_unknown"), (NOTES_AUTH, tokens["refresh_token"])):
         answer = api.post("/oauth/revoke", auth=auth, data={"token": token})
         assert (answer.status_code, answer.json()) == (200, {})
-    assert authentication._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=tokens["access_token"])).client_id == "crucible-hub"
+    assert authentication.authenticate_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=tokens["access_token"])).client_id == "crucible-hub"
     assert api.post("/oauth/revoke", auth=HUB_AUTH, data={"token": tokens["refresh_token"]}).status_code == 200
     with pytest.raises(HTTPException):
-        authentication._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=tokens["access_token"]))
+        authentication.authenticate_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=tokens["access_token"]))
 
 
 def test_errors_carry_no_internal_details(api, db_engine):

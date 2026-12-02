@@ -1,11 +1,30 @@
+import re
 from typing import List, Literal, Optional
 from pydantic import MISSING, AliasChoices, ConfigDict, Field, field_validator
 from sqlmodel import SQLModel
 from app.utils.general import is_orcid, is_valid_mfid
 from app.auth.permissions import PlatformRole, PrivilegeMode
-from app.services.users import validate_username_format
 from app.models.fields import NonBlankStr
 from app.models.timestamps import UtcDatetime
+
+# A separator (- or _) must always be followed by an alphanumeric run, which
+# structurally rules out leading, trailing, and consecutive separators in one
+# pattern. 24-char cap (not 32) is deliberate: it makes a 26-char MFID
+# (service account identity) provably unable to collide with a username by
+# format, rather than relying on lookup-order precedence to keep them apart.
+_USERNAME_RE = re.compile(r'^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*$')
+USERNAME_MAX_LENGTH = 24
+
+
+def validate_username_format(username: str) -> str:
+    username = username.lower()
+    if not (3 <= len(username) <= USERNAME_MAX_LENGTH) or not _USERNAME_RE.fullmatch(username):
+        raise ValueError(
+            f"username must be 3-{USERNAME_MAX_LENGTH} chars, start with a letter, contain only "
+            "lowercase letters, digits, underscores, hyphens, and never have "
+            "a leading, trailing, or repeated separator"
+        )
+    return username
 
 
 class UserCreate(SQLModel):

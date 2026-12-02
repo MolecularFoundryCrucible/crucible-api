@@ -12,7 +12,8 @@ from app.models.response_schemas import EntityGraph
 from app.auth.authentication import authorize_user
 from app.auth.authorization import permission_filter
 from app.services.resources.projects import resolve_project_reference
-from app.utils.sql_utils import deletion_filter_for, select_active
+from app.services.resources.pending_deletion import deletion_filter_for
+from app.services.resources.queries import select_active
 from app.auth.permissions import Permission, Principal
 
 router = APIRouter(tags=["entities"])

@@ -37,7 +37,7 @@ def person_with_key_and_hub_session(db_engine, use_engine):
 
 
 def authorize(token):
-    return authentication._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token))
+    return authentication.authenticate_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token))
 
 
 def test_new_keys_and_hub_sessions_name_the_person_by_internal_id(db_engine, person_with_key_and_hub_session):

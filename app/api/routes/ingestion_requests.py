@@ -10,7 +10,9 @@ from app.models.pagination import PaginatedResponse
 from app.auth.authentication import authorize_user
 from app.auth.authorization import permission_filter, require_permission
 from app.auth.permissions import Permission, Principal
-from app.utils.sql_utils import deletion_filter_for, offset_page, only_update, select_active, select_readable, select_readable_file
+from app.services.resources.pending_deletion import deletion_filter_for
+from app.utils.sql_utils import offset_page, only_update
+from app.services.resources.queries import select_active, select_readable, select_readable_file
 
 router = APIRouter(tags=["ingestion_requests"])
 

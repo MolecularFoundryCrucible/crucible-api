@@ -17,10 +17,8 @@ from sqlmodel import Session, SQLModel, create_engine
 from sqlalchemy.pool import StaticPool
 
 from app.tables import AccessGroup, Instrument, Project, User
-from app.models.projects import ProjectCreate
-from app.services.resources.projects import (
-    RESERVED_PROJECT_IDS, assert_project_id_available, validate_project_id,
-)
+from app.models.projects import RESERVED_PROJECT_IDS, ProjectCreate, validate_project_id
+from app.services.resources.projects import assert_project_id_available
 
 # Representative production project IDs within the new length range.
 REAL_PROJECT_IDS = [

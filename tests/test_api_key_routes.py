@@ -37,7 +37,7 @@ def as_hub(auth_as, unique_id, *, age=timedelta(seconds=5), role=PlatformRole.NO
 
 
 def authorize(key):
-    return authentication._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=key))
+    return authentication.authenticate_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=key))
 
 
 def create(client, name="laptop", **body):

@@ -1,7 +1,8 @@
+from fastapi import HTTPException
 from sqlmodel import Session, select
 
 from app.models.access import AccessGrantRead, EntryCapabilities
-from app.tables import AccessGroup, Dataset, Instrument, Project, Resource, Sample, User
+from app.tables import AccessGroup, Dataset, Instrument, Project, Resource, ResourceACL, Sample, User
 from app.auth.permissions import PUBLIC_GROUP_NAME, AccessGroupType, Principal, Role, effective_role
 
 
@@ -147,3 +148,150 @@ def may_view_members(session: Session, principal: Principal, mfid: str) -> bool:
         return True
     from app.auth.authorization import fetch_acl_rows
     return record_role(principal, fetch_acl_rows(session, mfid)) is not None
+
+
+def sql_create_resource_acl(ag, mfid, read, write, session, permission):
+    """Create an ACL entry. `permission` is the granted role; read/write are
+    the pre-role columns, kept in step until they are dropped in phase 5."""
+    if ag is None:
+        raise ValueError(f"Access group not found: cannot create ACL for resource '{mfid}'")
+    acl = session.exec(
+        select(ResourceACL)
+        .where(ResourceACL.accessgroup_id == ag.id)
+        .where(ResourceACL.mfid == mfid)
+    ).one_or_none()
+    if not acl:
+        acl = ResourceACL(accessgroup_id=ag.id, mfid=mfid, read=read, write=write,
+                          permission=permission.db_value)
+        session.add(acl)
+        session.flush()
+    elif acl.permission is None:
+        acl.permission = permission.db_value
+        session.add(acl)
+        session.flush()
+    return acl
+
+
+def create_standard_acls(session, mfid, owner_id, requestor_id, project_mfid=None):
+    '''
+    Create the standard set of ResourceACL entries for a newly created resource.
+    - owner's ORCID group gets `owner`
+    - project group gets `admin`, so project roles apply at face value
+    Extra resource-specific ACLs (e.g. instrument group for datasets) should be added by the caller.
+
+    No admin or read_only rows: platform admins bypass the ACL entirely and
+    read_only is gone. Writing them would recreate the ~720k rows the migration
+    just deleted.
+
+    No requestor row either. The creator reaches the resource through the
+    project group; a row per creator per resource expresses nothing.
+    '''
+    from app.auth.permissions import AccessGroupType, Role
+
+    if owner_id:
+        from app.services.users import identity_group_of
+
+        owner = session.exec(select(User).where(User.unique_id == owner_id)).one_or_none()
+        owner_ag = identity_group_of(session, owner.id) if owner is not None else None
+        if owner_ag is None:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Owner '{owner_id}' has no personal access group",
+            )
+        sql_create_resource_acl(owner_ag, mfid, read=True, write=True,
+                                session=session, permission=Role.OWNER)
+
+    if project_mfid:
+        proj_ag = session.exec(select(AccessGroup).where(
+            AccessGroup.group_name == project_mfid,
+            AccessGroup.group_type == AccessGroupType.PROJECT.value,
+        )).one_or_none()
+        if proj_ag is None:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Project '{project_mfid}' has no access group",
+            )
+        sql_create_resource_acl(proj_ag, mfid, read=True, write=True,
+                                session=session, permission=Role.ADMIN)
+
+
+def set_public(session, mfid: str, is_public: bool):
+    """Add or remove the resource's ACL entry against the virtual public group, which is what
+    "public" means. The only writer of public state, called when a record is created and by
+    PUT and DELETE /resources/{mfid}/access/public."""
+    from sqlalchemy import update
+    from app.auth.permissions import PUBLIC_GROUP_NAME, AccessGroupType, Role
+
+    pub = session.exec(
+        select(AccessGroup).where(
+            AccessGroup.group_name == PUBLIC_GROUP_NAME,
+            AccessGroup.group_type == AccessGroupType.SYSTEM.value,
+        )
+    ).one_or_none()
+    if pub is None:
+        if is_public:
+            raise HTTPException(
+                status_code=409,
+                detail="Public access group is not provisioned",
+            )
+    # Older pods read these columns during a rollout, and Dataset.public overwrites the grant there.
+    session.exec(update(Resource).where(Resource.mfid == mfid).values(public=is_public))
+    session.exec(update(Dataset).where(Dataset.unique_id == mfid).values(public=is_public))
+    if pub is None:
+        return
+
+    existing = session.exec(
+        select(ResourceACL)
+        .where(ResourceACL.mfid == mfid)
+        .where(ResourceACL.accessgroup_id == pub.id)
+    ).one_or_none()
+
+    if is_public:
+        if existing is None:
+            existing = ResourceACL(
+                mfid=mfid,
+                accessgroup_id=pub.id,
+                read=True,
+                write=False,
+                permission=Role.VIEWER.db_value,
+            )
+        else:
+            existing.read = True
+            existing.write = False
+            existing.permission = Role.VIEWER.db_value
+        session.add(existing)
+    elif not is_public and existing is not None:
+        session.delete(existing)
+
+
+def public_grant_exists(mfid_column):
+    """SQL expression for whether a record is public: an ACL entry for the virtual public group.
+    Every response and filter reads this, never a `public` column."""
+    from sqlalchemy import exists
+    from app.auth.permissions import PUBLIC_GROUP_NAME, AccessGroupType
+
+    return exists().where(
+        ResourceACL.mfid == mfid_column,
+        ResourceACL.accessgroup_id == (
+            select(AccessGroup.id).where(
+                AccessGroup.group_name == PUBLIC_GROUP_NAME,
+                AccessGroup.group_type == AccessGroupType.SYSTEM.value,
+            ).scalar_subquery()
+        ),
+    )
+
+
+def is_public(session, mfid: str) -> bool:
+    from sqlalchemy import literal
+    return bool(session.exec(select(public_grant_exists(literal(mfid)))).one())
+
+
+def visibility_filter_for(resource_model, visibility: str):
+    """
+    Returns a SQLAlchemy filter narrowing to public or private resources.
+    `visibility` is 'public' or 'private'; callers skip this entirely for 'all'.
+
+    Public means an ACL entry exists for the virtual public group.
+    """
+    is_public = public_grant_exists(resource_model.unique_id)
+    return is_public if visibility == "public" else ~is_public

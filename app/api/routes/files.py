@@ -15,7 +15,10 @@ from app.tables import (
 )
 from app.config import require_feature
 from app.utils.general import get_utc_datetime
-from app.utils.sql_utils import assert_not_pending_deletion, deletion_filter_for, offset_page, select_readable_file, touch_resource_modification_time
+from app.services.resources.pending_deletion import assert_not_pending_deletion, deletion_filter_for
+from app.utils.sql_utils import offset_page
+from app.services.resources.queries import select_readable_file
+from app.services.resources.rows import touch_resource_modification_time
 from app.models.datasets import AssociatedFileRead, AssociatedFileUpdate
 from app.services.workers import outbox
 from app.services.files.updates import apply_file_update

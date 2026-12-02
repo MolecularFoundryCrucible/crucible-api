@@ -84,7 +84,7 @@ def test_waiting_accounts_get_no_hub_tokens_or_api_key(db_engine, use_engine):
         store_key(session, user.id, "planted")
         session.commit()
     with pytest.raises(HTTPException) as caught:
-        authentication._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials="planted"))
+        authentication.authenticate_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials="planted"))
     assert caught.value.status_code == 401
 
 

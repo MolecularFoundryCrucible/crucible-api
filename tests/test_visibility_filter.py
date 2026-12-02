@@ -9,7 +9,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.tables import AccessGroup, Dataset, ResourceACL, Sample
 from app.auth.permissions import AccessGroupType, PUBLIC_GROUP_NAME
-from app.utils.sql_utils import visibility_filter_for
+from app.services.resources.access import visibility_filter_for
 
 
 def _engine():

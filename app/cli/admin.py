@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 
 from app.utils.general import is_orcid
 from app.auth.permissions import PlatformRole
-from app.services.users import validate_username_format
+from app.models.users import validate_username_format
 
 
 class Refused(Exception):

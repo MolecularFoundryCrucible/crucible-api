@@ -1,3 +1,4 @@
+import re
 from enum import Enum
 from typing import List, Optional
 from pydantic import ConfigDict, Field, field_validator, model_validator
@@ -9,6 +10,17 @@ from app.models.access_groups import AccessGroupMemberRead
 from app.models.resource import ActiveDeletionRequestRead, ResourceCapabilities
 from app.models.timestamps import UtcDatetime
 from app.models.users import UserPublicRead
+
+_INSTRUMENT_ID_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]{2,24}$')
+
+
+def validate_instrument_id_format(instrument_id: str) -> str:
+    if not isinstance(instrument_id, str) or not _INSTRUMENT_ID_RE.fullmatch(instrument_id):
+        raise ValueError(
+            "instrument_id must be 3-25 chars, start with a letter or digit, "
+            "and contain only letters, digits, underscores, hyphens"
+        )
+    return instrument_id
 
 
 class InstrumentMembershipRole(str, Enum):
@@ -49,7 +61,6 @@ class InstrumentCreate(SQLModel):
     @field_validator("instrument_id")
     @classmethod
     def check_instrument_id(cls, v):
-        from app.services.resources.instruments import validate_instrument_id_format
         return validate_instrument_id_format(v)
 
     @field_validator("owner", "owner_orcid", "owner_ref", mode="before")
@@ -79,7 +90,6 @@ class InstrumentUpdate(SQLModel):
     @field_validator("instrument_id")
     @classmethod
     def check_instrument_id(cls, v):
-        from app.services.resources.instruments import validate_instrument_id_format
         return validate_instrument_id_format(v)
 
 

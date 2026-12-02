@@ -12,15 +12,6 @@ from app.auth.permissions import AccessGroupType, Role
 from app.utils.sql_utils import touch_resource_modification_time
 from app.services.users import sql_add_user_to_access_group
 
-# Project IDs retain uppercase and leading-digit support for existing proposal
-# identifiers. The 25-character maximum keeps slugs distinct from MFIDs.
-_PROJECT_ID_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]{2,24}$')
-
-# Access-group names that are not derived from an entity. A project taking one
-# of these would BE that group, because create_project reuses an existing group
-# rather than failing.
-RESERVED_PROJECT_IDS = frozenset({"admin", "read_only", "public"})
-
 
 def project_id_matches(project_id: str):
     return func.lower(Project.project_id) == project_id.lower()
@@ -30,26 +21,6 @@ def project_id_is_reserved(project_id: str) -> bool:
     """Whether RESERVED_PROJECT_ID_PATTERN keeps this project_id for administrators."""
     pattern = get_settings().api.reserved_project_id_pattern
     return pattern is not None and re.fullmatch(pattern, project_id, re.IGNORECASE) is not None
-
-
-def validate_project_id(project_id: str) -> str:
-    """Check a project_id is well-formed and not a reserved group name.
-
-    create_project reuses an existing access group of the same name, so
-    project_id='admin' would add the lead to the admin group. Case-insensitive.
-    A guard only; the fix is MFID-named groups (see the plan).
-    """
-    if not isinstance(project_id, str) or not _PROJECT_ID_RE.fullmatch(project_id):
-        raise ValueError(
-            "project_id must be 3-25 chars, start with a letter or digit, "
-            "and contain only letters, digits, underscores, hyphens"
-        )
-    if project_id.lower() in RESERVED_PROJECT_IDS:
-        raise ValueError(
-            f"project_id '{project_id}' is reserved "
-            f"({', '.join(sorted(RESERVED_PROJECT_IDS))} name access groups, not projects)"
-        )
-    return project_id
 
 
 def assert_project_id_available(session, project_id: str) -> None:

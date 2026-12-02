@@ -6,8 +6,9 @@ from sqlalchemy.pool import StaticPool
 from app.tables import User
 from app.services.users import (
     assert_username_available, generate_unique_username, is_username_available,
-    sanitize_username_from_email, sanitize_username_from_name, validate_username_format,
+    sanitize_username_from_email, sanitize_username_from_name,
 )
+from app.models.users import validate_username_format
 from app.tables import UserIdentity
 
 

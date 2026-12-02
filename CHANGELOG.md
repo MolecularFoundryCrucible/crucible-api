@@ -2,12 +2,14 @@
 
 ## [Unreleased]
 
+## [4.3.0] - 2026-12-02
+
 ### Upgrade notes
 
 - Run migration `b6d1f4a9c3e2`.
 - Deploy this API before postprocessing workers that register (kind `postprocessing`); older APIs refuse their registration.
 - Deploy postprocessing workers that register within 30 days, or their pipelines drop out of `GET /pipelines`.
-- Deploy a Crucible Hub that saves scientific metadata with `POST /resources/{mfid}/metadata?overwrite=true` before or with this release.
+- Deploy Crucible Hub 1.9.1 or later before or with this release.
 
 ### Changed
 

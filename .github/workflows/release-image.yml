@@ -2,7 +2,7 @@ name: Release image
 
 # Every commit on main is built once, for amd64 and arm64, and published as :sha-<commit> and :main.
 # A vX.Y.Z tag adds X.Y.Z and X.Y to that same image without rebuilding, so a release runs exactly
-# the image staging tested.
+# the image staging tested, then publishes the GitHub release with its changelog section and OpenAPI document.
 
 on:
   push:
@@ -164,3 +164,47 @@ jobs:
             fi
           done
           echo "Released $IMAGE@$digest as ${tags[*]} ($TAG, $commit)"
+
+  github-release:
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.11.16"
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run python -m scripts.export_openapi
+      - name: Publish the release with its changelog section and the OpenAPI document
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          awk -v heading="## [$version]" 'index($0, heading) == 1 {found = 1; next} found && /^## \[/ {exit} found {print}' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "CHANGELOG.md has no section for $version" >&2
+            exit 1
+          fi
+          assets=(openapi/crucible-api.json openapi/crucible-api.json.sha256)
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release edit "$TAG" --notes-file notes.md
+            gh release upload "$TAG" "${assets[@]}" --clobber
+            exit 0
+          fi
+          # A patch to an older minor must not take Latest from a newer release.
+          current="$(gh release view --json tagName --jq .tagName 2> /dev/null || true)"
+          highest="$(printf '%s\n%s\n' "${current#v}" "$version" | sort -V | tail -n 1)"
+          latest=false
+          if [ "$highest" = "$version" ]; then latest=true; fi
+          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md --latest="$latest" "${assets[@]}"

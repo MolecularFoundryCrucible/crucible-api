@@ -21,7 +21,9 @@ from app.services.files.downloads import multipart_prefix
 from app.auth.authentication import load_principal
 from app.auth.authorization import caller_row, is_caller, require_permission
 from app.auth.permissions import Permission, PlatformRole
-from app.utils.sql_utils import assert_not_pending_deletion, file_named, get_active_deletion_request, touch_resource_modification_time
+from app.services.resources.pending_deletion import assert_not_pending_deletion, get_active_deletion_request
+from app.services.resources.queries import file_named
+from app.services.resources.rows import touch_resource_modification_time
 
 PROTOCOL = "gcs_xml_v1"
 MIB = 1024 ** 2

@@ -6,7 +6,8 @@ from sqlmodel import Session
 from app.tables import Resource
 from app.auth.authorization import access_selector_filter, resource_affiliation_filter, project_scope_filter
 from app.auth.permissions import Principal
-from app.utils.sql_utils import deletion_filter_for, visibility_filter_for
+from app.services.resources.pending_deletion import deletion_filter_for
+from app.services.resources.access import visibility_filter_for
 
 
 class ResourceScopeParams(Protocol):

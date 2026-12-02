@@ -7,7 +7,9 @@ from app.config import get_settings
 from app.tables import AssociatedFile, Dataset, FileVersion, IngestionRequest
 from app.services.files.downloads import owned_object
 from app.storage import StoreUnavailable, store_config
-from app.utils.sql_utils import file_named, get_active_deletion_request, touch_resource_modification_time
+from app.services.resources.queries import file_named
+from app.services.resources.pending_deletion import get_active_deletion_request
+from app.services.resources.rows import touch_resource_modification_time
 
 
 class RestoreRefused(Exception):

@@ -48,7 +48,8 @@ from app.utils.cursor_utils import (
     new_cursor,
     validate_cursor,
 )
-from app.utils.sql_utils import keyset_after, keyset_order, touch_resource_modification_time
+from app.utils.sql_utils import keyset_after, keyset_order
+from app.services.resources.rows import touch_resource_modification_time
 from app.services.resources.deletion import deletion_preview_read, deletion_summary
 from app.utils.general import get_utc_datetime
 

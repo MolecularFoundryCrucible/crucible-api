@@ -9,7 +9,7 @@ from app.tables import Resource
 from app.services.resources.instruments import dataset_instrument_fields, resolve_instrument_mfids_to_references
 from app.auth.permissions import Principal
 from app.services.resources.projects import resolve_project_mfids_to_references
-from app.utils.sql_utils import public_grant_exists
+from app.services.resources.access import public_grant_exists
 from app.services.users import owner_fields, owners_of
 
 

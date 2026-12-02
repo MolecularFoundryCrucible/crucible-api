@@ -71,7 +71,7 @@ def resource_capabilities(session, principal: Principal, mfid: str, *,
     may_delete_files = holds_files and _has_resource_permission(principal, acl_rows, Permission.DELETE)
     if may_request_deletion or may_delete_files:
         if deletion_requested is None:
-            from app.utils.sql_utils import get_active_deletion_request
+            from app.services.resources.pending_deletion import get_active_deletion_request
             deletion_requested = get_active_deletion_request(session, mfid) is not None
         may_request_deletion = may_request_deletion and not deletion_requested
         may_delete_files = may_delete_files and not deletion_requested

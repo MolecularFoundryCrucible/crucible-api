@@ -24,7 +24,7 @@ from app.auth.authorization import permission_filter
 from app.services.resources.instruments import resolve_instrument_mfids_to_references
 from app.auth.permissions import Permission, Principal
 from app.services.resources.projects import resolve_project_mfids_to_references
-from app.utils.sql_utils import deletion_filter_for
+from app.services.resources.pending_deletion import deletion_filter_for
 
 
 GRAPH_NODE_LIMIT = 500

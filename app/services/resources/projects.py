@@ -9,7 +9,7 @@ from app.tables import AccessGroup, Project, User, UserAccessGroupLink
 from app.models.projects import ProjectReferenceRead
 from app.utils.general import is_valid_mfid
 from app.auth.permissions import AccessGroupType, Role
-from app.utils.sql_utils import touch_resource_modification_time
+from app.services.resources.rows import touch_resource_modification_time
 from app.services.users import sql_add_user_to_access_group
 
 

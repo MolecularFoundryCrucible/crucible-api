@@ -4,11 +4,11 @@ from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
 import pytest
-from fastapi import BackgroundTasks
 from sqlalchemy import create_engine, text
 from sqlmodel import Session, SQLModel, select
 
 from app.api.routes import resources as resources_routes
+from app.services.resources import metadata
 from app.tables import Keyword, Resource, ResourceEmbedding, ScientificMetadataBinary
 from app.auth.permissions import PlatformRole, Principal
 from tests.conftest import TEST_TABLES
@@ -45,16 +45,16 @@ def test_concurrent_metadata_patches_keep_both_updates(use_engine, pg_engine, mo
             session.add(ScientificMetadataBinary(unique_id="r1", scientific_metadata={"base": 1}))
             session.commit()
     use_engine(pg_engine)
-    original = resources_routes.add_or_update
+    original = metadata.stored_metadata
 
-    def slow_add_or_update(*args, **kwargs):
+    def slow_stored_metadata(*args):
         time.sleep(0.3)
-        return original(*args, **kwargs)
-    monkeypatch.setattr(resources_routes, "add_or_update", slow_add_or_update)
+        return original(*args)
+    monkeypatch.setattr(metadata, "stored_metadata", slow_stored_metadata)
     admin = Principal(user_id="admin", platform_role=PlatformRole.ADMIN)
 
     def patch(update):
-        resources_routes.update_resource_metadata(admin, "r1", update, BackgroundTasks())
+        metadata.write_metadata_document(pg_engine, admin, "r1", update, "merge", None)
 
     with ThreadPoolExecutor(2) as pool:
         for future in [pool.submit(patch, {"a": 1}), pool.submit(patch, {"b": 2})]:
@@ -71,17 +71,16 @@ def test_concurrent_patches_under_one_nested_block_keep_both_entries(use_engine,
         session.add(ScientificMetadataBinary(unique_id="r1", scientific_metadata={"gc_chromatograms": {"run0.ASC": {"peaks": [0]}}}))
         session.commit()
     use_engine(pg_engine)
-    original = resources_routes.add_or_update
+    original = metadata.stored_metadata
 
-    def slow_add_or_update(*args, **kwargs):
+    def slow_stored_metadata(*args):
         time.sleep(0.3)
-        return original(*args, **kwargs)
-    monkeypatch.setattr(resources_routes, "add_or_update", slow_add_or_update)
-    monkeypatch.setattr(resources_routes, "write_metadata", lambda *args: None)
+        return original(*args)
+    monkeypatch.setattr(metadata, "stored_metadata", slow_stored_metadata)
     admin = Principal(user_id="admin", platform_role=PlatformRole.ADMIN)
 
     def patch(update):
-        resources_routes.update_resource_metadata(admin, "r1", update, BackgroundTasks())
+        metadata.write_metadata_document(pg_engine, admin, "r1", update, "merge", None)
 
     with ThreadPoolExecutor(2) as pool:
         futures = [pool.submit(patch, {"gc_chromatograms": {f"run{n}.ASC": {"peaks": [n]}}}) for n in (1, 2)]

@@ -7,15 +7,17 @@
 - Run migration `b6d1f4a9c3e2`.
 - Deploy this API before postprocessing workers that register (kind `postprocessing`); older APIs refuse their registration.
 - Deploy postprocessing workers that register within 30 days, or their pipelines drop out of `GET /pipelines`.
+- Deploy a Crucible Hub that saves scientific metadata with `POST /resources/{mfid}/metadata?overwrite=true` before or with this release.
 
 ### Changed
 
-- `PATCH /resources/{mfid}/metadata` merges nested objects key by key instead of replacing them; lists and null still replace the stored value, and null never deletes a key.
+- `PATCH /resources/{mfid}/metadata` merges nested objects key by key, so it no longer removes nested keys; lists and null replace the stored value, and null never deletes a key. Remove keys by replacing the document with `POST ?overwrite=true`.
 - `GET /pipelines` lists the pipelines postprocessing workers registered in the last 30 days, with `live` and `last_seen_at`; a pipeline no longer registered is refused with `unknown_pipeline`.
 - Postprocessing parameters are checked against the schema the pipeline's workers register, including read access to the datasets and samples they name (`invalid_record_reference`).
 
 ### Added
 
+- `GET`, `POST` and `PATCH /resources/{mfid}/metadata` return an `ETag`; `POST` and `PATCH` accept `If-Match` and answer 412 `etag_mismatch` when the metadata changed since.
 - Workers register with kind `postprocessing`, each pipeline with its `parameters_schema` ([Workers](docs/workers.md)).
 - Postprocessing runs return `parameters_schema_hash` and `warnings` (`no_live_worker`, `queue_deferred`).
 

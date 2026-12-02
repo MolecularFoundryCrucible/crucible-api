@@ -4,7 +4,7 @@ from sqlmodel import Session, select
 
 from app.models.datasets import DatasetResponse
 from app.models.samples import SampleResponse
-from app.services.resource_access import record_roles
+from app.services.resources.access import record_roles
 from app.tables import Resource
 from app.utils.instrument_utils import dataset_instrument_fields, resolve_instrument_mfids_to_references
 from app.utils.permissions import Principal

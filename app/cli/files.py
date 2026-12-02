@@ -17,8 +17,8 @@ def register(groups: argparse._SubParsersAction) -> None:
 def _run_restore(args: argparse.Namespace) -> int:
     from app.api.dependencies import get_engine
     from app.config import check_settings
-    from app.services.file_versions import RestoreRefused, restore_latest
-    from app.services.multipart import now
+    from app.services.files.versions import RestoreRefused, restore_latest
+    from app.services.files.multipart import now
     from app.storage import get_store
 
     try:

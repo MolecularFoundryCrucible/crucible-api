@@ -5,7 +5,7 @@ from unittest.mock import patch
 import pytest
 from sqlmodel import Session, select
 
-from app.services.pipelines import NO_PARAMETERS, schema_hash
+from app.services.workers.pipelines import NO_PARAMETERS, schema_hash
 from app.tables import AccessGroup, Dataset, DeletionRequest, PipelineRegistration, PostprocessingRun, Resource, ResourceACL, Sample, User
 from app.utils.permissions import PlatformRole, Role
 from tests.test_workers import clock  # noqa: F401
@@ -40,7 +40,7 @@ def register_pipeline(session, name, schema=NO_PARAMETERS, seen=None):
 
 @pytest.fixture
 def queue():
-    with patch("app.services.outbox.send_pika_message") as send, patch("app.services.outbox.get_secret", return_value="pw"):
+    with patch("app.services.workers.outbox.send_pika_message") as send, patch("app.services.workers.outbox.get_secret", return_value="pw"):
         yield send
 
 

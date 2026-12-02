@@ -10,8 +10,8 @@ from app.general_utils import get_utc_datetime
 from app.tables import Dataset, PostprocessingRun
 from app.models.pagination import PaginatedResponse
 from app.models.pipelines import PipelineRead, PostprocessingRunRead, PostprocessingRunStatus, PostprocessingRunUpdate, PostprocessRequest
-from app.services import workers
-from app.services.postprocessing import start_postprocessing_run
+from app.services.workers import pipelines
+from app.services.workers.postprocessing import start_postprocessing_run
 from app.utils.auth_utils import authorize_user, permission_filter, require_permission
 from app.utils.permissions import Permission, Principal
 from app.utils.sql_utils import deletion_filter_for, offset_page, select_active, select_readable
@@ -37,10 +37,10 @@ def _run_with_access(session, principal, run_id, permission):
 def list_pipelines(auth_res: Annotated[Principal, Depends(authorize_user)]):
     '''List the pipelines that can postprocess a dataset: those a postprocessing worker registered in the last 30 days, with the parameters each accepts and whether a worker offers it now.'''
     with Session(get_engine()) as session:
-        live = workers.live_pipelines(session)
+        live = pipelines.live_pipelines(session)
         return [
             PipelineRead(name=row.name, description=row.description, parameters_schema=row.parameters_schema, live=row.name in live, last_seen_at=row.last_seen_at)
-            for row in workers.pipelines(session)
+            for row in pipelines.list_pipelines(session)
         ]
 
 

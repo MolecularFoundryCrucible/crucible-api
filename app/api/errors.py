@@ -2,7 +2,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from app.config import FeatureDisabled
-from app.services.storage_downloads import StorageNotConfigured
+from app.services.files.downloads import StorageNotConfigured
 from app.storage import StoreUnavailable
 
 NOT_AVAILABLE_HERE = 501

@@ -16,7 +16,7 @@ FastAPI and SQLModel service on PostgreSQL that stores scientific records for th
 | Path | Holds |
 |---|---|
 | `app/api/routes/` | Routes |
-| `app/services/`, `app/utils/` | Logic shared by routes |
+| `app/services/`, `app/utils/` | Logic shared by routes; `app/services` groups it by domain: `resources/`, `files/`, `workers/` |
 | `app/tables.py` | Database tables |
 | `app/models/` | Request and response models |
 | `app/auth/` | Sign-in: providers, passwords, clients, tokens, sessions |

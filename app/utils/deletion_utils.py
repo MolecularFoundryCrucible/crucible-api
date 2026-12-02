@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from sqlalchemy import delete, exists, func, or_
 from sqlmodel import Session, select
 
-from app.services.file_versions import trash_file
+from app.services.files.versions import trash_file
 from app.services.instrument_members import members_group as instrument_members_group
 from app.tables import (
     AccessGroup, AccessGroupJoinRequest, AssociatedFile, Dataset,

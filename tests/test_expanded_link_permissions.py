@@ -5,7 +5,7 @@ from sqlmodel import Session
 import app.api.routes.datasets as datasets_routes
 import app.api.routes.resources as resources_routes
 import app.api.routes.samples as samples_routes
-import app.services.resource_details as resource_details
+import app.services.resources.details as resource_details
 from app.tables import (
     AccessGroup,
     Dataset,

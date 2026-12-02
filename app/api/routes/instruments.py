@@ -18,16 +18,16 @@ from app.models.query_params import (
     InstrumentSearchQuery, InstrumentStatus)
 from app.models.users import UserPublicRead
 from app.models.resource_settings import InstrumentSettings, ResourceSettingsRead
-from app.services.capabilities import record_capabilities
-from app.services.resource_settings import settings_response, update_settings
+from app.services.resources.capabilities import record_capabilities
+from app.services.resources.settings import settings_response, update_settings
 from app.services.instrument_members import (
     create_members_group, load_members, member_filter, member_link,
     require_members_group)
-from app.services.resource_access import may_view_members, record_roles
-from app.services.resource_details import ResourceDetailOptions, load_instrument_detail
+from app.services.resources.access import may_view_members, record_roles
+from app.services.resources.details import ResourceDetailOptions, load_instrument_detail
 from app.utils.auth_utils import (
     authorize_user, fetch_acl_rows, require_grant, require_permission)
-from app.services.resource_pagination import (
+from app.services.resources.pagination import (
     ResourcePaginationSpec, execute_resource_page, prepare_resource_pagination)
 from app.utils.instrument_utils import assert_instrument_id_available, get_instrument_or_404
 from app.utils.permissions import AccessGroupType, GroupMembership, Permission, Principal, Role, has_permission

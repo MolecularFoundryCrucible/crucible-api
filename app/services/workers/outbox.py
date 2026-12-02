@@ -8,8 +8,9 @@ from datetime import datetime, timedelta, timezone
 
 from sqlmodel import Session, select
 
+from app.auth.common import as_utc
 from app.config import get_secret, get_settings
-from app.services.pipelines import routing_key
+from app.services.workers.pipelines import routing_key
 from app.tables import AssociatedFile, IngestionRequest, PostprocessingRun
 from app.utils.rmq_utils import get_ingestion_tier, send_pika_message
 
@@ -22,10 +23,6 @@ UNSENT = "Could not be sent to the queue"
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
-
-
-def _utc(value: datetime) -> datetime:
-    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
 
 
 def _route(kind: str, key: str, queue) -> tuple[str, str]:
@@ -98,8 +95,8 @@ def publish(engine, model, row_id: int) -> bool:
 
 def _created(row) -> datetime | None:
     if isinstance(row, PostprocessingRun):
-        return _utc(row.requested_at)
-    return _utc(row.time_created) if row.time_created else None
+        return as_utc(row.requested_at)
+    return as_utc(row.time_created) if row.time_created else None
 
 
 def publish_pending(engine, now: datetime | None = None) -> dict[str, int]:

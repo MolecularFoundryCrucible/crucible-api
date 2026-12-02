@@ -13,7 +13,7 @@ import app.storage.gcs as google
 from app.api.routes import multipart as routes
 from app.tables import AccessGroup, AssociatedFile, Dataset, DeletionRequest, FileVersion, Resource, ResourceACL, UploadSession, User, UserAccessGroupLink
 from app.models.datasets import file_etag
-from app.services import multipart as service
+from app.services.files import multipart as service
 from app.storage import ObjectInfo, Part, StorageFailure, UploadMissing
 from app.utils.permissions import Role
 from tests.people import internal_id
@@ -210,7 +210,7 @@ def test_upload_resume_publish_retry_download_ingestion_and_delete(flow, monkeyp
     assert signer.bucket.return_value.blob.call_args.kwargs["generation"] == 7
     assert "filename*=UTF-8''data.bin" in signed_blob.generate_signed_url.call_args.kwargs["response_disposition"]
     assert client.get("/datasets/ds/download_links").json()[file_id].endswith("pinned-generation-7")
-    with patch("app.services.outbox.send_pika_message") as send:
+    with patch("app.services.workers.outbox.send_pika_message") as send:
         response = client.post(f"/files/{file_id}/ingest")
         assert response.status_code == 200, response.text
         assert "dedicated/ds/_files/" in send.call_args.kwargs["message"]
@@ -1051,7 +1051,7 @@ def test_identical_content_does_not_short_circuit_when_bytes_are_missing(flow):
 def test_replace_without_previous_path_is_logged(flow, kept, caplog):
     client, engine, _ = flow
     mfid = pathless_file(engine)
-    with caplog.at_level("INFO", logger="app.services.multipart"):
+    with caplog.at_level("INFO", logger="app.services.files.multipart"):
         _, response = replace(flow, mfid)
     assert response.status_code == 200, response.text
     assert f"file_replaced file={mfid} dataset=ds previous_path=None previous_generation=None" in caplog.messages

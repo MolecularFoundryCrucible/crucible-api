@@ -448,7 +448,7 @@ class ResourceSettings(SQLModel, table=True):
 
 
 class Worker(SQLModel, table=True):
-    """A worker's registration, renewed by its heartbeat; live until last_seen_at plus the TTL in app.services.workers."""
+    """A worker's registration, renewed by its heartbeat; live until last_seen_at plus the TTL in app.services.workers.live."""
     __tablename__ = "workers"
     __table_args__ = (Index("ix_workers_kind_last_seen", "kind", "last_seen_at"),)
 
@@ -819,7 +819,7 @@ class PostprocessingRun(SQLModel, table=True):
 
 
 class PipelineRegistration(SQLModel, table=True):
-    """A pipeline as its workers last registered it; offered until PIPELINE_RETAIN in app.services.pipelines after last_seen_at."""
+    """A pipeline as its workers last registered it; offered until PIPELINE_RETAIN in app.services.workers.pipelines after last_seen_at."""
     __tablename__ = "pipelines"
 
     name: str = Field(sa_column=Column(String, primary_key=True))

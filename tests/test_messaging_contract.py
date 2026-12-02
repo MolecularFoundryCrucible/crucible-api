@@ -8,7 +8,7 @@ from unittest.mock import patch
 import yaml
 
 from app.utils.permissions import Role
-from app.services.pipelines import routing_key
+from app.services.workers.pipelines import routing_key
 from tests.test_postprocessing import as_member, datasets  # noqa: F401
 from tests.test_storage_download_routes import DS, _file, admin  # noqa: F401
 
@@ -60,7 +60,7 @@ def test_published_messages_match_the_contract(client, db_engine, admin, dataset
     monkeypatch.setenv("RMQ_EXCHANGE", "crucible")
     get_settings.cache_clear()
     file_mfid = _file(db_engine, f"mf-storage-prod/{DS}/scan.pdf", generation="7")
-    with patch("app.services.outbox.send_pika_message") as send:
+    with patch("app.services.workers.outbox.send_pika_message") as send:
         client.post(f"/files/{file_mfid}/ingest", params={"ingestion_class": "H5Ingestor"})
         as_member(auth_as, Role.CONTRIBUTOR)
         client.post("/datasets/ds1/postprocess", json={"pipeline": "pipeline_a"})

@@ -14,7 +14,7 @@ def get_store(store_id: str | None) -> ObjectStore:
 def get_default_store() -> ObjectStore:
     """The adapter for STORAGE_DEFAULT_STORE (or the only store)."""
     from app.config import get_settings
-    from app.services.storage_downloads import StorageNotConfigured
+    from app.services.files.downloads import StorageNotConfigured
 
     default = get_settings().storage.default_store_id
     if default is None:
@@ -56,7 +56,7 @@ def store_config(store_id: str | None):
     """The configuration of the store a row names; StoreUnavailable when this server lacks it or the
     row names none, StorageNotConfigured when it configures no store at all."""
     from app.config import get_settings
-    from app.services.storage_downloads import StorageNotConfigured
+    from app.services.files.downloads import StorageNotConfigured
 
     storage = get_settings().storage
     if not storage.stores:

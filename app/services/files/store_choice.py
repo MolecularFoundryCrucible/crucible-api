@@ -2,8 +2,8 @@ import logging
 
 from app.config import get_settings
 from app.models.resource_settings import StoreWarning, unavailable_default
-from app.services.resource_settings import read_settings, unknown_store
-from app.services.storage_downloads import StorageNotConfigured
+from app.services.resources.settings import read_settings, unknown_store
+from app.services.files.downloads import StorageNotConfigured
 
 logger = logging.getLogger(__name__)
 _reported: set[str] = set()

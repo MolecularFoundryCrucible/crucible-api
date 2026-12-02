@@ -11,7 +11,7 @@ from app.api.path_params import DatasetMfid
 from app.config import FeatureDisabled
 from app.models.datasets import AssociatedFileRead
 from app.models.multipart import MultipartComplete, MultipartInitiate, MultipartParts, MultipartReplace, MultipartStatus, SignedPart, SignedParts, UploadedPart
-from app.services import multipart as service
+from app.services.files import multipart as service
 from app.storage import StorageFailure, StoreUnavailable, UploadMissing, get_store
 from app.utils.auth_utils import authorize_user
 from app.utils.multipart_config import MultipartStorageConfig

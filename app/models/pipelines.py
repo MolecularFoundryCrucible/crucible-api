@@ -2,7 +2,7 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 from app.models.timestamps import UtcDatetime
-from app.services.pipelines import PIPELINE_NAME_PATTERN
+from app.services.workers.pipelines import PIPELINE_NAME_PATTERN
 
 PostprocessingRunStatus = Literal["requested", "running", "completed", "failed"]
 

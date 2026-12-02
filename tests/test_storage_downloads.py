@@ -6,7 +6,7 @@ import pytest
 from google.api_core.exceptions import NotFound
 
 from app.storage import StorageFailure
-from app.services.storage_downloads import (
+from app.services.files.downloads import (
     StorageLocationError,
     StorageObject,
     download_headers,
@@ -200,7 +200,7 @@ def test_record_files_use_the_server_client(store, keyed):
 
 def test_signing_errors_stay_server_side(monkeypatch):
     from fastapi import HTTPException
-    from app.services.storage_downloads import signed_download
+    from app.services.files.downloads import signed_download
 
     def fail(*args, **kwargs):
         raise RuntimeError("https://iamcredentials.googleapis.com signer@mf-crucible.iam.gserviceaccount.com")

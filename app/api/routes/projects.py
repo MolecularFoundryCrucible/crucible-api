@@ -10,9 +10,9 @@ from app.tables import (
     AccessGroup, Project, Resource, ResourceSettings, ScientificMetadataBinary, User, UserAccessGroupLink,
 )
 from app.models.resource_settings import ProjectSettings, ResourceSettingsRead
-from app.services.capabilities import record_capabilities
-from app.services.resource_settings import settings_response, update_settings
-from app.services.resource_pagination import (
+from app.services.resources.capabilities import record_capabilities
+from app.services.resources.settings import settings_response, update_settings
+from app.services.resources.pagination import (
     ResourcePaginationSpec, execute_resource_page, prepare_resource_pagination)
 from app.utils.auth_utils import (
     caller_row,
@@ -40,7 +40,7 @@ from app.models.query_params import ProjectDetailQuery, ProjectListQuery, Projec
 from app.models.projects import (
     ProjectCreate, ProjectMembershipRole, ProjectRead, ProjectUpdate, ProjectWithLead)
 from app.models.users import UserPublicRead
-from app.services.resource_details import (
+from app.services.resources.details import (
     ResourceDetailOptions,
     load_project_detail,
     load_project_members,

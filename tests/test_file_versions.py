@@ -5,9 +5,9 @@ import pytest
 from sqlmodel import Session, select
 
 from app.tables import AssociatedFile, Dataset, DeletionRequest, FileVersion, IngestionRequest, UploadSession
-from app.services import multipart as service
-from app.services.file_versions import RestoreRefused, purge_deleted, restore_deleted, restore_latest
-from app.services.storage_cleanup import run_cleanup
+from app.services.files import multipart as service
+from app.services.files.versions import RestoreRefused, purge_deleted, restore_deleted, restore_latest
+from app.services.files.cleanup import run_cleanup
 from app.storage import StorageFailure
 from app.utils.deletion_utils import hard_delete_resource
 from tests.test_multipart_lifecycle import BASE, CRC, DATA, SHA, change, files, published_file, put, replace, replace_start, row, start
@@ -293,7 +293,7 @@ def test_cleanup_command_runs_only_when_enabled_or_dry(monkeypatch, capsys, enab
     monkeypatch.setattr("app.config.check_settings", lambda: None)
     monkeypatch.setattr("app.storage.get_store", lambda *_: object())
     monkeypatch.setattr("app.api.dependencies.get_engine", lambda: object())
-    monkeypatch.setattr("app.services.storage_cleanup.run_cleanup", lambda engine, store, now, dry_run, batch: calls.append(dry_run) or lifecycle_report())
+    monkeypatch.setattr("app.services.files.cleanup.run_cleanup", lambda engine, store, now, dry_run, batch: calls.append(dry_run) or lifecycle_report())
     if enabled is None:
         monkeypatch.delenv("STORAGE_CLEANUP_ENABLED", raising=False)
     else:
@@ -305,7 +305,7 @@ def test_cleanup_command_runs_only_when_enabled_or_dry(monkeypatch, capsys, enab
 
 
 def lifecycle_report():
-    from app.services.storage_cleanup import CleanupReport
+    from app.services.files.cleanup import CleanupReport
     return CleanupReport()
 
 

@@ -298,7 +298,7 @@ def resource_capabilities(session, principal: Principal, mfid: str, *,
         may_request_deletion = may_request_deletion and not deletion_requested
         may_delete_files = may_delete_files and not deletion_requested
 
-    from app.services.resource_access import record_role
+    from app.services.resources.access import record_role
 
     return ResourceCapabilities(
         can_edit=_has_resource_permission(

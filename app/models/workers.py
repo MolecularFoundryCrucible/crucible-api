@@ -4,7 +4,7 @@ from typing import Annotated, Any, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.models.ingestion import INGESTION_CLASS_PATTERN
-from app.services.pipelines import NO_PARAMETERS, PIPELINE_NAME_PATTERN, schema_problem
+from app.services.workers.pipelines import NO_PARAMETERS, PIPELINE_NAME_PATTERN, schema_problem
 from app.models.timestamps import UtcDatetime
 
 WORKER_ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"

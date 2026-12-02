@@ -1,17 +1,15 @@
 from collections.abc import Sequence
 from typing import Annotated, List, Optional, Union
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Response
 from sqlalchemy import desc, false, func, or_, text, Text, true
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import attributes, selectinload
 from sqlalchemy.sql import and_, exists
 from sqlmodel import Session, select
 
 from app.services import instrument_members
 from app.api.dependencies import get_engine
 from app.api.path_params import ResourceMfid
-from app.utils.general import get_utc_datetime
 from app.tables import (
     AccessGroup,
     Dataset,
@@ -51,8 +49,8 @@ from app.auth.permissions import (
     Role,
     has_permission,
 )
-from app.utils.sql_utils import add_or_update
 from app.services.resources.access import set_public, sql_create_resource_acl
+from app.services.resources.metadata import metadata_response, stored_metadata, write_metadata_document
 from app.services.resources.rows import touch_resource_modification_time
 from app.services.resources.records import dataset_record, sample_record, write_metadata, write_record
 from app.services.resources.links import fetch_readable_links
@@ -435,102 +433,48 @@ def get_resource_links(resource_id: ResourceMfid, auth_res: Annotated[Principal,
         )
 
 
-@router.get("/resources/{mfid}/metadata", response_model=ScientificMetadataBinaryRead)
-def read_resource_metadata(auth_res: Annotated[Principal, Depends(authorize_user)], unique_id: ResourceMfid):
+METADATA_ETAG = {"ETag": {"description": "Version of the stored metadata; send it as `If-Match` on POST or PATCH", "schema": {"type": "string"}}}
+METADATA_RESPONSES = {
+    200: {"headers": METADATA_ETAG},
+    412: {"description": "If-Match does not match the stored metadata: `{\"detail\": {\"code\": \"etag_mismatch\", \"etag\": ..., \"message\": ...}}`"},
+}
+
+
+@router.get("/resources/{mfid}/metadata", response_model=ScientificMetadataBinaryRead, responses={200: {"headers": METADATA_ETAG}})
+def read_resource_metadata(auth_res: Annotated[Principal, Depends(authorize_user)], unique_id: ResourceMfid, response: Response):
     with Session(get_engine()) as session:
-        resource = session.exec(
-            select(Resource)
-            .options(selectinload(Resource.scientific_metadata))
-            .where(Resource.mfid == unique_id)
-        ).one_or_none()
-
-        if resource is None:
+        if session.get(Resource, unique_id) is None:
             raise HTTPException(status_code=404, detail="Resource not found")
-
         require_permission(session, auth_res, unique_id, Permission.READ)
-
-        if resource.scientific_metadata is None:
-            return ScientificMetadataBinaryRead(unique_id=unique_id, scientific_metadata={})
-        return resource.scientific_metadata
+        row = stored_metadata(session, unique_id)
+        return metadata_response(unique_id, row.scientific_metadata if row else {}, response)
 
 
-@router.post("/resources/{mfid}/metadata", response_model=ScientificMetadataBinaryRead)
+@router.post("/resources/{mfid}/metadata", response_model=ScientificMetadataBinaryRead, responses=METADATA_RESPONSES)
 def create_resource_metadata(auth_res: Annotated[Principal, Depends(authorize_user)], unique_id: ResourceMfid, scientific_md: dict,
-                             background_tasks: BackgroundTasks, overwrite: bool = False):
-    '''Creates initial metadata with contributor access. Replacing metadata requires editor access.'''
-    user_unique_id = auth_res.user_id
-
-    with Session(get_engine()) as session:
-        resource = session.exec(
-            select(Resource).where(Resource.mfid == unique_id).with_for_update()
-        ).one_or_none()
-
-        if resource is None:
-            raise HTTPException(status_code=404, detail="Resource not found")
-
-        required_permission = Permission.EDIT if overwrite else Permission.CREATE
-        require_permission(session, auth_res, unique_id, required_permission)
-
-        if not overwrite:
-            existing = session.exec(
-                select(ScientificMetadataBinary).where(ScientificMetadataBinary.unique_id == unique_id)
-            ).one_or_none()
-            if existing and existing.scientific_metadata:
-                raise HTTPException(
-                    status_code=409,
-                    detail="Metadata already exists. Use overwrite=true to replace it, or PATCH to merge."
-                )
-
-        new_md_obj = add_or_update(
-            session,
-            ScientificMetadataBinary,
-            where=(ScientificMetadataBinary.unique_id == unique_id),
-            unique_id=unique_id,
-            scientific_metadata=scientific_md,
-        )
-        attributes.flag_modified(new_md_obj, 'scientific_metadata')
-        resource.modification_time = get_utc_datetime()
-
-        session.commit()
-        session.refresh(new_md_obj)
-        background_tasks.add_task(write_metadata, unique_id, scientific_md, user_unique_id, "create")
-        return new_md_obj
+                             background_tasks: BackgroundTasks, response: Response, overwrite: bool = False,
+                             if_match: Annotated[Optional[str], Header()] = None):
+    '''Creates initial metadata with contributor access. Replacing metadata (overwrite=true) requires editor access.
+    Send If-Match with the ETag from GET to refuse the write when the metadata changed since.'''
+    document = write_metadata_document(get_engine(), auth_res, unique_id, scientific_md, "replace" if overwrite else "create", if_match)
+    background_tasks.add_task(write_metadata, unique_id, document, auth_res.user_id, "create")
+    return metadata_response(unique_id, document, response)
 
 
-@router.patch("/resources/{mfid}/metadata", response_model=ScientificMetadataBinaryRead)
+@router.patch("/resources/{mfid}/metadata", response_model=ScientificMetadataBinaryRead, responses=METADATA_RESPONSES)
 def update_resource_metadata(auth_res: Annotated[Principal, Depends(authorize_user)], unique_id: ResourceMfid, scientific_md_updates: dict,
-                             background_tasks: BackgroundTasks):
-    user_unique_id = auth_res.user_id
+                             background_tasks: BackgroundTasks, response: Response, if_match: Annotated[Optional[str], Header()] = None):
+    '''Merges the body into the resource's scientific metadata. Requires editor access.
 
-    with Session(get_engine()) as session:
-        resource = session.exec(
-            select(Resource).where(Resource.mfid == unique_id).with_for_update()
-        ).one_or_none()
-
-        if resource is None:
-            raise HTTPException(status_code=404, detail="Resource not found")
-
-        require_permission(session, auth_res, unique_id, Permission.EDIT)
-
-        stored_md = session.exec(
-            select(ScientificMetadataBinary).where(ScientificMetadataBinary.unique_id == unique_id)
-        ).one_or_none()
-        md_dict = {**(stored_md.scientific_metadata if stored_md else {}), **scientific_md_updates}
-
-        new_md_obj = add_or_update(
-            session,
-            ScientificMetadataBinary,
-            where=(ScientificMetadataBinary.unique_id == unique_id),
-            unique_id=unique_id,
-            scientific_metadata=md_dict,
-        )
-        attributes.flag_modified(new_md_obj, 'scientific_metadata')
-        resource.modification_time = get_utc_datetime()
-
-        session.commit()
-        session.refresh(new_md_obj)
-        background_tasks.add_task(write_metadata, unique_id, md_dict, user_unique_id, "update")
-        return new_md_obj
+    Objects merge key by key at every depth, so a PATCH can add one entry under a nested object
+    without resending its siblings. Any other value, a list or null included, replaces the stored
+    value; null does not delete the key. To remove keys, replace the whole document with
+    POST /resources/{mfid}/metadata?overwrite=true. Send If-Match with the ETag from GET to refuse
+    the write when the metadata changed since.
+    '''
+    document = write_metadata_document(get_engine(), auth_res, unique_id, scientific_md_updates, "merge", if_match)
+    background_tasks.add_task(write_metadata, unique_id, document, auth_res.user_id, "update")
+    return metadata_response(unique_id, document, response)
 
 
 @router.post("/resources/{mfid}/delete", response_model=DeletionRequestRead)

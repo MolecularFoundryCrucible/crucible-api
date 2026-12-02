@@ -13,7 +13,7 @@ from app.api.routes.service_accounts import (
 from app.auth.events import AuthEventType
 from app.tables import AuthEvent, User
 from app.models.users import ServiceAccountPlatformRoleUpdate
-from app.utils.permissions import PlatformRole, Principal
+from app.auth.permissions import PlatformRole, Principal
 from tests.people import internal_id, add_old_style_key
 
 

@@ -4,7 +4,7 @@ from sqlmodel import Session, select
 from app.config import get_settings
 
 from app.tables import AccessGroup, Project, User
-from app.utils.permissions import PlatformRole
+from app.auth.permissions import PlatformRole
 
 ME, OTHER, ROBOT = "0000-0002-1825-0097", "0000-0001-5109-3700", "0tmnyhfztdwc1000w2kspzsnh9"
 

@@ -11,7 +11,7 @@ plus an access group named `""`. See ~/crucible-audits/empty-project-datasets/.
 import pytest
 from pydantic import ValidationError
 
-from app.general_utils import blank_to_none
+from app.utils.general import blank_to_none
 from app.models.datasets import DatasetCreate, DatasetUpdate
 from app.models.samples import SampleCreate, SampleUpdate
 

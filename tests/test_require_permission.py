@@ -16,8 +16,8 @@ from sqlmodel import Session
 from fastapi import HTTPException
 
 from app.tables import Dataset
-from app.utils.auth_utils import fetch_acl_rows, permission_filter, require_permission
-from app.utils.permissions import (
+from app.auth.authorization import fetch_acl_rows, permission_filter, require_permission
+from app.auth.permissions import (
     GroupMembership, Permission, PlatformRole, Principal, Role,
 )
 from tests.pg_fixture import LEAD, MEMBER, PG_URL, PLATFORM_ADMIN, SA, STAFF, principal_for, seed_permissions, throwaway_database
@@ -77,7 +77,7 @@ class TestPermissionFilterMatchesEffectiveRole:
     @pytest.mark.parametrize("orcid", [LEAD, MEMBER, STAFF, SA])
     @pytest.mark.parametrize("permission", [Permission.READ, Permission.EDIT, Permission.DELETE])
     def test_filter_agrees_with_per_resource_check(self, migrated, orcid, permission):
-        from app.utils.permissions import has_permission
+        from app.auth.permissions import has_permission
 
         principal = principal_for(migrated, orcid)
         by_filter = set(visible(migrated, principal, permission))

@@ -13,7 +13,7 @@ from google.cloud import storage
 from google.api_core.exceptions import NotFound
 
 from app.config import get_settings, optional_secret
-from app.services.storage_downloads import download_headers
+from app.services.files.downloads import download_headers
 from app.storage.base import ObjectInfo, Part, StorageFailure, UploadMissing, check_part_listing
 
 

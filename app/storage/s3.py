@@ -6,7 +6,7 @@ from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
 from app.config import get_secret
-from app.services.storage_downloads import download_headers
+from app.services.files.downloads import download_headers
 from app.storage.base import ObjectInfo, Part, StorageFailure, UploadMissing, check_part_listing
 
 MISSING_OBJECT = {"404", "NoSuchKey", "NotFound"}

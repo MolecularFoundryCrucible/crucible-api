@@ -18,7 +18,7 @@ from app.tables import (
 )
 from app.models.deletion import DeletionRequestScope, DeletionRequestSort
 from app.models.query_params import SortDirection
-from app.utils.permissions import AccessGroupType, GroupMembership, PlatformRole, Principal, Role
+from app.auth.permissions import AccessGroupType, GroupMembership, PlatformRole, Principal, Role
 from tests.people import person_principal, user_id_or_none
 
 

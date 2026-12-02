@@ -5,7 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.tables import Dataset, Resource, UploadSession
-from app.utils.deletion_utils import _hard_delete_dataset
+from app.services.resources.deletion import _hard_delete_dataset
 from app.utils.multipart_config import MultipartStorageConfig
 
 

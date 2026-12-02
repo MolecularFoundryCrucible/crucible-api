@@ -4,7 +4,7 @@ platform_role contributor or admin. Instrument-group membership grants nothing.
 from sqlmodel import Session
 
 from app.tables import AccessGroup, Instrument, Project, User, UserAccessGroupLink
-from app.utils.permissions import PlatformRole, Role
+from app.auth.permissions import PlatformRole, Role
 
 
 def _user(session, orcid):

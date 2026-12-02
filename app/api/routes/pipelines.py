@@ -1,25 +1,21 @@
-import hashlib
-import json
 import logging
 from typing import Annotated, List, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
-from pydantic import ValidationError
-from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.api.dependencies import get_engine
 from app.api.path_params import DatasetMfid
-from app.config import require_feature
-from app.general_utils import get_utc_datetime
+from app.utils.general import get_utc_datetime
 from app.tables import Dataset, PostprocessingRun
 from app.models.pagination import PaginatedResponse
 from app.models.pipelines import PipelineRead, PostprocessingRunRead, PostprocessingRunStatus, PostprocessingRunUpdate, PostprocessRequest
-from app.services import outbox
-from app.services.pipelines import PIPELINES
-from app.utils.auth_utils import authorize_user, is_caller, permission_filter, require_permission
-from app.utils.permissions import Permission, Principal
-from app.utils.sql_utils import assert_not_pending_deletion, deletion_filter_for, offset_page, select_active, select_readable
+from app.services.workers import pipelines
+from app.services.workers.postprocessing import start_postprocessing_run
+from app.auth.authentication import authorize_user
+from app.auth.authorization import permission_filter, require_permission
+from app.auth.permissions import Permission, Principal
+from app.utils.sql_utils import deletion_filter_for, offset_page, select_active, select_readable
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["postprocessing"])
@@ -27,88 +23,33 @@ router = APIRouter(tags=["postprocessing"])
 FINISHED = {"completed", "failed"}
 
 
+def _run_with_access(session, principal, run_id, permission):
+    run = session.get(PostprocessingRun, run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Postprocessing run not found")
+    if session.exec(select_readable(Dataset, run.dataset_mfid, Dataset.id, principal=principal)).first() is None:
+        raise HTTPException(status_code=404, detail="Postprocessing run not found")
+    if permission is not Permission.READ:
+        require_permission(session, principal, run.dataset_mfid, permission)
+    return run
+
+
 @router.get("/pipelines", response_model=List[PipelineRead])
 def list_pipelines(auth_res: Annotated[Principal, Depends(authorize_user)]):
-    '''List the pipelines that can postprocess a dataset, with the parameters each accepts.'''
-    return [
-        PipelineRead(name=pipeline.name, description=pipeline.description, parameters_schema=pipeline.parameters.model_json_schema())
-        for pipeline in PIPELINES.values()
-    ]
-
-
-# Runs recorded as failed when the broker refused them, before runs were sent again automatically.
-QUEUE_FAILURE = "Could not queue the run"
-
-
-def _queue(session, run: PostprocessingRun) -> PostprocessingRun:
-    """Send the run now; if the broker does not take it, it stays requested and unsent, and
-    messaging publish-pending sends it later."""
-    if outbox.publish(get_engine(), PostprocessingRun, run.id):
-        logger.info("postprocessing_run_requested run=%s pipeline=%s dataset=%s", run.id, run.pipeline, run.dataset_mfid)
-    session.refresh(run)
-    return run
-
-
-def _replay(session, run: PostprocessingRun, fingerprint: str) -> PostprocessingRun:
-    if run.request_fingerprint != fingerprint:
-        raise HTTPException(status_code=409, detail={"code": "idempotency_key_reused", "message": "Idempotency key was already used for a different request", "run_id": run.id})
-    if run.status == "failed" and run.error == QUEUE_FAILURE:
-        run.status, run.error, run.finished_at, run.published_at = "requested", None, None, None
-        session.add(run)
-        session.commit()
-        session.refresh(run)
-    if run.status == "requested" and run.published_at is None:
-        return _queue(session, run)
-    return run
-
-
-def start_postprocessing_run(principal: Principal, dataset_mfid: str, pipeline_name: str, parameters: dict, idempotency_key: Optional[str] = None) -> PostprocessingRun:
-    require_feature("ingestion")
-    pipeline = PIPELINES.get(pipeline_name)
-    if pipeline is None:
-        raise HTTPException(status_code=422, detail={"code": "unknown_pipeline", "message": f"Unknown pipeline '{pipeline_name}'", "pipelines": sorted(PIPELINES)})
-    try:
-        parameters = pipeline.parameters.model_validate(parameters).model_dump(mode="json", exclude_none=True)
-    except ValidationError as error:
-        raise HTTPException(status_code=422, detail={"code": "invalid_parameters", "errors": json.loads(error.json(include_url=False))}) from None
-    fingerprint = hashlib.sha256(json.dumps({"pipeline": pipeline.name, "parameters": parameters}, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-
+    '''List the pipelines that can postprocess a dataset: those a postprocessing worker registered in the last 30 days, with the parameters each accepts and whether a worker offers it now.'''
     with Session(get_engine()) as session:
-        dataset = session.exec(select_readable(Dataset, dataset_mfid, principal=principal)).one_or_none()
-        if dataset is None:
-            raise HTTPException(status_code=404, detail="Dataset not found")
-        require_permission(session, principal, dataset.unique_id, Permission.CREATE)
-        assert_not_pending_deletion(session, dataset.unique_id)
-
-        def previous():
-            return session.exec(select(PostprocessingRun).where(
-                is_caller(PostprocessingRun.requested_by_user_id, principal),
-                PostprocessingRun.dataset_mfid == dataset.unique_id,
-                PostprocessingRun.idempotency_key == idempotency_key,
-            )).one_or_none()
-
-        if idempotency_key is not None and (existing := previous()) is not None:
-            return _replay(session, existing, fingerprint)
-        run = PostprocessingRun(dataset_mfid=dataset.unique_id, pipeline=pipeline.name, parameters=parameters, requested_by=principal.user_id,
-                                requested_by_user_id=principal.internal_user_id, requested_at=get_utc_datetime(), idempotency_key=idempotency_key, request_fingerprint=fingerprint)
-        session.add(run)
-        try:
-            session.commit()
-        except IntegrityError:
-            session.rollback()
-            existing = previous() if idempotency_key is not None else None
-            if existing is None:
-                raise
-            return _replay(session, existing, fingerprint)
-        session.refresh(run)
-        return _queue(session, run)
+        live = pipelines.live_pipelines(session)
+        return [
+            PipelineRead(name=row.name, description=row.description, parameters_schema=row.parameters_schema, live=row.name in live, last_seen_at=row.last_seen_at)
+            for row in pipelines.list_pipelines(session)
+        ]
 
 
 @router.post("/datasets/{dataset_mfid}/postprocess", response_model=PostprocessingRunRead, status_code=202,
              responses={404: {"description": "Dataset not found or not readable"},
                         403: {"description": "Caller is below contributor on the dataset"},
                         409: {"description": "The dataset has an active deletion request (`pending_deletion`), or the Idempotency-Key was already used for a different pipeline or parameters (`idempotency_key_reused`)"},
-                        422: {"description": "Unknown pipeline (`unknown_pipeline`) or invalid parameters (`invalid_parameters`)"},
+                        422: {"description": "Unknown pipeline (`unknown_pipeline`), parameters that do not match its schema (`invalid_parameters`), or a parameter naming a dataset or sample the caller cannot read (`invalid_record_reference`)"},
                         501: {"description": "Postprocessing is not enabled on this server (`feature_disabled`)"}})
 def postprocess_dataset(dataset_mfid: DatasetMfid, body: PostprocessRequest, auth_res: Annotated[Principal, Depends(authorize_user)],
                         idempotency_key: Annotated[Optional[str], Header(min_length=1, max_length=128, description="Retries with the same key return the original run instead of starting another.")] = None):
@@ -143,17 +84,6 @@ def list_postprocessing_runs(
             query = query.where(PostprocessingRun.status == status)
         total, items = offset_page(session, query.order_by(PostprocessingRun.id.desc()), limit, offset)
         return PaginatedResponse(total=total, limit=limit, offset=offset, items=[PostprocessingRunRead.model_validate(item) for item in items])
-
-
-def _run_with_access(session, principal, run_id, permission):
-    run = session.get(PostprocessingRun, run_id)
-    if run is None:
-        raise HTTPException(status_code=404, detail="Postprocessing run not found")
-    if session.exec(select_readable(Dataset, run.dataset_mfid, Dataset.id, principal=principal)).first() is None:
-        raise HTTPException(status_code=404, detail="Postprocessing run not found")
-    if permission is not Permission.READ:
-        require_permission(session, principal, run.dataset_mfid, permission)
-    return run
 
 
 @router.get("/postprocessing_runs/{run_id}", response_model=PostprocessingRunRead)

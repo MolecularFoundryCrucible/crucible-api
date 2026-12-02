@@ -7,9 +7,9 @@ from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from app.general_utils import is_orcid
-from app.utils.permissions import PlatformRole
-from app.utils.user_utils import validate_username_format
+from app.utils.general import is_orcid
+from app.auth.permissions import PlatformRole
+from app.services.users import validate_username_format
 
 
 class Refused(Exception):
@@ -129,7 +129,7 @@ def _create(values: dict, allow_additional: bool) -> tuple[str, str, str]:
     from app.auth.identity import IdentityTaken
     from app.tables import AccessGroup, User, get_mfid_value
     from app.auth.api_keys import DEFAULT_KEY_NAME, create_key
-    from app.utils.user_utils import assert_profile_fields_available, commit_user, generate_unique_username, provision_user
+    from app.services.users import assert_profile_fields_available, commit_user, generate_unique_username, provision_user
 
     unique_id = values["orcid"] or get_mfid_value()
     with Session(get_engine()) as session:
@@ -213,7 +213,7 @@ def _set_role(user_ref: str, role: str) -> tuple[str, str]:
     from app.api.dependencies import get_engine
     from app.auth.events import AuthEventType, record_event
     from app.tables import User
-    from app.utils.user_utils import person_by_reference
+    from app.services.users import person_by_reference
 
     with Session(get_engine()) as session:
         user = person_by_reference(session, user_ref)
@@ -257,7 +257,7 @@ def _password_link(user_ref: str) -> tuple[str, str, str, str]:
     from app.auth.password_links import LinkRefused, issue_link, link_purpose
     from app.config import get_settings
     from app.auth.login_transactions import SignInUnavailable, public_api_url
-    from app.utils.user_utils import person_by_reference
+    from app.services.users import person_by_reference
 
     if not get_settings().auth.password_enabled:
         raise Refused("Password sign-in is off; set CRUCIBLE_AUTH_PASSWORD_ENABLED=true first")
@@ -319,7 +319,7 @@ def _run_pending(args: argparse.Namespace) -> int:
 def _decide(user_ref: str, approve: bool) -> str:
     from app.api.dependencies import get_engine
     from app.auth.registration import NotPending, StillReferenced, approve_pending_user, reject_pending_user
-    from app.utils.user_utils import person_by_reference
+    from app.services.users import person_by_reference
 
     with Session(get_engine()) as session:
         user = person_by_reference(session, user_ref, include_pending=True)

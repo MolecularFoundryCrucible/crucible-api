@@ -9,7 +9,7 @@ from app.api.routes.samples import create_sample
 from app.tables import AccessGroup, Dataset, ResourceACL, Sample, User, UserAccessGroupLink
 from app.models.datasets import DatasetCreate
 from app.models.samples import SampleCreate
-from app.utils.permissions import (
+from app.auth.permissions import (
     AccessGroupType, PlatformRole, Principal, PUBLIC_GROUP_NAME, Role)
 
 

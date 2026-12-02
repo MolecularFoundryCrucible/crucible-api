@@ -4,8 +4,8 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
-from app.utils.auth_utils import require_self_or_platform_admin
-from app.utils.permissions import GroupMembership, PlatformRole, Principal, Role
+from app.auth.authorization import require_self_or_platform_admin
+from app.auth.permissions import GroupMembership, PlatformRole, Principal, Role
 
 ME, SOMEONE_ELSE = SimpleNamespace(id=1, unique_id="0000-0001"), SimpleNamespace(id=2, unique_id="0000-0002")
 
@@ -74,7 +74,7 @@ def test_identity_group_is_found_through_membership_not_its_name(db_engine):
     from sqlmodel import Session
 
     from app.tables import AccessGroup
-    from app.utils.user_utils import identity_group_of, identity_group_owner, provision_user
+    from app.services.users import identity_group_of, identity_group_owner, provision_user
 
     with Session(db_engine) as session:
         user = provision_user(session, unique_id="0000-0002-1825-0097", first_name="Ada", last_name="L", email=None, username="ada")

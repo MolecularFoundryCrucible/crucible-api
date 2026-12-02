@@ -10,19 +10,21 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from itsdangerous import BadData, URLSafeTimedSerializer
 from sqlmodel import Session, select
 
+from app.api.browser_pages import browser_headers, page, secret_key, signed_cookie
 from app.api.dependencies import get_api_root_path, get_engine
 from app.api.path_params import UserRef
-from app.api.routes.browser_sign_in import _browser_headers, _require_passwords, _templates
+from app.api.routes.browser_sign_in import _require_passwords
 from app.auth.password_links import LinkRefused, issue_link, link_purpose, live_link, use_link
 from app.auth.passwords import MAX_LENGTH, check_new_password
 from app.auth.throttle import HashBusy, begin_code_attempt, client_address, give_back, hash_slot
 from app.api.errors import feature_disabled_response
 from app.config import FeatureDisabled, get_secret, get_settings
 from app.models.identities import PasswordChange, PasswordLinkRead
-from app.utils.auth_utils import authorize_user, caller_row, require_credential_change, require_human_admin_safeguard, require_platform_admin, require_recent_authentication
+from app.auth.authentication import authorize_user
+from app.auth.authorization import caller_row, require_credential_change, require_human_admin_safeguard, require_platform_admin, require_recent_authentication
 from app.auth.login_transactions import SignInUnavailable, public_api_url
-from app.utils.permissions import Principal
-from app.utils.user_utils import resolve_user_by_identifier
+from app.auth.permissions import Principal
+from app.services.users import resolve_user_by_identifier
 
 router = APIRouter(tags=["users"])
 pages = APIRouter(prefix="/oauth", tags=["auth"])
@@ -189,22 +191,12 @@ def _serializer(key: str, purpose: str) -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(key, salt=f"crucible.password-link.{purpose}")
 
 
-async def _secret_key() -> str:
-    return await run_in_threadpool(get_secret, "CRUCIBLE_SECRET_KEY")
-
-
 def _cookie_path() -> str:
     return f"{get_api_root_path()}/oauth/password-link"
 
 
 def _page(request: Request, template: str, context: dict, status: int = 200, *, form: bool = False) -> Response:
-    style_nonce, script_nonce = secrets.token_urlsafe(16), secrets.token_urlsafe(16)
-    response = _templates.TemplateResponse(request, template, {**context, "style_nonce": style_nonce, "script_nonce": script_nonce}, status_code=status)
-    scripts = f"; script-src 'nonce-{script_nonce}'" if form else ""
-    targets = "'self'" if form else "'none'"
-    response.headers["Content-Security-Policy"] = f"default-src 'none'; style-src 'nonce-{style_nonce}'{scripts}; base-uri 'none'; form-action {targets}; frame-ancestors 'none'"
-    response.headers["X-Frame-Options"] = "DENY"
-    return _browser_headers(response)
+    return page(request, template, context, status, form_action="'self'" if form else "'none'", scripts=form)
 
 
 def _done(request: Request, heading: str, message: str, status: int = 200) -> Response:
@@ -222,11 +214,7 @@ def _form(request: Request, key: str, link, nonce: str, *, problem: str | None =
 
 
 def _browser(request: Request, key: str) -> dict | None:
-    try:
-        data = _serializer(key, "cookie").loads(request.cookies.get(COOKIE, ""), max_age=BROWSER_LIFETIME)
-    except BadData:
-        return None
-    return data if isinstance(data, dict) and isinstance(data.get("t"), str) and isinstance(data.get("n"), str) else None
+    return signed_cookie(request, _serializer(key, "cookie"), COOKIE, BROWSER_LIFETIME, "t", "n")
 
 
 @pages.get("/password-link", response_class=HTMLResponse, responses={
@@ -237,7 +225,7 @@ async def password_link_page(request: Request, token: str | None = Query(default
     """Where a password link leads. Opening it does not use it up, so a mail scanner that follows
     the link changes nothing."""
     _require_passwords()
-    key = await _secret_key()
+    key = await secret_key()
     if token is None:
         browser = _browser(request, key)
         link = await run_in_threadpool(live_link, engine, browser["t"]) if browser else None
@@ -253,7 +241,7 @@ async def password_link_page(request: Request, token: str | None = Query(default
         base = public_api_url()
     except SignInUnavailable:
         return _done(request, "Unavailable", "Passwords cannot be set on this server right now.", 503)
-    response = _browser_headers(RedirectResponse(f"{base}/oauth/password-link", status_code=303))
+    response = browser_headers(RedirectResponse(f"{base}/oauth/password-link", status_code=303))
     response.set_cookie(COOKIE, _serializer(key, "cookie").dumps({"t": token, "n": secrets.token_urlsafe(24)}), max_age=BROWSER_LIFETIME, path=_cookie_path(),
                         secure=base.startswith("https://"), httponly=True, samesite="lax")
     return response
@@ -278,7 +266,7 @@ async def password_link_submitted(
 ) -> Response:
     """Set the password and use up the link. Two tabs cannot both succeed: the link's row is locked."""
     _require_passwords()
-    key = await _secret_key()
+    key = await secret_key()
     browser = _browser(request, key)
     try:
         form = _serializer(key, "form").loads(form_token, max_age=BROWSER_LIFETIME)
@@ -330,11 +318,8 @@ def _register_page(request: Request, key: str, nonce: str, values: dict | None =
 
 
 def _register_browser(request: Request, key: str) -> str | None:
-    try:
-        data = _serializer(key, "register-cookie").loads(request.cookies.get(REGISTER_COOKIE, ""), max_age=BROWSER_LIFETIME)
-    except BadData:
-        return None
-    return data.get("n") if isinstance(data, dict) and isinstance(data.get("n"), str) else None
+    data = signed_cookie(request, _serializer(key, "register-cookie"), REGISTER_COOKIE, BROWSER_LIFETIME, "n")
+    return data["n"] if data else None
 
 
 def _require_registration() -> None:
@@ -402,7 +387,7 @@ async def registration_submitted(
     from app.auth.password_registration import RegistrationRefused
 
     _require_registration()
-    key = await _secret_key()
+    key = await secret_key()
     nonce = _register_browser(request, key)
     try:
         form = _serializer(key, "register-form").loads(form_token, max_age=BROWSER_LIFETIME)

@@ -7,7 +7,7 @@ from app.api.routes import deletion as deletion_routes
 from app.tables import DeletionAuditLog, DeletionRequest, User
 from app.models.deletion import DeletionAuditScope, DeletionRequestScope
 from app.models.query_params import SortDirection
-from app.utils.permissions import PlatformRole
+from app.auth.permissions import PlatformRole
 from tests.people import person_principal
 
 OLD = "0000-0002-1825-0097"
@@ -76,7 +76,7 @@ def test_a_stranger_cannot_read_an_unlinked_audit_row(db_engine):
 
 
 def test_a_caller_without_an_internal_id_owns_no_unlinked_rows(db_engine):
-    from app.utils.permissions import Principal
+    from app.auth.permissions import Principal
 
     _person_with_history(db_engine)
     nobody = Principal(user_id=GONE)

@@ -7,11 +7,11 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, R
 from sqlalchemy import exists, func, join
 from sqlmodel import and_, Session, select
 
-from app.services.related_records import dataset_responses, sample_responses
-from app.services.resource_access import record_roles
+from app.services.resources.related_records import dataset_responses, sample_responses
+from app.services.resources.access import record_roles
 from app.api.dependencies import get_engine, get_trgm_search_threshold
 from app.api.path_params import ChildSampleMfid, ParentSampleMfid, SampleMfid
-from app.general_utils import get_utc_datetime
+from app.utils.general import get_utc_datetime
 from app.tables import (
     Dataset, DatasetSampleLink,
     Project, Resource, Sample, SampleLink, ScientificMetadataBinary,
@@ -24,12 +24,11 @@ from app.models.query_params import (
 from app.models.projects import ProjectReferenceRead, ProjectScope
 from app.models.samples import SampleCreate, SampleResponse, SampleUpdate
 
-from app.utils.auth_utils import (
-    authorize_user, permission_filter, project_scope_filter,
-    require_permission, resource_affiliation_filter)
-from app.utils.link_utils import reject_lineage_cycle, reject_self_link, require_link_create_permissions
-from app.utils.permissions import Principal, Permission, Role, has_global_permission
-from app.utils.project_utils import (
+from app.auth.authentication import authorize_user
+from app.auth.authorization import permission_filter, project_scope_filter, require_permission, resource_affiliation_filter
+from app.services.resources.links import reject_lineage_cycle, reject_self_link, require_link_create_permissions
+from app.auth.permissions import Principal, Permission, Role, has_global_permission
+from app.services.resources.projects import (
     project_not_found,
     project_standing_by_mfid,
     resolve_project_filter_mfid,
@@ -44,14 +43,14 @@ from app.utils.search_utils import (
 )
 from app.utils.sql_utils import is_public, public_grant_exists, record_resource, assert_mfid_available, assert_parent_accepts_assignment, deletion_filter_for, select_active, create_standard_acls, touch_resource_modification_time, set_public, offset_page
 
-from app.utils.record_utils import write_record, sample_record
+from app.services.resources.records import write_record, sample_record
 from app.models.query_params import requested_owners
-from app.utils.user_utils import owned_by_any, owner_fields, owner_unique_id, owners_of, resolve_create_owner
+from app.services.users import owned_by_any, owner_fields, owner_unique_id, owners_of, resolve_create_owner
 from app.models.response_schemas import MessageResponse
-from app.services.resource_details import ResourceDetailOptions, load_sample_detail
-from app.services.resource_facets import list_sample_facets
-from app.services.resource_filters import resource_scope_predicates
-from app.services.resource_pagination import (
+from app.services.resources.details import ResourceDetailOptions, load_sample_detail
+from app.services.resources.facets import list_sample_facets
+from app.services.resources.filters import resource_scope_predicates
+from app.services.resources.pagination import (
     ResourcePaginationSpec,
     execute_resource_page,
     prepare_resource_pagination,

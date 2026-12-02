@@ -10,8 +10,8 @@ from sqlmodel import Session, SQLModel, select
 
 from app.tables import AccessGroup, Dataset, Keyword, Resource, ResourceACL, UploadSession, User, UserAccessGroupLink
 from app.models.multipart import MultipartInitiate
-from app.services.multipart import initiate, reserve
-from app.utils.auth_utils import load_principal
+from app.services.files.multipart import initiate, reserve
+from app.auth.authentication import load_principal
 from app.utils.multipart_config import MultipartStorageConfig
 from tests.conftest import TEST_TABLES
 from tests.people import internal_id

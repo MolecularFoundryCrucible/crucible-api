@@ -4,14 +4,14 @@ from datetime import datetime
 from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import and_, case, false, func, or_
+from sqlalchemy import case, false, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased
 from sqlmodel import Session, select
 
 from app.api.dependencies import get_engine
 from app.api.path_params import ProjectRef
-from app.general_utils import get_utc_datetime
+from app.utils.general import get_utc_datetime
 from app.tables import AccessGroup, AccessGroupJoinRequest, DeletionRequest, Project, User
 from app.models.facets import FacetBucket, FacetResponse, ProjectFacetBucket, RequesterFacetBucket
 from app.models.join_requests import (
@@ -22,10 +22,12 @@ from app.models.pagination import PaginatedResponse
 from app.models.projects import ProjectReferenceRead
 from app.models.query_params import SortDirection
 from app.models.users import UserPublicRead
-from app.utils.auth_utils import caller_row, authorize_user, is_caller, permission_filter, require_grant
+from app.auth.authentication import authorize_user
+from app.auth.authorization import caller_row, is_caller, permission_filter, require_grant
 from app.utils.cursor_utils import CursorError, cursor_primary_value, filter_fingerprint, new_cursor, validate_cursor
-from app.utils.permissions import AccessGroupType, Permission, Principal, Role
-from app.utils.project_utils import is_project_member, resolve_project_reference, sql_add_user_to_project
+from app.auth.permissions import AccessGroupType, Permission, Principal, Role
+from app.utils.sql_utils import keyset_after, keyset_order
+from app.services.resources.projects import is_project_member, resolve_project_reference, sql_add_user_to_project
 from app.models.timestamps import UtcDatetime
 
 router = APIRouter(tags=["join_requests"])
@@ -230,27 +232,6 @@ def _decode_position(primary: str, sort: JoinRequestSort, width: int) -> tuple:
     return tuple(position)
 
 
-def _after(sort_expressions, position, request_id: int, direction: SortDirection):
-    ascending = direction is SortDirection.ASC
-    predicates, equal_prefix = [], []
-    for expression, value in zip(sort_expressions, position):
-        if value is None:
-            strict, equality = false(), expression.is_(None)
-        else:
-            strict = or_(expression > value if ascending else expression < value, expression.is_(None))
-            equality = expression == value
-        predicates.append(and_(*equal_prefix, strict))
-        equal_prefix.append(equality)
-    predicates.append(and_(*equal_prefix, AccessGroupJoinRequest.id > request_id if ascending else AccessGroupJoinRequest.id < request_id))
-    return or_(*predicates)
-
-
-def _order_by(sort_expressions, direction: SortDirection):
-    if direction is SortDirection.ASC:
-        return [expression.asc().nulls_last() for expression in sort_expressions] + [AccessGroupJoinRequest.id.asc()]
-    return [expression.desc().nulls_last() for expression in sort_expressions] + [AccessGroupJoinRequest.id.desc()]
-
-
 def list_join_requests_page(session, principal: Principal, filters: JoinRequestFilters, sort: JoinRequestSort,
                             direction: SortDirection, limit: int, cursor: Optional[str], offset: int):
     digest = filters.fingerprint(principal)
@@ -271,10 +252,10 @@ def list_join_requests_page(session, principal: Principal, filters: JoinRequestF
     total = session.exec(_joined(select(func.count(AccessGroupJoinRequest.id)).select_from(AccessGroupJoinRequest)).where(*conditions)).one()
     query = query.add_columns(*sort_expressions).where(*conditions)
     if position is not None:
-        query = query.where(_after(sort_expressions, position, request_id, direction))
+        query = query.where(keyset_after(sort_expressions, position, AccessGroupJoinRequest.id, request_id, direction is SortDirection.ASC))
     elif offset:
         query = query.offset(offset)
-    rows = session.exec(query.order_by(*_order_by(sort_expressions, direction)).limit(limit + 1)).all()
+    rows = session.exec(query.order_by(*keyset_order(sort_expressions, AccessGroupJoinRequest.id, direction is SortDirection.ASC)).limit(limit + 1)).all()
     has_more = len(rows) > limit
     rows = rows[:limit]
     next_cursor = None

@@ -28,7 +28,7 @@ dependencies = [
     "sqlalchemy==2.1.9",
     "sqlmodel==0.0.50",
     "urllib3==2.8.0",
-    "uvicorn==0.54.0",
+    "uvicorn==0.55.0",
     "prometheus-fastapi-instrumentator>=7.1.0",
     "alembic>=1.19.1",
     "protobuf>=5.29.6,<6",
@@ -38,12 +38,13 @@ dependencies = [
     "itsdangerous>=2.2.0",
     "python-dotenv>=1.0.1",
     "pydantic-settings==2.16.3",
-    "boto3==1.44.9",
+    "boto3==1.44.13",
     "awscrt==0.38.2",
     "jinja2>=3.1.6",
     "anyascii>=0.3.3",
     "email-validator>=2.2",
     "uvicorn-worker>=0.4.0",
+    "jsonschema>=4.23",
 ]
 
 [tool.uv]

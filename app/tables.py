@@ -9,7 +9,7 @@ from sqlalchemy.ext.hybrid import hybrid_property
 from sqlmodel import Field, SQLModel, Relationship
 from mfid import mfid
 from app.config import ORCID_ISSUERS
-from app.general_utils import get_utc_datetime, get_utc_isoformat
+from app.utils.general import get_utc_datetime, get_utc_isoformat
 
 
 def get_mfid_value():
@@ -313,7 +313,7 @@ class User(SQLModel, table=True):
         if self.orcid_identity is not None:
             return self.orcid_identity.subject
         from app.config import get_settings
-        from app.general_utils import is_orcid
+        from app.utils.general import is_orcid
 
         if get_settings().auth.identity_lookup or self.is_service_account or not is_orcid(self.unique_id):
             return None
@@ -448,7 +448,7 @@ class ResourceSettings(SQLModel, table=True):
 
 
 class Worker(SQLModel, table=True):
-    """A worker's registration, renewed by its heartbeat; live until last_seen_at plus the TTL in app.services.workers."""
+    """A worker's registration, renewed by its heartbeat; live until last_seen_at plus the TTL in app.services.workers.live."""
     __tablename__ = "workers"
     __table_args__ = (Index("ix_workers_kind_last_seen", "kind", "last_seen_at"),)
 
@@ -814,6 +814,19 @@ class PostprocessingRun(SQLModel, table=True):
     idempotency_key: Optional[str] = Field(default=None, max_length=128)
     request_fingerprint: Optional[str] = Field(default=None, max_length=64)
     published_at: Optional[datetime] = Field(default=None, sa_type=DateTime(timezone=True))
+    parameters_schema_hash: Optional[str] = Field(default=None, max_length=64)
+    warnings: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON().with_variant(JSONB(), "postgresql"), nullable=False, server_default=text("'[]'")))
+
+
+class PipelineRegistration(SQLModel, table=True):
+    """A pipeline as its workers last registered it; offered until PIPELINE_RETAIN in app.services.workers.pipelines after last_seen_at."""
+    __tablename__ = "pipelines"
+
+    name: str = Field(sa_column=Column(String, primary_key=True))
+    description: Optional[str] = Field(default=None, sa_type=Text)
+    parameters_schema: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON().with_variant(JSONB(), "postgresql"), nullable=False))
+    schema_hash: str = Field(max_length=64)
+    last_seen_at: datetime = Field(sa_type=DateTime(timezone=True))
 
 
 FILE_VERSION_REASONS = ("replaced", "deleted")

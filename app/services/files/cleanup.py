@@ -5,9 +5,9 @@ from datetime import timedelta
 from sqlmodel import Session, select
 
 from app.tables import AssociatedFile, FileVersion, UploadSession
-from app.services import multipart
-from app.services.file_versions import waiting
-from app.services.storage_downloads import owned_object
+from app.services.files import multipart
+from app.services.files.versions import waiting
+from app.services.files.downloads import owned_object
 from app.storage import StorageFailure, StoreUnavailable, store_config
 
 logger = logging.getLogger(__name__)

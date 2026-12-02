@@ -4,7 +4,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.tables import AccessGroup, Resource, ResourceACL, User, UserAccessGroupLink
-from app.utils.permissions import AccessGroupType, PUBLIC_GROUP_NAME, PlatformRole, Role
+from app.auth.permissions import AccessGroupType, PUBLIC_GROUP_NAME, PlatformRole, Role
 
 
 def _setup(db_engine):
@@ -141,8 +141,8 @@ def test_platform_admin_reads_the_access_list_only_when_elevated(client, db_engi
 
 
 def test_can_view_access_capability_follows_the_same_rule(db_engine):
-    from app.utils.auth_utils import resource_capabilities
-    from app.utils.permissions import GroupMembership, Principal
+    from app.auth.authorization import resource_capabilities
+    from app.auth.permissions import GroupMembership, Principal
 
     _setup(db_engine)
     public_id = _grant(db_engine, PUBLIC_GROUP_NAME, AccessGroupType.SYSTEM.value, Role.VIEWER)

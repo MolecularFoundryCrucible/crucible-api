@@ -21,9 +21,9 @@ from app.models.resource_graph import (
     GraphRelationshipKind,
     GraphRelationshipTypeFilter,
 )
-import app.services.resource_graph as resource_graph_service
-from app.services.resource_graph import build_resource_graph
-from app.utils.permissions import GroupMembership, Principal, Role
+import app.services.resources.graph as resource_graph_service
+from app.services.resources.graph import build_resource_graph
+from app.auth.permissions import GroupMembership, Principal, Role
 
 
 def _setup(db_engine):

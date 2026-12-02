@@ -33,7 +33,7 @@ def _run_move(args: argparse.Namespace) -> int:
     from app.api.dependencies import get_engine
     from app.auth.identity import find_identity
     from app.auth.linking import MoveRefused, move_identity
-    from app.utils.user_utils import person_by_reference
+    from app.services.users import person_by_reference
 
     with Session(get_engine()) as session:
         identity = find_identity(session, args.issuer, args.subject)

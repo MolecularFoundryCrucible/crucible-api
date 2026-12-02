@@ -5,7 +5,7 @@ from sqlmodel import Session
 import app.api.routes.datasets as datasets_routes
 import app.api.routes.resources as resources_routes
 import app.api.routes.samples as samples_routes
-import app.services.resource_details as resource_details
+import app.services.resources.details as resource_details
 from app.tables import (
     AccessGroup,
     Dataset,
@@ -24,8 +24,8 @@ from app.models.query_params import (
     SampleDetailQuery,
     SampleListQuery,
 )
-from app.utils.link_utils import fetch_readable_links, fetch_readable_sample_datasets
-from app.utils.permissions import GroupMembership, PlatformRole, Principal, Role
+from app.services.resources.links import fetch_readable_links, fetch_readable_sample_datasets
+from app.auth.permissions import GroupMembership, PlatformRole, Principal, Role
 
 
 def _setup(db_engine):

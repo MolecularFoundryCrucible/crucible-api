@@ -4,7 +4,8 @@ import pytest
 from sqlmodel import Session, select
 
 from app.tables import AccessGroup, AssociatedFile, Dataset, DatasetSampleLink, DeletionRequest, IngestionRequest, PostprocessingRun, Resource, ResourceACL, Sample, SampleLink, User, UserAccessGroupLink
-from app.utils.permissions import Role
+from tests.test_postprocessing import register_pipeline
+from app.auth.permissions import Role
 
 ME = "0000-0009-0000-0001"
 
@@ -29,7 +30,7 @@ def records(client, db_engine, auth_as):
         for dataset in ("ds", "ds-pending"):
             session.add(AssociatedFile(mfid=f"f-{dataset}", dataset_id=by_mfid[dataset], filename="a.h5", size=1, sha256_hash="a" * 64, storage_backend="globus", storage_path="globus://a.h5"))
             session.add(IngestionRequest(dataset_mfid=dataset, file_mfid=f"f-{dataset}", status="requested"))
-            session.add(PostprocessingRun(dataset_mfid=dataset, pipeline="rga_analysis", requested_at=datetime.now(timezone.utc)))
+            session.add(PostprocessingRun(dataset_mfid=dataset, pipeline="pipeline_b", requested_at=datetime.now(timezone.utc)))
         for mfid in ("ds-pending", "sm-pending"):
             session.add(DeletionRequest(resource_id=mfid, resource_type="dataset" if mfid.startswith("ds") else "sample", requester_id=ME, status="pending"))
         session.commit()
@@ -104,6 +105,7 @@ def writer(records, db_engine, auth_as, monkeypatch):
             session.add(acl)
         me = session.exec(select(User).where(User.unique_id == ME)).one()
         session.add(UserAccessGroupLink(user_id=me.id, accessgroup_id=1, role="owner"))
+        register_pipeline(session, "pipeline_b")
         session.commit()
     auth_as(ME, groups=[("readers", 1, Role.OWNER)])
     return records
@@ -114,7 +116,7 @@ def writer(records, db_engine, auth_as, monkeypatch):
     ("patch", "/files/f-ds-pending", {"access_note": "x"}),
     ("delete", "/files/f-ds-pending", None),
     ("post", "/files/f-ds-pending/ingest", None),
-    ("post", "/datasets/ds-pending/postprocess", {"pipeline": "rga_analysis"}),
+    ("post", "/datasets/ds-pending/postprocess", {"pipeline": "pipeline_b"}),
     ("post", "/datasets/ds-pending/upload/multipart/initiate", {"filename": "b.h5", "size": 1}),
     ("post", "/datasets/ds/children/ds-pending", None),
     ("post", "/datasets/ds-pending/samples/sm", None),

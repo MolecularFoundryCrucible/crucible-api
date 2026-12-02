@@ -10,7 +10,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.tables import (
     AccessGroup, Instrument, Project, Resource, ResourceACL, User, UserAccessGroupLink)
-from app.utils.permissions import (
+from app.auth.permissions import (
     PUBLIC_GROUP_NAME, AccessGroupType, GroupMembership, Principal, Role)
 from app.tables import UserIdentity
 
@@ -59,7 +59,7 @@ def owner(session):
 
 class TestAccessGrantRead:
     def test_describes_each_principal_type(self, session):
-        from app.services.resource_access import access_grant_read as _access_grant_read
+        from app.services.resources.access import access_grant_read as _access_grant_read
         proj = session.exec(select(Project).where(Project.project_id == PROJ)).one()
         owner_group = session.exec(select(AccessGroup).where(AccessGroup.group_name == OWNER_ORCID)).one()
         project_group = session.exec(select(AccessGroup).where(AccessGroup.group_name == proj.unique_id)).one()
@@ -71,7 +71,7 @@ class TestAccessGrantRead:
         assert _access_grant_read(session, AccessGroup(group_name="nothing-like-this"), "viewer").principal_type == "unknown"
 
     def test_distinguishes_service_accounts(self, session):
-        from app.services.resource_access import access_grant_read as _access_grant_read
+        from app.services.resources.access import access_grant_read as _access_grant_read
         session.add(User(first_name="", last_name="", email=None,
                          unique_id="0tkn2knjast3h0008nyq9zps2c", is_service_account=True))
         service_account_group = AccessGroup(
@@ -83,7 +83,7 @@ class TestAccessGrantRead:
         assert _access_grant_read(session, service_account_group, "contributor").principal_type == "service_account"
 
     def test_instrument_group_uses_the_instrument_mfid(self, session):
-        from app.services.resource_access import access_grant_read as _access_grant_read
+        from app.services.resources.access import access_grant_read as _access_grant_read
         instrument = Instrument(
             unique_id="0inst2knjast3h0008nyq9zps2c",
             instrument_id="beamline-1",
@@ -155,12 +155,12 @@ def proj_gid(session):
 
 class TestManageAclCap:
     def test_owner_may_grant_anything_up_to_owner(self, session):
-        from app.utils.auth_utils import require_grant
+        from app.auth.authorization import require_grant
         require_grant(session, owner(session), MFID, Role.EDITOR)
         require_grant(session, owner(session), MFID, Role.OWNER)
 
     def test_a_mere_editor_cannot_manage_acls_at_all(self, session):
-        from app.utils.auth_utils import require_grant
+        from app.auth.authorization import require_grant
         session.add(ResourceACL(mfid=MFID, accessgroup_id=proj_gid(session),
                                 read=True, write=True, permission=Role.EDITOR.db_value))
         session.commit()

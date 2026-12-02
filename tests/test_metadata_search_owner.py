@@ -5,7 +5,7 @@ import app.api.routes.resources as resources_routes
 from app.tables import (
     AccessGroup, Dataset, Instrument, Project, Resource, Sample, ScientificMetadataBinary, User, UserAccessGroupLink,
 )
-from app.utils.permissions import PlatformRole, Principal
+from app.auth.permissions import PlatformRole, Principal
 from tests.pg_fixture import PG_URL, throwaway_database
 
 pytestmark = pytest.mark.skipif(not PG_URL, reason="CRUCIBLE_TEST_PG_URL not set")

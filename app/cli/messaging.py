@@ -16,7 +16,7 @@ def register(groups: argparse._SubParsersAction) -> None:
 def _run_publish_pending(args: argparse.Namespace) -> int:
     from app.api.dependencies import get_engine
     from app.config import check_settings
-    from app.services.outbox import publish_pending
+    from app.services.workers.outbox import publish_pending
 
     try:
         check_settings()

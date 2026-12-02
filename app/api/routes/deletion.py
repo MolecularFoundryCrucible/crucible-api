@@ -6,7 +6,7 @@ from typing import Annotated, Optional, Union
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 
 logger = logging.getLogger(__name__)
-from sqlalchemy import and_, case, false, func, or_
+from sqlalchemy import and_, case, func, or_
 from sqlalchemy.orm import aliased
 from sqlmodel import Session, select
 
@@ -38,16 +38,9 @@ from app.models.pagination import PaginatedResponse
 from app.models.query_params import SortDirection
 from app.models.users import UserPublicRead
 from app.models.response_schemas import DetailResponse
-from app.utils.auth_utils import (
-    authorize_user,
-    caller_row,
-    is_caller,
-    fetch_acl_rows,
-    permission_filter,
-    require_permission,
-    require_platform_admin,
-)
-from app.utils.permissions import Permission, Principal, has_permission
+from app.auth.authentication import authorize_user
+from app.auth.authorization import caller_row, is_caller, fetch_acl_rows, permission_filter, require_permission, require_platform_admin
+from app.auth.permissions import Permission, Principal, has_permission
 from app.utils.cursor_utils import (
     CursorError,
     cursor_primary_value,
@@ -55,9 +48,9 @@ from app.utils.cursor_utils import (
     new_cursor,
     validate_cursor,
 )
-from app.utils.sql_utils import touch_resource_modification_time
-from app.utils.deletion_utils import deletion_preview_read, deletion_summary
-from app.general_utils import get_utc_datetime
+from app.utils.sql_utils import keyset_after, keyset_order, touch_resource_modification_time
+from app.services.resources.deletion import deletion_preview_read, deletion_summary
+from app.utils.general import get_utc_datetime
 
 router = APIRouter(tags=["deletion"])
 
@@ -118,7 +111,7 @@ def _write_deletion_record(
     if background_tasks is None:
         return
 
-    from app.utils.record_utils import write_record
+    from app.services.resources.records import write_record
 
     record = {
         "unique_id": resource_id,
@@ -235,47 +228,6 @@ def _decode_deletion_cursor_position(
     elif any(value is not None and not isinstance(value, str) for value in position):
         raise CursorError("Invalid cursor sort position")
     return tuple(position)
-
-
-def _deletion_cursor_predicate(
-    sort_expressions,
-    position: tuple[object, ...],
-    request_id: int,
-    direction: SortDirection,
-):
-    id_comparison = (
-        DeletionRequest.id > request_id
-        if direction is SortDirection.ASC
-        else DeletionRequest.id < request_id
-    )
-    predicates = []
-    equal_prefix = []
-    for expression, value in zip(sort_expressions, position):
-        if value is None:
-            strict_comparison = false()
-            equality = expression.is_(None)
-        else:
-            value_comparison = (
-                expression > value
-                if direction is SortDirection.ASC
-                else expression < value
-            )
-            strict_comparison = or_(value_comparison, expression.is_(None))
-            equality = expression == value
-        predicates.append(and_(*equal_prefix, strict_comparison))
-        equal_prefix.append(equality)
-    predicates.append(and_(*equal_prefix, id_comparison))
-    return or_(*predicates)
-
-
-def _deletion_order_by(sort_expressions, direction: SortDirection):
-    if direction is SortDirection.ASC:
-        return tuple(expression.asc().nulls_last() for expression in sort_expressions) + (
-            DeletionRequest.id.asc(),
-        )
-    return tuple(expression.desc().nulls_last() for expression in sort_expressions) + (
-        DeletionRequest.id.desc(),
-    )
 
 
 def _deletion_cursor_primary(
@@ -438,18 +390,19 @@ def list_deletion_requests(
             data_query = data_query.where(visible)
         if decoded_cursor is not None:
             data_query = data_query.where(
-                _deletion_cursor_predicate(
+                keyset_after(
                     sort_expressions,
                     decoded_position,
+                    DeletionRequest.id,
                     decoded_request_id,
-                    direction,
+                    direction is SortDirection.ASC,
                 )
             )
         elif offset:
             data_query = data_query.offset(offset)
 
         total = session.exec(count_query).one()
-        order_by = _deletion_order_by(sort_expressions, direction)
+        order_by = keyset_order(sort_expressions, DeletionRequest.id, direction is SortDirection.ASC)
         rows = session.exec(
             data_query.order_by(*order_by).limit(limit + 1)
         ).all()
@@ -676,7 +629,7 @@ def review_deletion_request(
         )
 
         if decision is DeletionReviewDecision.APPROVED:
-            from app.utils.deletion_utils import hard_delete_resource
+            from app.services.resources.deletion import hard_delete_resource
             audit = DeletionAuditLog(
                 resource_id=req.resource_id,
                 resource_type=resource_type,
@@ -800,7 +753,7 @@ def hard_delete_resource_route(
             )
             session.add(audit)
 
-            from app.utils.deletion_utils import hard_delete_resource
+            from app.services.resources.deletion import hard_delete_resource
             hard_delete_resource(resource_id, session, resource)
             session.commit()
             _write_deletion_record(
@@ -845,7 +798,7 @@ def hard_delete_resource_route(
         )
         session.add(audit)
 
-        from app.utils.deletion_utils import hard_delete_resource
+        from app.services.resources.deletion import hard_delete_resource
         hard_delete_resource(resource_id, session, resource)
         session.commit()
 

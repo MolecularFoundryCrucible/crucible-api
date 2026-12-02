@@ -8,9 +8,9 @@ from sqlmodel import Session, select
 import app.api.routes.deleted_files as deleted_files_routes
 import app.api.routes.multipart as multipart_routes
 from app.config import get_settings
-from app.services import multipart as service
-from app.services.file_versions import restore_latest
-from app.services.storage_cleanup import run_cleanup
+from app.services.files import multipart as service
+from app.services.files.versions import restore_latest
+from app.services.files.cleanup import run_cleanup
 from app.storage import StoreUnavailable
 from app.tables import AssociatedFile, Dataset, FileVersion, Instrument, Project, ResourceSettings, UploadSession
 from app.models.multipart import MultipartInitiate

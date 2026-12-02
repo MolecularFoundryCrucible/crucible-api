@@ -10,7 +10,7 @@ from sqlmodel import Session, SQLModel, select
 
 from app.api.main import app
 from app.tables import AuthEvent, AccessToken, LoginCode, LoginTransaction, RefreshToken, TokenFamily, User, UserIdentity
-from app.utils.auth_utils import authenticate_user
+from app.auth.authentication import authenticate_user
 from app.auth.tokens import issue_tokens
 from tests.test_auth_providers import remote  # noqa: F401
 

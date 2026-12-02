@@ -5,10 +5,10 @@ from sqlmodel import Session, select
 
 from app.config import ConfigurationError, get_secret, get_settings
 from app.tables import AccessGroup, Project, User, UserAccessGroupLink
-from app.utils.permissions import AccessGroupType, Role
-from app.utils.project_utils import project_id_is_reserved, resolve_project_reference
+from app.auth.permissions import AccessGroupType, Role
+from app.services.resources.projects import project_id_is_reserved, resolve_project_reference
 from app.utils.sql_utils import get_active_deletion_request
-from app.utils.user_utils import sql_add_user_to_access_group
+from app.services.users import sql_add_user_to_access_group
 
 logger = logging.getLogger(__name__)
 

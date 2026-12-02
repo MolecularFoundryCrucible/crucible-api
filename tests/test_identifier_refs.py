@@ -5,7 +5,7 @@ from sqlmodel import Session, select
 from app.tables import (
     AccessGroup, Dataset, Instrument, Project, Resource, ResourceACL, User, UserAccessGroupLink,
 )
-from app.utils.permissions import AccessGroupType, PlatformRole, Role
+from app.auth.permissions import AccessGroupType, PlatformRole, Role
 
 OWNER = "0000-0001-1111-1111"
 MEMBER = "0000-0002-2222-2222"

@@ -6,7 +6,7 @@ from sqlmodel import Session, select
 
 from app.api.dependencies import get_engine, get_trgm_search_threshold
 from app.api.path_params import InstrumentRef, ServiceAccountRef, UserRef
-from app.general_utils import get_utc_datetime
+from app.utils.general import get_utc_datetime
 from app.models.access import EntryCapabilities
 from app.models.access_groups import AccessGroupMemberRead
 from app.tables import (
@@ -18,19 +18,19 @@ from app.models.query_params import (
     InstrumentSearchQuery, InstrumentStatus)
 from app.models.users import UserPublicRead
 from app.models.resource_settings import InstrumentSettings, ResourceSettingsRead
-from app.services.capabilities import record_capabilities
-from app.services.resource_settings import settings_response, update_settings
+from app.services.resources.capabilities import record_capabilities
+from app.services.resources.settings import settings_response, update_settings
 from app.services.instrument_members import (
     create_members_group, load_members, member_filter, member_link,
     require_members_group)
-from app.services.resource_access import may_view_members, record_roles
-from app.services.resource_details import ResourceDetailOptions, load_instrument_detail
-from app.utils.auth_utils import (
-    authorize_user, fetch_acl_rows, require_grant, require_permission)
-from app.services.resource_pagination import (
+from app.services.resources.access import may_view_members, record_roles
+from app.services.resources.details import ResourceDetailOptions, load_instrument_detail
+from app.auth.authentication import authorize_user
+from app.auth.authorization import fetch_acl_rows, require_grant, require_permission
+from app.services.resources.pagination import (
     ResourcePaginationSpec, execute_resource_page, prepare_resource_pagination)
-from app.utils.instrument_utils import assert_instrument_id_available, get_instrument_or_404
-from app.utils.permissions import AccessGroupType, GroupMembership, Permission, Principal, Role, has_permission
+from app.services.resources.instruments import assert_instrument_id_available, get_instrument_or_404
+from app.auth.permissions import AccessGroupType, GroupMembership, Permission, Principal, Role, has_permission
 from app.utils.search_utils import (
     apply_trigram_search,
     configure_trigram_search,
@@ -39,8 +39,8 @@ from app.utils.search_utils import (
 )
 from app.utils.sql_utils import record_resource, add_or_update, assert_not_pending_deletion, touch_resource_modification_time, deletion_filter_for
 from app.models.query_params import requested_owners
-from app.utils.user_utils import owned_by_any, owners_of, resolve_create_owner, resolve_service_account_reference, resolve_user_by_identifier
-from app.utils.record_utils import write_record, instrument_record
+from app.services.users import owned_by_any, owners_of, resolve_create_owner, resolve_service_account_reference, resolve_user_by_identifier
+from app.services.resources.records import write_record, instrument_record
 
 router = APIRouter(tags=["instruments"])
 

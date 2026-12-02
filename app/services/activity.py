@@ -8,7 +8,7 @@ from sqlalchemy import event, or_, select, update
 from sqlalchemy.orm import Session as OrmSession, attributes
 from sqlmodel import Session
 
-from app.general_utils import get_utc_datetime
+from app.utils.general import get_utc_datetime
 from app.tables import ApiKey, Dataset, Instrument, Project, Resource, Sample, User
 
 logger = logging.getLogger(__name__)

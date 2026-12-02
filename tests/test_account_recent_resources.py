@@ -3,11 +3,11 @@ from datetime import timedelta
 import pytest
 from sqlmodel import Session, select
 
-from app.general_utils import get_utc_datetime
+from app.utils.general import get_utc_datetime
 from app.tables import (
     AccessGroup, Dataset, DeletionRequest, Instrument, Project, Resource, ResourceACL, Sample, User, UserRecentResource,
 )
-from app.utils.permissions import Role
+from app.auth.permissions import Role
 
 ME = "0000-0004-0000-0001"
 URL = "/account/recent-resources"

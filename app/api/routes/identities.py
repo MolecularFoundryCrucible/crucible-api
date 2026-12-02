@@ -11,10 +11,11 @@ from app.auth.providers import ProviderUnavailable, new_code_verifier
 from app.config import ConfigurationError, get_settings
 from app.models.identities import IdentityRead, LinkStart, LinkStartRead
 from app.api.path_params import UserRef
-from app.utils.auth_utils import authorize_user, caller_row, require_human_admin_safeguard, require_platform_admin, require_recent_session, require_self_or_platform_admin
-from app.utils.user_utils import person_by_reference, resolve_user_by_identifier
+from app.auth.authentication import authorize_user
+from app.auth.authorization import caller_row, require_human_admin_safeguard, require_platform_admin, require_recent_session, require_self_or_platform_admin
+from app.services.users import person_by_reference, resolve_user_by_identifier
 from app.auth.login_transactions import SignInUnavailable, InvalidLoginRequest, load_login_config
-from app.utils.permissions import Principal
+from app.auth.permissions import Principal
 
 router = APIRouter(tags=["account"])
 

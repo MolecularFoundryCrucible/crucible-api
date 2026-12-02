@@ -3,7 +3,7 @@ from typing import List, Optional
 from pydantic import ConfigDict, Field, field_validator, model_validator
 from sqlmodel import SQLModel
 
-from app.general_utils import blank_to_none, fold_owner_ref
+from app.utils.general import blank_to_none, fold_owner_ref
 from app.models.access import AccessPermission
 from app.models.access_groups import AccessGroupMemberRead
 from app.models.resource import ActiveDeletionRequestRead, ResourceCapabilities
@@ -49,7 +49,7 @@ class InstrumentCreate(SQLModel):
     @field_validator("instrument_id")
     @classmethod
     def check_instrument_id(cls, v):
-        from app.utils.instrument_utils import validate_instrument_id_format
+        from app.services.resources.instruments import validate_instrument_id_format
         return validate_instrument_id_format(v)
 
     @field_validator("owner", "owner_orcid", "owner_ref", mode="before")
@@ -79,7 +79,7 @@ class InstrumentUpdate(SQLModel):
     @field_validator("instrument_id")
     @classmethod
     def check_instrument_id(cls, v):
-        from app.utils.instrument_utils import validate_instrument_id_format
+        from app.services.resources.instruments import validate_instrument_id_format
         return validate_instrument_id_format(v)
 
 

@@ -5,7 +5,7 @@ from sqlmodel import Session
 
 from app.config import get_settings
 from app.tables import AccessGroup, Instrument, Resource, ResourceACL
-from app.utils.permissions import Role
+from app.auth.permissions import Role
 from tests.test_project_owner_appointment_guard import _setup as project_setup
 
 STORES = [

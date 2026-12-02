@@ -5,7 +5,7 @@ from sqlmodel import Session, select
 
 from app.config import get_settings
 from app.tables import AssociatedFile, Dataset, FileVersion, IngestionRequest
-from app.services.storage_downloads import owned_object
+from app.services.files.downloads import owned_object
 from app.storage import StoreUnavailable, store_config
 from app.utils.sql_utils import file_named, get_active_deletion_request, touch_resource_modification_time
 
@@ -86,7 +86,7 @@ class Restored:
 def restore_latest(engine, stores, file_mfid: str, when) -> Restored:
     """Make the file's newest kept version current again; the content it replaces becomes a version
     in turn, so a restore can itself be undone."""
-    from app.services.multipart import replace_in_progress
+    from app.services.files.multipart import replace_in_progress
 
     with Session(engine) as session:
         file = session.exec(select(AssociatedFile).where(AssociatedFile.mfid == file_mfid).with_for_update()).one_or_none()
@@ -147,7 +147,7 @@ def _deleted_version(session, dataset_mfid, file_mfid):
 
 def restore_deleted(engine, stores, dataset_mfid: str, file_mfid: str, when) -> AssociatedFile:
     """Bring a deleted file back with its MFID, content and ingestion requests while its content is kept."""
-    from app.services.multipart import filename_reserved
+    from app.services.files.multipart import filename_reserved
 
     with Session(engine) as session:
         version = _deleted_version(session, dataset_mfid, file_mfid)

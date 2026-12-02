@@ -19,7 +19,7 @@ from app.tables import (
     Sample,
     SampleLink,
 )
-from app.utils.permissions import Role
+from app.auth.permissions import Role
 
 
 GROUP_NAME = "link-type-editors"

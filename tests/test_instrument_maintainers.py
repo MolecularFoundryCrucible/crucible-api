@@ -4,8 +4,8 @@ from sqlmodel import Session, select
 
 from app.tables import AccessGroup, ResourceACL, User
 from app.models.query_params import InstrumentAffiliation, InstrumentSearchQuery
-from app.utils.auth_utils import load_principal
-from app.utils.permissions import AccessGroupType
+from app.auth.authentication import load_principal
+from app.auth.permissions import AccessGroupType
 from tests.test_instrument_lifecycle import _user
 from tests.people import internal_id
 

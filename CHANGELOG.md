@@ -2,9 +2,26 @@
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- Run migration `b6d1f4a9c3e2`.
+- Deploy this API before postprocessing workers that register (kind `postprocessing`); older APIs refuse their registration.
+- Deploy postprocessing workers that register within 30 days, or their pipelines drop out of `GET /pipelines`.
+
 ### Changed
 
 - `PATCH /resources/{mfid}/metadata` merges nested objects key by key instead of replacing them; lists and null still replace the stored value, and null never deletes a key.
+- `GET /pipelines` lists the pipelines postprocessing workers registered in the last 30 days, with `live` and `last_seen_at`; a pipeline no longer registered is refused with `unknown_pipeline`.
+- Postprocessing parameters are checked against the schema the pipeline's workers register, including read access to the datasets and samples they name (`invalid_record_reference`).
+
+### Added
+
+- Workers register with kind `postprocessing`, each pipeline with its `parameters_schema` ([Workers](docs/workers.md)).
+- Postprocessing runs return `parameters_schema_hash` and `warnings` (`no_live_worker`, `queue_deferred`).
+
+### Fixed
+
+- An upgrade refused for files without a store stops before any 4.2 migration, so 4.1.x can still run `files assign-store`.
 
 ## [4.2.0] - 2026-12-01
 

@@ -60,11 +60,11 @@ from app.tables import (
     AssociatedFile, IngestionRequest, Project, Sample,
     DeletionRequest, Instrument, AccessGroupJoinRequest, DatasetSampleLink, SampleLink,
     DatasetLink, UploadSession, DeletionAuditLog, DatasetKeywordLink, Thumbnail,
-    ResourceEmbedding, UserPreferences, UserRecentResource, PostprocessingRun, FileVersion, UserIdentity, AuthEvent, ApiKey, PasswordToken, LocalCredential, LoginCode, DeviceAuthorization, ResourceSettings, Worker,
+    ResourceEmbedding, UserPreferences, UserRecentResource, PostprocessingRun, FileVersion, UserIdentity, AuthEvent, ApiKey, PasswordToken, LocalCredential, LoginCode, DeviceAuthorization, ResourceSettings, Worker, PipelineRegistration,
 )
-from app.utils.auth_utils import authenticate_user
-from app.utils.permissions import GroupMembership, PlatformRole, Principal, Role
-import app.utils.record_utils as record_utils
+from app.auth.authentication import authenticate_user
+from app.auth.permissions import GroupMembership, PlatformRole, Principal, Role
+from app.services.resources import records
 from fastapi.testclient import TestClient
 
 @event.listens_for(User, "before_insert")
@@ -84,7 +84,7 @@ TEST_TABLES = [
     DeletionAuditLog.__table__, DatasetKeywordLink.__table__, Thumbnail.__table__,
     ResourceEmbedding.__table__, UserPreferences.__table__, UserRecentResource.__table__, UserIdentity.__table__, AuthEvent.__table__, ApiKey.__table__,
     PostprocessingRun.__table__, FileVersion.__table__, PasswordToken.__table__, LocalCredential.__table__,
-    LoginCode.__table__, DeviceAuthorization.__table__, ResourceSettings.__table__, Worker.__table__,
+    LoginCode.__table__, DeviceAuthorization.__table__, ResourceSettings.__table__, Worker.__table__, PipelineRegistration.__table__,
 ]
 
 
@@ -174,7 +174,7 @@ def fresh_settings(monkeypatch):
 def block_record_bucket(monkeypatch):
     def _refuse():
         raise RuntimeError("tests must not write to the record bucket")
-    monkeypatch.setattr(record_utils, "get_default_store", _refuse)
+    monkeypatch.setattr(records, "get_default_store", _refuse)
 
 
 @pytest.fixture

@@ -1,7 +1,7 @@
 from sqlmodel import Session, select
 
 from app.tables import AccessGroup, Dataset, Project, Resource, ResourceACL, User, UserAccessGroupLink
-from app.utils.permissions import AccessGroupType, Role
+from app.auth.permissions import AccessGroupType, Role
 
 
 def _user(session, orcid):

@@ -5,7 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.config import ORCID_ISSUERS, get_settings
-from app.general_utils import is_orcid
+from app.utils.general import is_orcid
 from app.tables import User, UserIdentity
 
 T = TypeVar("T")

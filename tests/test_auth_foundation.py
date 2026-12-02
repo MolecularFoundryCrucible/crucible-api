@@ -8,7 +8,7 @@ from app.auth.events import AuthEventType, record_event
 from app.auth.identity import orcid_of
 from app.tables import AccessGroup, AuthEvent, LoginTransaction, User, UserIdentity
 from app.tables import LoginCode
-from app.utils.user_utils import generate_unique_username, provision_user
+from app.services.users import generate_unique_username, provision_user
 from tests.test_hub_tokens import ORCID_PROVIDER
 from sqlmodel import SQLModel
 

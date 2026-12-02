@@ -23,10 +23,10 @@ from app.tables import (
     AuthEvent, DeviceAuthorization, AccessToken, LoginCode, LoginTransaction, RefreshToken, TokenFamily, LocalCredential, LoginThrottle,
     PasswordToken, User,
 )
-from app.utils import auth_utils
-from app.utils.auth_utils import authenticate_user
+from app.auth import authentication
+from app.auth.authentication import authenticate_user
 from app.auth.tokens import DEVICE_CODE, issue_tokens
-from app.utils.permissions import PlatformRole
+from app.auth.permissions import PlatformRole
 
 API_URL = "http://localhost:7777"
 ADA, BOSS, CHIEF, ROBOT = "0tmnyhfztdwc1000w2kspzsnh0", "0tmnyhfztdwc1000w2kspzsnh9", "0tmnyhfztdwc1000w2kspzsnh8", "0tmnyhfztdwc1000w2kspzsnh7"
@@ -98,7 +98,7 @@ def submit(client, form_token, password=NEW, confirm=None):
 
 def works(token):
     try:
-        auth_utils._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token))
+        authentication._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token))
         return True
     except Exception:
         return False

@@ -13,7 +13,7 @@ from app.tables import (
     Thumbnail, UploadSession, UserAccessGroupLink,
 )
 
-from app.utils.permissions import AccessGroupType
+from app.auth.permissions import AccessGroupType
 
 
 def _nonzero(counts: dict) -> dict:

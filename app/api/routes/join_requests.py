@@ -22,9 +22,10 @@ from app.models.pagination import PaginatedResponse
 from app.models.projects import ProjectReferenceRead
 from app.models.query_params import SortDirection
 from app.models.users import UserPublicRead
-from app.utils.auth_utils import caller_row, authorize_user, is_caller, permission_filter, require_grant
+from app.auth.authentication import authorize_user
+from app.auth.authorization import caller_row, is_caller, permission_filter, require_grant
 from app.utils.cursor_utils import CursorError, cursor_primary_value, filter_fingerprint, new_cursor, validate_cursor
-from app.utils.permissions import AccessGroupType, Permission, Principal, Role
+from app.auth.permissions import AccessGroupType, Permission, Principal, Role
 from app.utils.sql_utils import keyset_after, keyset_order
 from app.utils.project_utils import is_project_member, resolve_project_reference, sql_add_user_to_project
 from app.models.timestamps import UtcDatetime

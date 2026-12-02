@@ -14,12 +14,9 @@ from app.services.resources.capabilities import record_capabilities
 from app.services.resources.settings import settings_response, update_settings
 from app.services.resources.pagination import (
     ResourcePaginationSpec, execute_resource_page, prepare_resource_pagination)
-from app.utils.auth_utils import (
-    caller_row,
-    access_selector_filter, authorize_user,
-    load_principal, project_member_filter, project_owner_affiliation_filter,
-    require_grant, require_permission, resolve_access_principal)
-from app.utils.permissions import (
+from app.auth.authentication import authorize_user, load_principal
+from app.auth.authorization import caller_row, access_selector_filter, project_member_filter, project_owner_affiliation_filter, require_grant, require_permission, resolve_access_principal
+from app.auth.permissions import (
     AccessGroupType, Permission, PlatformRole, Principal, Role, has_global_permission)
 from app.utils.search_utils import (
     apply_trigram_search,

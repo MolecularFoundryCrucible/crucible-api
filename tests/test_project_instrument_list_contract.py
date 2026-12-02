@@ -6,7 +6,7 @@ from sqlmodel import Session
 from app.tables import (
     AccessGroup, DeletionRequest, Instrument, Project, Resource, ResourceACL, User, UserAccessGroupLink,
 )
-from app.utils.permissions import PUBLIC_GROUP_NAME, AccessGroupType, PlatformRole, Role
+from app.auth.permissions import PUBLIC_GROUP_NAME, AccessGroupType, PlatformRole, Role
 
 ALICE = "0000-0001-0000-0001"
 BOB = "0000-0002-0000-0002"

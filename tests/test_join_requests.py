@@ -13,7 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.tables import AccessGroup, AccessGroupJoinRequest, Project, ResourceACL, User, UserAccessGroupLink
-from app.utils.permissions import AccessGroupType, PlatformRole, Role
+from app.auth.permissions import AccessGroupType, PlatformRole, Role
 
 
 def _setup(db_engine, lead_orcid="0000-0001", member_orcid="0000-0002"):

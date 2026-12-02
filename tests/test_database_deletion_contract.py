@@ -16,7 +16,7 @@ from app.tables import (
     User,
     UserRecentResource,
 )
-from app.utils.permissions import AccessGroupType, GroupMembership, PlatformRole, Role
+from app.auth.permissions import AccessGroupType, GroupMembership, PlatformRole, Role
 from tests.people import person_principal, user_id_or_none
 
 

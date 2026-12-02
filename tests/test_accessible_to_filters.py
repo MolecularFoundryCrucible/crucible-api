@@ -10,7 +10,7 @@ from app.tables import (
     User,
     UserAccessGroupLink,
 )
-from app.utils.permissions import AccessGroupType, PlatformRole, Role
+from app.auth.permissions import AccessGroupType, PlatformRole, Role
 
 
 TARGET_ID = "0000-0001-1111-1111"

@@ -15,7 +15,7 @@ from app.tables import AccessGroup, AssociatedFile, Dataset, DeletionRequest, Fi
 from app.models.datasets import file_etag
 from app.services.files import multipart as service
 from app.storage import ObjectInfo, Part, StorageFailure, UploadMissing
-from app.utils.permissions import Role
+from app.auth.permissions import Role
 from tests.people import internal_id
 from tests.stores import gcs, use_stores
 
@@ -297,7 +297,7 @@ def test_lost_completion_response_publishes_once(flow):
 def test_stranded_initiation_expires_and_releases_the_filename(flow):
     client, engine, _ = flow
     from app.models.multipart import MultipartInitiate
-    from app.utils.auth_utils import load_principal
+    from app.auth.authentication import load_principal
     from app.utils.multipart_config import MultipartStorageConfig
     with Session(engine) as session:
         principal = load_principal(session, internal_id(session, "owner"))
@@ -595,12 +595,12 @@ def test_real_authentication_supports_both_credentials(use_engine, flow, monkeyp
     from sqlmodel import SQLModel
     from app.auth.api_keys import store_key
     from app.tables import TokenFamily, RefreshToken, AccessToken
-    from app.utils import auth_utils
+    from app.auth import authentication
     from app.auth.tokens import issue_tokens, refresh_tokens, revoke_tokens
     from app.api.main import app
 
     client, engine, storage = flow
-    app.dependency_overrides.pop(auth_utils.authenticate_user, None)
+    app.dependency_overrides.pop(authentication.authenticate_user, None)
     use_engine(engine)
     if credential_kind == "api_key":
         credential = uuid4().hex
@@ -646,7 +646,7 @@ def test_provider_disappearance_fails_the_session(flow):
 
 
 def test_completion_respects_normal_privilege_mode(flow, auth_as):
-    from app.utils.permissions import PlatformRole
+    from app.auth.permissions import PlatformRole
     client, engine, _ = flow
     with Session(engine) as session:
         user = session.exec(select(User).where(User.unique_id == "owner")).one()

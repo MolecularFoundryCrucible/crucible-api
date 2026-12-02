@@ -4,7 +4,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.tables import AccessGroup, Project, User, UserAccessGroupLink
 from app.utils.project_utils import is_project_group, is_project_member, sql_get_projects_for_user
-from app.utils.permissions import AccessGroupType
+from app.auth.permissions import AccessGroupType
 from app.tables import UserIdentity
 
 

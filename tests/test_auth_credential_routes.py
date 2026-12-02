@@ -15,10 +15,10 @@ from app.tables import (
     AuthEvent, DeviceAuthorization, AccessToken, LoginCode, LoginTransaction, RefreshToken, TokenFamily, LocalCredential, LoginThrottle,
     PasswordToken, User,
 )
-from app.utils import auth_utils
-from app.utils.auth_utils import authenticate_user
+from app.auth import authentication
+from app.auth.authentication import authenticate_user
 from app.auth.tokens import DEVICE_CODE, issue_tokens
-from app.utils.permissions import PlatformRole
+from app.auth.permissions import PlatformRole
 
 ADA, BOB, NEWCOMER, BOSS, CHIEF, ROBOT = (
     "0tmnyhfztdwc1000w2kspzsnh0", "0tmnyhfztdwc1000w2kspzsnh1", "0tmnyhfztdwc1000w2kspzsnh2",
@@ -76,7 +76,7 @@ def bearer(token, *, elevated=False):
 
 def works(token):
     try:
-        auth_utils._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token))
+        authentication._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token))
         return True
     except Exception:
         return False

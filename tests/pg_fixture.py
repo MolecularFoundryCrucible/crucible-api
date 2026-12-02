@@ -97,12 +97,12 @@ def seed_permissions(engine):
 
 
 def principal_for(engine, orcid):
-    from app.utils import auth_utils
+    from app.auth import authentication
 
     # The public group's id is cached per process; look it up in this database, then restore.
-    cached, auth_utils._PUBLIC_GROUP_ID = auth_utils._PUBLIC_GROUP_ID, auth_utils._UNSET
+    cached, authentication._PUBLIC_GROUP_ID = authentication._PUBLIC_GROUP_ID, authentication._UNSET
     try:
         with Session(engine) as session:
-            return auth_utils.load_principal(session, internal_id(session, orcid))
+            return authentication.load_principal(session, internal_id(session, orcid))
     finally:
-        auth_utils._PUBLIC_GROUP_ID = cached
+        authentication._PUBLIC_GROUP_ID = cached

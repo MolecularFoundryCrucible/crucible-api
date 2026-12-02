@@ -16,7 +16,7 @@ from app.models.datasets import (
     ThumbnailRead,
     ThumbnailUpdate,
 )
-from app.utils.permissions import PlatformRole, Principal
+from app.auth.permissions import PlatformRole, Principal
 
 
 def _thumbnail_b64() -> str:

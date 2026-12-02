@@ -184,7 +184,7 @@ def _link_grant(session: Session, code: str, verifier: str, client_id: str, call
     family = access_token_family(session, session_token, now=current)
     if family.user_id != grant.user_id or family.client_id != client_id or grant.session_family_id is None or family.id != grant.session_family_id:
         raise InvalidGrant
-    from app.utils.auth_utils import STEP_UP_MAX_AGE
+    from app.auth.authorization import STEP_UP_MAX_AGE
 
     if family.auth_time is None or current - as_utc(family.auth_time) > timedelta(seconds=STEP_UP_MAX_AGE):
         raise LinkSessionStale

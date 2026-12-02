@@ -8,7 +8,7 @@ from sqlmodel import Session, select
 
 import app.storage.gcs as google
 from app.tables import AssociatedFile, Dataset, IngestionRequest, Resource
-from app.utils.permissions import PlatformRole
+from app.auth.permissions import PlatformRole
 from tests.stores import gcs, no_stores, s3, use_stores
 
 DS = "0t3qajrnzhtn7000x6s0x427hg"

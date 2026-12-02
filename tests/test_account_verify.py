@@ -4,8 +4,8 @@ import pytest
 from sqlmodel import Session
 
 from app.tables import User
-from app.utils.auth_utils import authenticate_user
-from app.utils.permissions import Principal
+from app.auth.authentication import authenticate_user
+from app.auth.permissions import Principal
 from tests.people import add_old_style_key, internal_id
 
 ME = "0000-0008-0000-0001"

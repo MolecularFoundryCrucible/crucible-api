@@ -29,8 +29,9 @@ from app.services.files.multipart import now, replace_in_progress
 from app.services.files.downloads import StorageLocationError, resolve_storage_object, signed_download
 from app.storage import store_config
 
-from app.utils.auth_utils import authorize_user, permission_filter, require_permission
-from app.utils.permissions import Principal, Permission
+from app.auth.authentication import authorize_user
+from app.auth.authorization import permission_filter, require_permission
+from app.auth.permissions import Principal, Permission
 
 router = APIRouter(tags=["files"])
 

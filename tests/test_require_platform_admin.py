@@ -2,8 +2,8 @@
 import pytest
 from fastapi import HTTPException
 
-from app.utils.auth_utils import require_platform_admin
-from app.utils.permissions import GroupMembership, PlatformRole, Principal, Role
+from app.auth.authorization import require_platform_admin
+from app.auth.permissions import GroupMembership, PlatformRole, Principal, Role
 
 
 def principal(*, platform_role=PlatformRole.NONE, groups=(), is_sa=False):

@@ -6,7 +6,7 @@ from sqlmodel import Session, select
 
 from app.tables import Instrument, Resource, UploadSession, User
 from app.services.files import multipart
-from app.utils.permissions import PlatformRole, Principal
+from app.auth.permissions import PlatformRole, Principal
 
 OLD = "0000-0002-1825-0097"
 NEW = "0tmnyhfztdwc1000w2kspzsnh9"

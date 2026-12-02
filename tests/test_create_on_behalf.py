@@ -6,7 +6,7 @@ target project.
 from sqlmodel import Session, select
 
 from app.tables import AccessGroup, Dataset, Project, Sample, User, UserAccessGroupLink
-from app.utils.permissions import AccessGroupType, PlatformRole, Role
+from app.auth.permissions import AccessGroupType, PlatformRole, Role
 
 
 def _user(session, orcid):

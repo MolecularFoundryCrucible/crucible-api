@@ -7,7 +7,7 @@ from app.models.samples import SampleResponse
 from app.services.resources.access import record_roles
 from app.tables import Resource
 from app.utils.instrument_utils import dataset_instrument_fields, resolve_instrument_mfids_to_references
-from app.utils.permissions import Principal
+from app.auth.permissions import Principal
 from app.utils.project_utils import resolve_project_mfids_to_references
 from app.utils.sql_utils import public_grant_exists
 from app.utils.user_utils import owner_fields, owners_of

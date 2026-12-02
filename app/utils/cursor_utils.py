@@ -10,7 +10,7 @@ from google.protobuf.struct_pb2 import ListValue
 from pydantic import BaseModel, ConfigDict
 
 from app.config import MIN_CLIENT_SECRET_LENGTH, ConfigurationError, get_settings, optional_secret
-from app.utils.auth_utils import get_secret_key
+from app.auth.authentication import get_secret_key
 
 
 CURSOR_PREFIX = "c1."

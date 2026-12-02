@@ -62,8 +62,8 @@ from app.tables import (
     DatasetLink, UploadSession, DeletionAuditLog, DatasetKeywordLink, Thumbnail,
     ResourceEmbedding, UserPreferences, UserRecentResource, PostprocessingRun, FileVersion, UserIdentity, AuthEvent, ApiKey, PasswordToken, LocalCredential, LoginCode, DeviceAuthorization, ResourceSettings, Worker, PipelineRegistration,
 )
-from app.utils.auth_utils import authenticate_user
-from app.utils.permissions import GroupMembership, PlatformRole, Principal, Role
+from app.auth.authentication import authenticate_user
+from app.auth.permissions import GroupMembership, PlatformRole, Principal, Role
 import app.utils.record_utils as record_utils
 from fastapi.testclient import TestClient
 

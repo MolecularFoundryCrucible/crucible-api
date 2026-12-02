@@ -22,8 +22,9 @@ from app.models.users import (
     AccountProfileUpdate,
     UserRead,
 )
-from app.utils.auth_utils import caller_row, authorize_user, security, permission_filter
-from app.utils.permissions import (
+from app.auth.authentication import authorize_user, security
+from app.auth.authorization import caller_row, permission_filter
+from app.auth.permissions import (
     Permission,
     PlatformRole,
     Principal,

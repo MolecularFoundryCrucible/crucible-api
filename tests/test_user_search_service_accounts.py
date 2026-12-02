@@ -3,7 +3,7 @@ from sqlmodel import Session
 
 import app.api.routes.users as users_routes
 from app.tables import User
-from app.utils.permissions import Principal
+from app.auth.permissions import Principal
 
 
 def _seed_users(db_engine):

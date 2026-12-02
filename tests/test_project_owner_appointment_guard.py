@@ -10,7 +10,7 @@ owner standing.
 from sqlmodel import Session, select
 
 from app.tables import AccessGroup, Project, Resource, ResourceACL, User, UserAccessGroupLink
-from app.utils.permissions import Role
+from app.auth.permissions import Role
 
 
 def _setup(db_engine):

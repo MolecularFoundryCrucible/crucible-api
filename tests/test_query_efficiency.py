@@ -22,7 +22,7 @@ from app.tables import (
 )
 from app.models.join_requests import JoinRequestScope, JoinRequestSort
 from app.models.query_params import SortDirection
-from app.utils.permissions import AccessGroupType, GroupMembership, PlatformRole, Principal, Role
+from app.auth.permissions import AccessGroupType, GroupMembership, PlatformRole, Principal, Role
 
 
 @contextmanager
@@ -234,7 +234,7 @@ def test_grant_principals_resolve_in_constant_queries(db_engine, people, project
 def test_instrument_members_load_in_constant_queries(db_engine, members):
     from app.services.instrument_members import load_members
     from app.tables import Instrument, Resource, User
-    from app.utils.permissions import Principal, Role
+    from app.auth.permissions import Principal, Role
     from tests.instrument_members_seed import seed_instrument_members
     with Session(db_engine) as session:
         session.add_all([Instrument(unique_id="inst-many", instrument_id="many", instrument_name="Many", location="b30"),
@@ -255,7 +255,7 @@ def test_instrument_members_load_in_constant_queries(db_engine, members):
 
 def test_adding_a_file_does_not_load_the_datasets_other_files(client, db_engine, auth_as):
     from app.tables import AssociatedFile, Dataset, Resource
-    from app.utils.permissions import PlatformRole
+    from app.auth.permissions import PlatformRole
     with Session(db_engine) as session:
         dataset = Dataset(unique_id="ds-many", dataset_name="d")
         session.add_all([dataset, Resource(mfid="ds-many", resource_type="dataset")])

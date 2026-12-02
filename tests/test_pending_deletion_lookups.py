@@ -5,7 +5,7 @@ from sqlmodel import Session, select
 
 from app.tables import AccessGroup, AssociatedFile, Dataset, DatasetSampleLink, DeletionRequest, IngestionRequest, PostprocessingRun, Resource, ResourceACL, Sample, SampleLink, User, UserAccessGroupLink
 from tests.test_postprocessing import register_pipeline
-from app.utils.permissions import Role
+from app.auth.permissions import Role
 
 ME = "0000-0009-0000-0001"
 

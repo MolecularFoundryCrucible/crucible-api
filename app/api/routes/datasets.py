@@ -63,10 +63,9 @@ from app.services.resources.pagination import (
     prepare_resource_pagination,
 )
 from app.services.thumbnails import InvalidThumbnailImage, ThumbnailTooLarge, normalize_thumbnail
-from app.utils.auth_utils import (
-    authorize_user, permission_filter, project_scope_filter,
-    require_permission, resource_affiliation_filter)
-from app.utils.permissions import (
+from app.auth.authentication import authorize_user
+from app.auth.authorization import permission_filter, project_scope_filter, require_permission, resource_affiliation_filter
+from app.auth.permissions import (
     AccessGroupType, Permission, Principal, Role, has_global_permission)
 from app.utils.project_utils import (
     project_not_found,

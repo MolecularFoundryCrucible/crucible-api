@@ -2,7 +2,7 @@ import pytest
 from sqlmodel import Session, select
 
 from app.tables import User
-from app.utils.permissions import PlatformRole
+from app.auth.permissions import PlatformRole
 from app.utils.user_utils import RESTRICTED_USERNAMES, generate_unique_username, is_restricted_username
 
 ME = "0tmnyhfztdwc1000w2kspzsnh0"

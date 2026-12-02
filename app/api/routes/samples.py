@@ -24,11 +24,10 @@ from app.models.query_params import (
 from app.models.projects import ProjectReferenceRead, ProjectScope
 from app.models.samples import SampleCreate, SampleResponse, SampleUpdate
 
-from app.utils.auth_utils import (
-    authorize_user, permission_filter, project_scope_filter,
-    require_permission, resource_affiliation_filter)
+from app.auth.authentication import authorize_user
+from app.auth.authorization import permission_filter, project_scope_filter, require_permission, resource_affiliation_filter
 from app.utils.link_utils import reject_lineage_cycle, reject_self_link, require_link_create_permissions
-from app.utils.permissions import Principal, Permission, Role, has_global_permission
+from app.auth.permissions import Principal, Permission, Role, has_global_permission
 from app.utils.project_utils import (
     project_not_found,
     project_standing_by_mfid,

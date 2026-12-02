@@ -4,7 +4,7 @@ from sqlmodel import Session, select
 
 from app.api.main import app
 from app.tables import AccessGroup, Dataset, Resource, ResourceACL, User, UserAccessGroupLink
-from app.utils.permissions import PlatformRole, Role
+from app.auth.permissions import PlatformRole, Role
 from tests.test_join_request_workflow import ALICE, CONTRIBUTOR, EDITOR, OWNER, act, world  # noqa: F401
 
 ROLES = ("viewer", "contributor", "editor", "admin")

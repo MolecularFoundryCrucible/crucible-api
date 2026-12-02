@@ -41,7 +41,7 @@ def test_administrators_cannot_add_a_login_to_an_account(world):
 
 
 def test_admin_removal_needs_a_recent_hub_session(world, auth_as):
-    from app.utils.permissions import PlatformRole
+    from app.auth.permissions import PlatformRole
 
     client, engine, _ = admin_world(world)
     stale = hub_session(engine, ADMIN, age=timedelta(hours=1))

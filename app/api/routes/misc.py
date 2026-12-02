@@ -20,9 +20,9 @@ from app.models.response_schemas import FeaturesRead
 from app.models.workers import IngestorDetail
 from app.services.workers.ingestors import capability_details
 from app.services.workers.live import capabilities
-from app.utils.auth_utils import authorize_user
+from app.auth.authentication import authorize_user
 from app.utils.multipart_config import MultipartStorageConfig
-from app.utils.permissions import Principal
+from app.auth.permissions import Principal
 
 router = APIRouter(tags=["misc"])
 logger = logging.getLogger(__name__)

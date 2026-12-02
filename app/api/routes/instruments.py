@@ -25,12 +25,12 @@ from app.services.instrument_members import (
     require_members_group)
 from app.services.resources.access import may_view_members, record_roles
 from app.services.resources.details import ResourceDetailOptions, load_instrument_detail
-from app.utils.auth_utils import (
-    authorize_user, fetch_acl_rows, require_grant, require_permission)
+from app.auth.authentication import authorize_user
+from app.auth.authorization import fetch_acl_rows, require_grant, require_permission
 from app.services.resources.pagination import (
     ResourcePaginationSpec, execute_resource_page, prepare_resource_pagination)
 from app.utils.instrument_utils import assert_instrument_id_available, get_instrument_or_404
-from app.utils.permissions import AccessGroupType, GroupMembership, Permission, Principal, Role, has_permission
+from app.auth.permissions import AccessGroupType, GroupMembership, Permission, Principal, Role, has_permission
 from app.utils.search_utils import (
     apply_trigram_search,
     configure_trigram_search,

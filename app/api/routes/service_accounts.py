@@ -17,8 +17,9 @@ from app.models.users import (
 )
 from app.auth.api_keys import DEFAULT_KEY_NAME, create_key, key_status, newest_key, replace_keys
 from app.auth.events import AuthEventType, record_event
-from app.utils.auth_utils import authorize_user, caller_row, forget_cached_keys, require_platform_admin, require_recent_authentication, require_recent_session
-from app.utils.permissions import AccessGroupType, PlatformRole, Principal, Role
+from app.auth.authentication import authorize_user, forget_cached_keys
+from app.auth.authorization import caller_row, require_platform_admin, require_recent_authentication, require_recent_session
+from app.auth.permissions import AccessGroupType, PlatformRole, Principal, Role
 from app.utils.sql_utils import offset_page
 from app.utils.user_utils import assert_username_available, resolve_service_account_reference, sql_add_user_to_access_group
 

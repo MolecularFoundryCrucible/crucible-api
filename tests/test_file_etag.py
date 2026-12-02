@@ -5,7 +5,7 @@ from sqlmodel import Session
 
 from app.tables import AssociatedFile, Dataset, Resource
 from app.models.datasets import AssociatedFileRead, file_etag
-from app.utils.permissions import PlatformRole
+from app.auth.permissions import PlatformRole
 
 DS = "0t3qajrnzhtn7000x6s0x427hg"
 

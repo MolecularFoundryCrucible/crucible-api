@@ -33,7 +33,7 @@ from app.models.users import UserPublicRead
 from app.services.resources.filters import resource_scope_predicates
 from app.utils.cursor_utils import CursorError, filter_fingerprint, new_cursor, validate_cursor
 from app.utils.instrument_utils import resolve_instrument_filter_mfid, resolve_instrument_mfids_to_references
-from app.utils.permissions import Principal
+from app.auth.permissions import Principal
 from app.utils.project_utils import resolve_project_filter_mfid, resolve_project_mfids_to_references
 from app.utils.sql_utils import select_active
 

@@ -4,8 +4,8 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
-from app.utils.auth_utils import require_self_or_platform_admin
-from app.utils.permissions import GroupMembership, PlatformRole, Principal, Role
+from app.auth.authorization import require_self_or_platform_admin
+from app.auth.permissions import GroupMembership, PlatformRole, Principal, Role
 
 ME, SOMEONE_ELSE = SimpleNamespace(id=1, unique_id="0000-0001"), SimpleNamespace(id=2, unique_id="0000-0002")
 

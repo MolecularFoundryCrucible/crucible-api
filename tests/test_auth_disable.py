@@ -9,11 +9,11 @@ from app.auth.sign_in import DISABLED, SignInRefused, resolve_sign_in
 from app.tables import (
     AuthEvent, AccessToken, LoginCode, LoginTransaction, RefreshToken, TokenFamily, User, UserIdentity,
 )
-from app.utils import auth_utils
+from app.auth import authentication
 from app.auth.api_keys import create_key
 from app.auth.login_transactions import LoginRefused, create_handoff_code, create_login, consume_login, exchange_handoff_code
 from app.auth.tokens import InvalidGrant, access_token_family, issue_tokens, refresh_tokens
-from app.utils.permissions import PlatformRole
+from app.auth.permissions import PlatformRole
 from tests.test_hub_tokens import ORCID_PROVIDER
 from tests.people import internal_id, person_row
 
@@ -30,8 +30,8 @@ pytestmark = pytest.mark.usefixtures("hub_client_registered")
 @pytest.fixture(autouse=True)
 def hub_tables(db_engine):
     SQLModel.metadata.create_all(db_engine, tables=[model.__table__ for model in (LoginCode, LoginTransaction, TokenFamily, RefreshToken, AccessToken)])
-    with auth_utils._auth_cache_lock:
-        auth_utils._auth_cache.clear()
+    with authentication._auth_cache_lock:
+        authentication._auth_cache.clear()
 
 
 def person(db_engine, unique_id=ORCID, disabled=False, **fields):
@@ -56,7 +56,7 @@ def api_key_for(db_engine, unique_id=ORCID):
 
 
 def authorize(token):
-    return auth_utils._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token))
+    return authentication._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token))
 
 
 def login_record():
@@ -133,7 +133,7 @@ def test_disabled_refused_on_a_cached_api_key(db_engine):
 def test_load_principal_still_works_for_a_disabled_target(db_engine):
     person(db_engine, disabled=True)
     with Session(db_engine) as session:
-        assert auth_utils.load_principal(session, internal_id(session, ORCID)).user_id == ORCID
+        assert authentication.load_principal(session, internal_id(session, ORCID)).user_id == ORCID
 
 
 def as_admin(auth_as, client, user_id=ADMIN, age=timedelta(seconds=5)):

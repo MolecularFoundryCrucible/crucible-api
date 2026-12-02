@@ -20,9 +20,9 @@ from app.models.resource_graph import (
     ResourceGraphResponse,
     SampleGraphNode,
 )
-from app.utils.auth_utils import permission_filter
+from app.auth.authorization import permission_filter
 from app.utils.instrument_utils import resolve_instrument_mfids_to_references
-from app.utils.permissions import Permission, Principal
+from app.auth.permissions import Permission, Principal
 from app.utils.project_utils import resolve_project_mfids_to_references
 from app.utils.sql_utils import deletion_filter_for
 

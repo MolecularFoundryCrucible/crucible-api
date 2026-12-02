@@ -41,8 +41,9 @@ from app.models.query_params import (
 from app.models.response_schemas import DetailResponse
 from app.services.resources.access import access_grant_read, access_grant_reads, may_view_members, with_grant_capabilities
 from app.services.resources.details import ResourceDetailOptions, load_resource_detail
-from app.utils.auth_utils import authorize_user, caller_row, fetch_acl_rows, permission_filter, project_member_filter, require_grant, require_permission, resource_affiliation_filter
-from app.utils.permissions import (
+from app.auth.authentication import authorize_user
+from app.auth.authorization import caller_row, fetch_acl_rows, permission_filter, project_member_filter, require_grant, require_permission, resource_affiliation_filter
+from app.auth.permissions import (
     PUBLIC_GROUP_NAME,
     AccessGroupType,
     Permission,

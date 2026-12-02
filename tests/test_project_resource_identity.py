@@ -6,7 +6,7 @@ from sqlmodel import Session
 from app.api.routes.projects import read_project
 from app.tables import Project, Resource, User
 from app.models.query_params import ProjectDetailQuery
-from app.utils.permissions import Principal
+from app.auth.permissions import Principal
 
 
 def test_project_response_loads_resource_by_project_mfid(db_engine):

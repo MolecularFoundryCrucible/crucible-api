@@ -5,11 +5,11 @@ from fastapi.security import HTTPAuthorizationCredentials
 from sqlmodel import Session, select
 
 import app.services.activity as activity
-import app.utils.auth_utils as auth_utils
+from app.auth import authentication
 from app.general_utils import get_utc_datetime
 from app.auth.api_keys import key_hash, store_key
 from app.tables import ApiKey, Dataset, Instrument, Project, Resource, Sample, User
-from app.utils.permissions import PlatformRole
+from app.auth.permissions import PlatformRole
 from tests.people import internal_id
 
 ADMIN = "0000-0007-0000-0001"
@@ -97,9 +97,9 @@ def test_the_server_engine_hides_statement_parameters(monkeypatch):
 
 def test_api_key_authentication_records_activity(use_engine, people, monkeypatch):
     use_engine(people)
-    monkeypatch.setattr(auth_utils, "_PUBLIC_GROUP_ID", None)
-    auth_utils._auth_cache.clear()
-    auth_utils._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=KEY))
+    monkeypatch.setattr(authentication, "_PUBLIC_GROUP_ID", None)
+    authentication._auth_cache.clear()
+    authentication._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=KEY))
     assert user_field(people, ALICE) is not None
     assert key_last_used(people) is not None
     assert user_field(people, BOB) is None

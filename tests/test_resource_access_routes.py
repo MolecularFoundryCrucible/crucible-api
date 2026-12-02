@@ -10,7 +10,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.tables import (
     AccessGroup, Instrument, Project, Resource, ResourceACL, User, UserAccessGroupLink)
-from app.utils.permissions import (
+from app.auth.permissions import (
     PUBLIC_GROUP_NAME, AccessGroupType, GroupMembership, Principal, Role)
 from app.tables import UserIdentity
 
@@ -155,12 +155,12 @@ def proj_gid(session):
 
 class TestManageAclCap:
     def test_owner_may_grant_anything_up_to_owner(self, session):
-        from app.utils.auth_utils import require_grant
+        from app.auth.authorization import require_grant
         require_grant(session, owner(session), MFID, Role.EDITOR)
         require_grant(session, owner(session), MFID, Role.OWNER)
 
     def test_a_mere_editor_cannot_manage_acls_at_all(self, session):
-        from app.utils.auth_utils import require_grant
+        from app.auth.authorization import require_grant
         session.add(ResourceACL(mfid=MFID, accessgroup_id=proj_gid(session),
                                 read=True, write=True, permission=Role.EDITOR.db_value))
         session.commit()

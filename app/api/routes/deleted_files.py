@@ -13,8 +13,9 @@ from app.services.files.versions import RestoreRefused, deleted_versions, purge_
 from app.services.files.multipart import now
 from app.storage import get_store
 from app.tables import FileVersion
-from app.utils.auth_utils import authorize_user, require_permission
-from app.utils.permissions import Permission, Principal
+from app.auth.authentication import authorize_user
+from app.auth.authorization import require_permission
+from app.auth.permissions import Permission, Principal
 from app.utils.sql_utils import assert_not_pending_deletion, dataset_or_404, offset_page
 
 router = APIRouter(tags=["files"])

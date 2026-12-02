@@ -2,7 +2,7 @@
 
 Every dataset, sample, project and instrument is a record with an MFID. A record carries a list of grants, each stating that an access group holds a role on that record. Users and service accounts are members of access groups, with a role in each group. A caller's access to a record derives only from the caller's groups: for each group that holds a grant, the caller receives the lower of the caller's role in the group and the group's role on the record, and the highest result across all groups is the effective role. There are no deny rules, so adding a grant never reduces any caller's access.
 
-The pure model is in `app/utils/permissions.py` (`Role`, `Permission`, `Principal`, `effective_role`, `can_grant`). The database and HTTP layer is in `app/utils/auth_utils.py` (`load_principal`, `require_permission`, `require_grant`, `permission_filter`).
+The pure model is in `app/auth/permissions.py` (`Role`, `Permission`, `Principal`, `effective_role`, `can_grant`). Resolving the caller is in `app/auth/authentication.py` (`authorize_user`, `load_principal`); the database layer of the checks is in `app/auth/authorization.py` (`require_permission`, `require_grant`, `permission_filter`).
 
 ## Roles
 

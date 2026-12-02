@@ -24,18 +24,14 @@ from app.models.instrument import InstrumentResponse
 from app.models.projects import ProjectWithLead
 from app.models.samples import SampleResponse
 from app.models.users import UserPublicRead
-from app.utils.auth_utils import (
-    entry_capabilities,
-    fetch_acl_rows,
-    require_permission,
-)
+from app.auth.authorization import entry_capabilities, fetch_acl_rows, require_permission
 from app.services.resources.capabilities import record_capabilities
 from app.services.resources.related_records import dataset_responses
 from app.services.instrument_members import load_members as load_instrument_members
 from app.services.resources.access import may_view_members, record_role
 from app.utils.instrument_utils import dataset_instrument_fields, resolve_instrument_mfids_to_references
 from app.utils.link_utils import fetch_readable_links, fetch_readable_sample_datasets
-from app.utils.permissions import Permission, Principal, Role, effective_role
+from app.auth.permissions import Permission, Principal, Role, effective_role
 from app.utils.project_utils import project_fields, resolve_project_mfids_to_references
 from app.utils.user_utils import owner_fields, owners_of
 from app.utils.sql_utils import is_public, get_active_deletion_request

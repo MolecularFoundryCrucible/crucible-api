@@ -10,7 +10,7 @@ from sqlmodel import select
 from app.auth.identity import default_orcid_issuer, ensure_identity, find_identity
 from app.general_utils import is_orcid, is_valid_mfid
 from app.tables import AccessGroup, User, UserAccessGroupLink
-from app.utils.permissions import AccessGroupType, PlatformRole, Role
+from app.auth.permissions import AccessGroupType, PlatformRole, Role
 
 logger = logging.getLogger(__name__)
 # urllib3 logs request URLs at DEBUG, and the proposal service takes its API key in the query string.

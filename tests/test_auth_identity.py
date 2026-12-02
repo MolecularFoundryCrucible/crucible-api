@@ -11,7 +11,7 @@ from sqlmodel import Session, SQLModel, select
 from app.api.routes import users as users_routes
 from app.auth.identity import IdentityTaken, ensure_identity
 from app.tables import User, UserIdentity
-from app.utils.permissions import PlatformRole
+from app.auth.permissions import PlatformRole
 from tests.people import internal_id
 
 ORCID = "0000-0002-1825-0097"

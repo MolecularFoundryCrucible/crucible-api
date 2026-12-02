@@ -17,8 +17,8 @@ from app.api.routes.datasets import list_datasets, search_datasets
 from app.api.routes.samples import list_samples, search_samples
 from app.models.query_params import (
     DatasetListQuery, ProjectListQuery, ResourceSearchQuery, SampleListQuery)
-from app.utils.auth_utils import access_selector_filter, project_scope_filter
-from app.utils.permissions import AccessGroupType, GroupMembership, PlatformRole, Principal, Role
+from app.auth.authorization import access_selector_filter, project_scope_filter
+from app.auth.permissions import AccessGroupType, GroupMembership, PlatformRole, Principal, Role
 from app.utils.project_utils import resolve_project_filter_mfid
 
 

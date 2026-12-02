@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.general_utils import is_orcid
-from app.utils.permissions import PlatformRole
+from app.auth.permissions import PlatformRole
 from app.utils.user_utils import validate_username_format
 
 

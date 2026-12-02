@@ -7,7 +7,7 @@ from app.models.datasets import AssociatedFileUpdate
 from app.models.projects import ProjectUpdate
 from app.models.samples import SampleUpdate
 from app.models.users import AccountProfileUpdate, UserUpdate
-from app.utils.permissions import PlatformRole
+from app.auth.permissions import PlatformRole
 
 REQUIRED = [
     (SampleUpdate, "sample_name", "S1"),

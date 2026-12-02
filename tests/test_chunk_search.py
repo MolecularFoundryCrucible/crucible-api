@@ -3,7 +3,7 @@ from sqlalchemy.dialects import postgresql
 from app.api.routes.resources import search_chunks
 from app.models.ai import ChunkHit, ChunkSearchRequest
 from app.tables import ResourceEmbedding
-from app.utils.permissions import GroupMembership, Principal, Role
+from app.auth.permissions import GroupMembership, Principal, Role
 
 
 QUERY_VECTOR = [0.0] * 768

@@ -8,7 +8,7 @@ from app.config import get_settings
 from app.tables import AccessGroup, Project, User, UserAccessGroupLink
 from app.models.projects import ProjectReferenceRead
 from app.general_utils import is_valid_mfid
-from app.utils.permissions import AccessGroupType, Role
+from app.auth.permissions import AccessGroupType, Role
 from app.utils.sql_utils import touch_resource_modification_time
 from app.utils.user_utils import sql_add_user_to_access_group
 

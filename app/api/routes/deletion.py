@@ -38,16 +38,9 @@ from app.models.pagination import PaginatedResponse
 from app.models.query_params import SortDirection
 from app.models.users import UserPublicRead
 from app.models.response_schemas import DetailResponse
-from app.utils.auth_utils import (
-    authorize_user,
-    caller_row,
-    is_caller,
-    fetch_acl_rows,
-    permission_filter,
-    require_permission,
-    require_platform_admin,
-)
-from app.utils.permissions import Permission, Principal, has_permission
+from app.auth.authentication import authorize_user
+from app.auth.authorization import caller_row, is_caller, fetch_acl_rows, permission_filter, require_permission, require_platform_admin
+from app.auth.permissions import Permission, Principal, has_permission
 from app.utils.cursor_utils import (
     CursorError,
     cursor_primary_value,

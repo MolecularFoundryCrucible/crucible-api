@@ -25,7 +25,7 @@ from app.models.query_params import (
     SampleListQuery,
 )
 from app.utils.link_utils import fetch_readable_links, fetch_readable_sample_datasets
-from app.utils.permissions import GroupMembership, PlatformRole, Principal, Role
+from app.auth.permissions import GroupMembership, PlatformRole, Principal, Role
 
 
 def _setup(db_engine):

@@ -819,7 +819,7 @@ class PostprocessingRun(SQLModel, table=True):
 
 
 class PipelineRegistration(SQLModel, table=True):
-    """A pipeline as its workers last registered it; offered until RETAIN in app.services.pipelines after last_seen_at."""
+    """A pipeline as its workers last registered it; offered until PIPELINE_RETAIN in app.services.pipelines after last_seen_at."""
     __tablename__ = "pipelines"
 
     name: str = Field(sa_column=Column(String, primary_key=True))

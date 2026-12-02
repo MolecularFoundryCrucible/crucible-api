@@ -100,9 +100,9 @@ def test_demoted_admin_key_loses_admin_rights_at_once(people, use_engine):
         session.commit()
     from fastapi.security import HTTPAuthorizationCredentials
     credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials=key)
-    assert authentication._authorize_user(credentials).is_platform_admin
+    assert authentication.authenticate_user(credentials).is_platform_admin
     assert admin_cli._run_set_role(type("Args", (), {"user": OTHER_ADMIN, "role": "none"})()) == 0
-    assert not authentication._authorize_user(credentials).is_platform_admin
+    assert not authentication.authenticate_user(credentials).is_platform_admin
 
 
 def test_cli_set_role_changes_roles_and_keeps_the_last_admin(people, use_engine, capsys):

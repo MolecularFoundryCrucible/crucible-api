@@ -5,7 +5,7 @@ info:
   description: |
     The messages crucible-api publishes to RabbitMQ, for the workers that consume them. With RMQ_EXCHANGE
     set to "crucible" (its only value), the API publishes to the two topic exchanges below with the routing keys
-    listed in x-routing-keys. With RMQ_EXCHANGE unset it publishes the same messages to the default exchange,
+    listed in x-routing-keys, or matching x-routing-key-pattern. With RMQ_EXCHANGE unset it publishes the same messages to the default exchange,
     keyed by queue name (ingestion-<RMQ_ROUTING_SUFFIX>-<tier>, or the pipeline's routing key). Every message is
     persistent, JSON, and carries the AMQP properties message_id (stable for one ingestion request or
     postprocessing run, so a message sent twice can be recognised), type (the message name below), timestamp,
@@ -31,8 +31,8 @@ channels:
           vhost: /
   postprocessing:
     address: crucible.postprocessing
-    description: Postprocessing runs, routed by pipeline (GET /pipelines lists them).
-    x-routing-keys: [carrier-segmentation, insitu-aggregation, rga-analysis, mosaic-stitch]
+    description: Postprocessing runs, routed by pipeline. The routing key is the pipeline name with underscores as hyphens, such as carrier-segmentation; the pipelines are those postprocessing workers register (GET /pipelines lists them).
+    x-routing-key-pattern: '^[a-z][a-z0-9-]{0,62}$'
     messages:
       postprocessingRequested:
         $ref: '#/components/messages/postprocessingRequested'

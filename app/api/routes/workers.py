@@ -20,8 +20,10 @@ def _require_service_account(principal: Principal) -> None:
 
 @router.put("/workers/{worker_id}", response_model=WorkerRegistered, responses={409: {"description": "A live worker registered by another account has this id: `{\"detail\": {\"code\": \"worker_id_taken\", \"worker_id\": ..., \"message\": ...}}`"}})
 def register_worker(worker_id: WorkerId, body: WorkerRegister, auth_res: Annotated[Principal, Depends(authorize_user)]):
-    '''Register a worker, or renew its registration: send it at startup and every `heartbeat_seconds`. It counts as live until `expires_at`. Requires a service account, of any platform role.'''
+    '''Register a worker, or renew its registration: send it at startup and every `heartbeat_seconds`. It counts as live until `expires_at`. Requires a service account, of any platform role for kind ingestion and with the platform admin role for kind postprocessing, whose pipeline schemas decide which records a request may name.'''
     _require_service_account(auth_res)
+    if body.kind == "postprocessing" and not auth_res.is_platform_admin:
+        raise HTTPException(status_code=403, detail="Postprocessing workers register with a service account that has the platform admin role")
     return workers.register(get_engine(), auth_res, worker_id, body)
 
 

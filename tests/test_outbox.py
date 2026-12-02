@@ -52,7 +52,7 @@ def test_a_sent_request_is_marked_published(client, db_engine, admin):  # noqa: 
 def test_a_postprocessing_run_the_broker_refuses_is_sent_later(client, datasets, auth_as):  # noqa: F811
     as_member(auth_as, Role.CONTRIBUTOR)
     with broker(fails=True):
-        response = client.post("/datasets/ds1/postprocess", json={"pipeline": "carrier_segmentation"})
+        response = client.post("/datasets/ds1/postprocess", json={"pipeline": "pipeline_a"})
     assert response.status_code == 202, response.text
     assert (response.json()["status"], response.json()["published_at"]) == ("requested", None)
     with broker() as send:
@@ -63,7 +63,7 @@ def test_a_postprocessing_run_the_broker_refuses_is_sent_later(client, datasets,
 def test_work_that_cannot_be_sent_for_a_day_fails(client, datasets, auth_as):  # noqa: F811
     as_member(auth_as, Role.CONTRIBUTOR)
     with broker(fails=True):
-        client.post("/datasets/ds1/postprocess", json={"pipeline": "carrier_segmentation"})
+        client.post("/datasets/ds1/postprocess", json={"pipeline": "pipeline_a"})
         assert outbox.publish_pending(datasets, now=datetime.now(timezone.utc) + LATER) == {"published": 0, "waiting": 1, "failed": 0}
         assert outbox.publish_pending(datasets, now=datetime.now(timezone.utc) + timedelta(days=2)) == {"published": 0, "waiting": 0, "failed": 1}
     [run] = rows(datasets, PostprocessingRun)
@@ -106,5 +106,5 @@ def test_postprocessing_messages_use_the_exchange_when_set(client, datasets, aut
     as_member(auth_as, Role.CONTRIBUTOR)
     _switch_exchange(monkeypatch, "crucible")
     with broker() as send:
-        run = client.post("/datasets/ds1/postprocess", json={"pipeline": "carrier_segmentation"}).json()
-    assert {key: send.call_args.kwargs[key] for key in ("exchange", "routing_key", "message_id", "message_type")} == {"exchange": "crucible.postprocessing", "routing_key": "carrier-segmentation", "message_id": f"postprocessing-run:{run['run_id']}", "message_type": "crucible.postprocessing.requested.v1"}
+        run = client.post("/datasets/ds1/postprocess", json={"pipeline": "pipeline_a"}).json()
+    assert {key: send.call_args.kwargs[key] for key in ("exchange", "routing_key", "message_id", "message_type")} == {"exchange": "crucible.postprocessing", "routing_key": "pipeline-a", "message_id": f"postprocessing-run:{run['run_id']}", "message_type": "crucible.postprocessing.requested.v1"}

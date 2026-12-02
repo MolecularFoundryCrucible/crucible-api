@@ -7,7 +7,7 @@ type can. See docs/permissions.md, "Projects".
 from sqlmodel import select
 
 from app.tables import AccessGroup, Project, Resource, ResourceACL, User
-from app.utils.permissions import PlatformRole
+from app.auth.permissions import PlatformRole
 
 
 def test_create_project_creates_resource_and_owner_acl(client, db_engine, auth_as):

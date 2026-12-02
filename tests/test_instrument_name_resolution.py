@@ -2,7 +2,7 @@
 from sqlmodel import Session, select
 
 from app.tables import AccessGroup, Dataset, Resource
-from app.utils.permissions import PlatformRole
+from app.auth.permissions import PlatformRole
 from tests.test_instrument_lifecycle import _user
 
 ADMIN = "admin-1"

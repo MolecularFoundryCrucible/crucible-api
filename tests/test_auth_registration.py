@@ -14,9 +14,9 @@ from app.tables import (
     LoginThrottle,
     AccessGroup, AuthEvent, Dataset, AccessToken, LoginCode, LoginTransaction, RefreshToken, TokenFamily, User, UserAccessGroupLink, UserIdentity,
 )
-from app.utils.auth_utils import authenticate_user
+from app.auth.authentication import authenticate_user
 from app.auth.tokens import InvalidGrant, issue_tokens
-from app.utils.permissions import PlatformRole
+from app.auth.permissions import PlatformRole
 from tests.test_auth_providers import LAB_ENTRY, ORCID_ENTRY, set_providers
 
 remote = provider_tests.remote
@@ -72,7 +72,7 @@ def test_waiting_accounts_get_no_hub_tokens_or_api_key(db_engine, use_engine):
     from fastapi.security import HTTPAuthorizationCredentials
 
     from app.auth.api_keys import store_key
-    from app.utils import auth_utils
+    from app.auth import authentication
 
     use_engine(db_engine)
     SQLModel.metadata.create_all(db_engine, tables=[LoginThrottle.__table__, DeviceAuthorization.__table__, TokenFamily.__table__, RefreshToken.__table__, AccessToken.__table__])
@@ -84,7 +84,7 @@ def test_waiting_accounts_get_no_hub_tokens_or_api_key(db_engine, use_engine):
         store_key(session, user.id, "planted")
         session.commit()
     with pytest.raises(HTTPException) as caught:
-        auth_utils._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials="planted"))
+        authentication._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials="planted"))
     assert caught.value.status_code == 401
 
 

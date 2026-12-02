@@ -18,7 +18,7 @@ from app.tables import (
     User,
     UserAccessGroupLink,
 )
-from app.utils.permissions import AccessGroupType, PlatformRole, Role
+from app.auth.permissions import AccessGroupType, PlatformRole, Role
 from tests.people import user_id_or_none
 
 INSTRUMENT_PAYLOAD = {
@@ -88,7 +88,7 @@ def _instrument(client, db_engine, auth_as):
 
 
 def _as_instrument_owner(auth_as, db_engine):
-    from app.utils.auth_utils import load_principal
+    from app.auth.authentication import load_principal
     from tests.people import internal_id
 
     with Session(db_engine) as session:
@@ -227,10 +227,10 @@ class TestForcedDeletionProject:
             assert audit.resource_name == "proj_req_1"
 
     def test_request_and_approval_compute_the_summary_once_each(self, client, db_engine, auth_as, monkeypatch):
-        from app.utils import deletion_utils
+        from app.services.resources import deletion
         calls = []
-        original = deletion_utils._project_deletion_summary
-        monkeypatch.setattr(deletion_utils, "_project_deletion_summary", lambda session, mfid: calls.append(mfid) or original(session, mfid))
+        original = deletion._project_deletion_summary
+        monkeypatch.setattr(deletion, "_project_deletion_summary", lambda session, mfid: calls.append(mfid) or original(session, mfid))
         project_mfid = _project(db_engine, "proj_req_once", "proj-owner-3")
         auth_as("proj-owner-3", groups=[(project_mfid, _group_id_session(db_engine, project_mfid), Role.OWNER)])
 
@@ -857,12 +857,12 @@ class TestDeleteCapabilityCheck:
         assert client.get(f"/resources/{mfid}").json()["capabilities"]["can_delete"] is False
 
     def test_callers_who_cannot_delete_trigger_no_blocker_queries(self, client, db_engine, auth_as, monkeypatch):
-        import app.utils.deletion_utils as deletion_utils
+        from app.services.resources import deletion
         calls = []
         def counting(*args):
             calls.append(args)
             return False
-        monkeypatch.setattr(deletion_utils, "has_deletion_blockers", counting)
+        monkeypatch.setattr(deletion, "has_deletion_blockers", counting)
         project_mfid = _project(db_engine, "proj_cap_lazy", "cap-owner-lazy")
         _add_member(db_engine, project_mfid, "cap-viewer-lazy", Role.VIEWER)
         group_id = _group_id_session(db_engine, project_mfid)

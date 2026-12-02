@@ -2,7 +2,7 @@ import pytest
 from sqlmodel import Session
 
 from app.tables import AccessGroup, AssociatedFile, Dataset, DeletionRequest, Resource, ResourceACL, User
-from app.utils.permissions import PlatformRole, Role
+from app.auth.permissions import PlatformRole, Role
 
 DS = "0t3qajrnzhtn7000x6s0x427hg"
 ME = "0000-0002-1825-0097"

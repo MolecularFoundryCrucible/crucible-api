@@ -20,10 +20,11 @@ from app.auth.throttle import HashBusy, begin_code_attempt, client_address, give
 from app.api.errors import feature_disabled_response
 from app.config import FeatureDisabled, get_secret, get_settings
 from app.models.identities import PasswordChange, PasswordLinkRead
-from app.utils.auth_utils import authorize_user, caller_row, require_credential_change, require_human_admin_safeguard, require_platform_admin, require_recent_authentication
+from app.auth.authentication import authorize_user
+from app.auth.authorization import caller_row, require_credential_change, require_human_admin_safeguard, require_platform_admin, require_recent_authentication
 from app.auth.login_transactions import SignInUnavailable, public_api_url
-from app.utils.permissions import Principal
-from app.utils.user_utils import resolve_user_by_identifier
+from app.auth.permissions import Principal
+from app.services.users import resolve_user_by_identifier
 
 router = APIRouter(tags=["users"])
 pages = APIRouter(prefix="/oauth", tags=["auth"])

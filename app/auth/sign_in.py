@@ -5,10 +5,10 @@ from sqlmodel import Session, select
 from app.auth.events import AuthEventType, record_event
 from app.auth.identity import IdentityTaken, ensure_identity, find_identity
 from app.config import ORCID_ISSUERS, get_settings
-from app.general_utils import is_orcid
+from app.utils.general import is_orcid
 from app.tables import User, get_mfid_value
-from app.utils.permissions import AccessGroupType, Role
-from app.utils.user_utils import provision_user, sql_add_user_to_access_group
+from app.auth.permissions import AccessGroupType, Role
+from app.services.users import provision_user, sql_add_user_to_access_group
 
 NOT_LINKED = "not_linked"
 UNLINKED_ORCID = "unlinked_orcid"

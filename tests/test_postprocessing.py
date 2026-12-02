@@ -7,7 +7,7 @@ from sqlmodel import Session, select
 
 from app.services.workers.pipelines import NO_PARAMETERS, schema_hash
 from app.tables import AccessGroup, Dataset, DeletionRequest, PipelineRegistration, PostprocessingRun, Resource, ResourceACL, Sample, User
-from app.utils.permissions import PlatformRole, Role
+from app.auth.permissions import PlatformRole, Role
 from tests.test_workers import clock  # noqa: F401
 
 ME = "0000-0005-0000-0001"

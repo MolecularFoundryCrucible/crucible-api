@@ -3,7 +3,7 @@ import logging
 import urllib.parse
 from app.config import get_secret, get_settings, load_env_file
 from app.build_info import version_stamp
-from app.general_utils import get_utc_datetime
+from app.utils.general import get_utc_datetime
 from app.tables import AccessGroup, AssociatedFile, Dataset, DatasetKeywordLink, DeletionRequest, Keyword, Resource, ResourceACL, User
 
 logger = logging.getLogger(__name__)
@@ -167,10 +167,10 @@ def create_standard_acls(session, mfid, owner_id, requestor_id, project_mfid=Non
     No requestor row either. The creator reaches the resource through the
     project group; a row per creator per resource expresses nothing.
     '''
-    from app.utils.permissions import AccessGroupType, Role
+    from app.auth.permissions import AccessGroupType, Role
 
     if owner_id:
-        from app.utils.user_utils import identity_group_of
+        from app.services.users import identity_group_of
 
         owner = session.exec(select(User).where(User.unique_id == owner_id)).one_or_none()
         owner_ag = identity_group_of(session, owner.id) if owner is not None else None
@@ -201,7 +201,7 @@ def set_public(session, mfid: str, is_public: bool):
     "public" means. The only writer of public state, called when a record is created and by
     PUT and DELETE /resources/{mfid}/access/public."""
     from sqlalchemy import update
-    from app.utils.permissions import PUBLIC_GROUP_NAME, AccessGroupType, Role
+    from app.auth.permissions import PUBLIC_GROUP_NAME, AccessGroupType, Role
 
     pub = session.exec(
         select(AccessGroup).where(
@@ -279,8 +279,8 @@ def select_active(resource_model, mfid, *columns, principal=None):
     also unless that principal cannot read it. For filters, traversals, and lists."""
     query = select(*(columns or (resource_model,))).where(resource_model.unique_id == mfid).where(deletion_filter_for(resource_model))
     if principal is not None:
-        from app.utils.auth_utils import permission_filter
-        from app.utils.permissions import Permission
+        from app.auth.authorization import permission_filter
+        from app.auth.permissions import Permission
         query = query.where(permission_filter(principal, resource_model, Permission.READ))
     return query
 
@@ -288,15 +288,15 @@ def select_active(resource_model, mfid, *columns, principal=None):
 def select_readable(resource_model, mfid, *columns, principal):
     """Select the record named `mfid` if `principal` can read it, even while it has an active
     deletion request. For exact lookups of a record and its own content."""
-    from app.utils.auth_utils import permission_filter
-    from app.utils.permissions import Permission
+    from app.auth.authorization import permission_filter
+    from app.auth.permissions import Permission
     return select(*(columns or (resource_model,))).where(resource_model.unique_id == mfid).where(permission_filter(principal, resource_model, Permission.READ))
 
 
 def select_readable_file(file_mfid, principal):
     """Select (AssociatedFile, Dataset) for `file_mfid` if `principal` can read its dataset."""
-    from app.utils.auth_utils import permission_filter
-    from app.utils.permissions import Permission
+    from app.auth.authorization import permission_filter
+    from app.auth.permissions import Permission
     return (
         select(AssociatedFile, Dataset)
         .join(Dataset, Dataset.id == AssociatedFile.dataset_id)
@@ -332,7 +332,7 @@ def public_grant_exists(mfid_column):
     """SQL expression for whether a record is public: an ACL entry for the virtual public group.
     Every response and filter reads this, never a `public` column."""
     from sqlalchemy import exists
-    from app.utils.permissions import PUBLIC_GROUP_NAME, AccessGroupType
+    from app.auth.permissions import PUBLIC_GROUP_NAME, AccessGroupType
 
     return exists().where(
         ResourceACL.mfid == mfid_column,

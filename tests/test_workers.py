@@ -4,7 +4,7 @@ from unittest.mock import patch
 import pytest
 
 from app.services.workers import live
-from app.utils.permissions import PlatformRole
+from app.auth.permissions import PlatformRole
 from tests.test_storage_download_routes import DS, _file, _switch
 
 ADMIN, OTHER_ADMIN = "0000-0000-0000-00a1", "0000-0000-0000-00a2"

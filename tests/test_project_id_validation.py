@@ -18,7 +18,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.tables import AccessGroup, Instrument, Project, User
 from app.models.projects import ProjectCreate
-from app.utils.project_utils import (
+from app.services.resources.projects import (
     RESERVED_PROJECT_IDS, assert_project_id_available, validate_project_id,
 )
 

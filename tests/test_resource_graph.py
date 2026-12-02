@@ -23,7 +23,7 @@ from app.models.resource_graph import (
 )
 import app.services.resources.graph as resource_graph_service
 from app.services.resources.graph import build_resource_graph
-from app.utils.permissions import GroupMembership, Principal, Role
+from app.auth.permissions import GroupMembership, Principal, Role
 
 
 def _setup(db_engine):

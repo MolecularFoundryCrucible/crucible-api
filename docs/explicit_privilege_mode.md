@@ -70,7 +70,7 @@ In elevated mode this replaces any `Cache-Control` set by the route. In normal m
 
 ## Implementation
 
-`authorize_user` (`app/utils/auth_utils.py`) resolves the mode once per request with `resolve_authorization_context` (`app/utils/permissions.py`). In normal mode routes receive a copy of the caller's `Principal` with platform role `none` in place of `admin`, with identity and group memberships unchanged, so every permission check, including direct tests of `is_platform_admin`, sees an ordinary caller. The original principal is retained for the account profile and the audit log.
+`authorize_user` (`app/auth/authentication.py`) resolves the mode once per request with `resolve_authorization_context` (`app/auth/permissions.py`). In normal mode routes receive a copy of the caller's `Principal` with platform role `none` in place of `admin`, with identity and group memberships unchanged, so every permission check, including direct tests of `is_platform_admin`, sees an ordinary caller. The original principal is retained for the account profile and the audit log.
 
 ## Audit log
 

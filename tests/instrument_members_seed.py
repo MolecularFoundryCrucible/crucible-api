@@ -2,7 +2,7 @@ from sqlmodel import select
 
 from app.services.instrument_members import members_group_name
 from app.tables import AccessGroup, ResourceACL, User, UserAccessGroupLink
-from app.utils.permissions import AccessGroupType, Role
+from app.auth.permissions import AccessGroupType, Role
 
 
 def seed_instrument_members(session, instrument_mfid: str, members: dict) -> int:

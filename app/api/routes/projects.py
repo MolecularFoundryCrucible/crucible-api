@@ -14,12 +14,9 @@ from app.services.resources.capabilities import record_capabilities
 from app.services.resources.settings import settings_response, update_settings
 from app.services.resources.pagination import (
     ResourcePaginationSpec, execute_resource_page, prepare_resource_pagination)
-from app.utils.auth_utils import (
-    caller_row,
-    access_selector_filter, authorize_user,
-    load_principal, project_member_filter, project_owner_affiliation_filter,
-    require_grant, require_permission, resolve_access_principal)
-from app.utils.permissions import (
+from app.auth.authentication import authorize_user, load_principal
+from app.auth.authorization import caller_row, access_selector_filter, project_member_filter, project_owner_affiliation_filter, require_grant, require_permission, resolve_access_principal
+from app.auth.permissions import (
     AccessGroupType, Permission, PlatformRole, Principal, Role, has_global_permission)
 from app.utils.search_utils import (
     apply_trigram_search,
@@ -29,8 +26,8 @@ from app.utils.search_utils import (
 )
 from app.utils.sql_utils import record_resource, deletion_filter_for, sql_create_resource_acl, touch_resource_modification_time
 from app.utils.sql_utils import assert_not_pending_deletion
-from app.utils.user_utils import person_by_reference, resolve_user, resolve_user_by_identifier, sql_add_user_to_access_group
-from app.utils.project_utils import (
+from app.services.users import person_by_reference, resolve_user, resolve_user_by_identifier, sql_add_user_to_access_group
+from app.services.resources.projects import (
     project_fields, project_leads,
     assert_project_id_available, project_id_is_reserved, project_id_matches, sql_add_user_to_project,
     resolve_project_reference)

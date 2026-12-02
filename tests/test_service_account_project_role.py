@@ -3,7 +3,7 @@ from fastapi import HTTPException
 
 from app.api.routes.projects import _validate_service_account_project_role
 from app.tables import User
-from app.utils.permissions import PlatformRole, Role
+from app.auth.permissions import PlatformRole, Role
 
 
 def _user(*, is_service_account: bool, platform_role: PlatformRole) -> User:

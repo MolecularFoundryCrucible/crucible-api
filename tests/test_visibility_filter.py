@@ -8,7 +8,7 @@ from sqlmodel import Session, SQLModel, create_engine, select
 from sqlalchemy.pool import StaticPool
 
 from app.tables import AccessGroup, Dataset, ResourceACL, Sample
-from app.utils.permissions import AccessGroupType, PUBLIC_GROUP_NAME
+from app.auth.permissions import AccessGroupType, PUBLIC_GROUP_NAME
 from app.utils.sql_utils import visibility_filter_for
 
 

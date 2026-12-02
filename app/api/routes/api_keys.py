@@ -11,10 +11,11 @@ from app.auth.api_keys import KEY_LIFETIME, MAX_ACTIVE_KEYS, TooManyKeys, active
 from app.models.api_keys import ApiKeyCreate, ApiKeyCreated, ApiKeyListItem, ApiKeyRename
 from app.tables import ApiKey
 from app.models.pagination import PaginatedResponse
-from app.utils.auth_utils import authorize_user, caller_row, forget_cached_key_hash, require_human_admin_safeguard, require_platform_admin, require_recent_session
+from app.auth.authentication import authorize_user, forget_cached_key_hash
+from app.auth.authorization import caller_row, require_human_admin_safeguard, require_platform_admin, require_recent_session
 from app.utils.cursor_utils import CursorError, cursor_primary_value, filter_fingerprint, new_cursor, validate_cursor
-from app.utils.permissions import Principal
-from app.utils.user_utils import resolve_user_by_identifier
+from app.auth.permissions import Principal
+from app.services.users import resolve_user_by_identifier
 
 router = APIRouter(tags=["account"])
 

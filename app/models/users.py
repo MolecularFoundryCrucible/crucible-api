@@ -1,9 +1,9 @@
 from typing import List, Literal, Optional
 from pydantic import MISSING, AliasChoices, ConfigDict, Field, field_validator
 from sqlmodel import SQLModel
-from app.general_utils import is_orcid, is_valid_mfid
-from app.utils.permissions import PlatformRole, PrivilegeMode
-from app.utils.user_utils import validate_username_format
+from app.utils.general import is_orcid, is_valid_mfid
+from app.auth.permissions import PlatformRole, PrivilegeMode
+from app.services.users import validate_username_format
 from app.models.fields import NonBlankStr
 from app.models.timestamps import UtcDatetime
 

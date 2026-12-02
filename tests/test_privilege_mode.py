@@ -6,7 +6,7 @@ from sqlmodel import Session
 
 from app.api.main import app
 from app.tables import User
-from app.utils.permissions import (
+from app.auth.permissions import (
     PlatformRole,
     Principal,
     PrivilegeMode,

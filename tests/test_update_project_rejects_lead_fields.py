@@ -13,7 +13,7 @@ than needing a runtime check.
 from sqlmodel import Session
 
 from app.tables import AccessGroup, Project, Resource, ResourceACL, User, UserAccessGroupLink
-from app.utils.permissions import Role
+from app.auth.permissions import Role
 
 
 def _setup(db_engine):

@@ -6,7 +6,7 @@ import app.api.routes.datasets as datasets_routes
 from app.api.routes.datasets import update_dataset
 from app.tables import Dataset, Instrument, Resource
 from app.models.datasets import DatasetUpdate
-from app.utils.permissions import PlatformRole, Principal
+from app.auth.permissions import PlatformRole, Principal
 
 
 @pytest.fixture(autouse=True)

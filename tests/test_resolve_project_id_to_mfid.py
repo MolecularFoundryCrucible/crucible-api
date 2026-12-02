@@ -4,7 +4,7 @@ from sqlmodel import Session, SQLModel, create_engine
 from sqlalchemy.pool import StaticPool
 
 from app.tables import Project
-from app.utils.project_utils import (
+from app.services.resources.projects import (
     resolve_project_id_to_mfid,
     resolve_project_identifiers,
     resolve_project_mfids_to_ids,

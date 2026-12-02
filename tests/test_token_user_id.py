@@ -4,7 +4,7 @@ import pytest
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlmodel import Session, SQLModel, select
 
-import app.utils.auth_utils as auth_utils
+from app.auth import authentication
 from app.auth.api_keys import newest_key, status_of
 from app.auth.api_keys import create_key
 from app.tables import ApiKey, AccessToken, LoginCode, RefreshToken, TokenFamily, User
@@ -20,8 +20,8 @@ pytestmark = pytest.mark.usefixtures("hub_client_registered")
 def person_with_key_and_hub_session(db_engine, use_engine):
     SQLModel.metadata.create_all(db_engine, tables=[model.__table__ for model in (LoginCode, TokenFamily, RefreshToken, AccessToken)])
     use_engine(db_engine)
-    with auth_utils._auth_cache_lock:
-        auth_utils._auth_cache.clear()
+    with authentication._auth_cache_lock:
+        authentication._auth_cache.clear()
     with Session(db_engine) as session, session.begin():
         user = User(unique_id=ORCID, first_name="Ada", last_name="Lovelace", email=None, username="ada")
         session.add(user)
@@ -31,13 +31,13 @@ def person_with_key_and_hub_session(db_engine, use_engine):
     pair = issue_tokens(db_engine, user_id, "crucible-hub")
     with Session(db_engine) as session, session.begin():
         session.get(User, user_id).unique_id = MFID
-    with auth_utils._auth_cache_lock:
-        auth_utils._auth_cache.clear()
+    with authentication._auth_cache_lock:
+        authentication._auth_cache.clear()
     return user_id, key, pair
 
 
 def authorize(token):
-    return auth_utils._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token))
+    return authentication._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token))
 
 
 def test_new_keys_and_hub_sessions_name_the_person_by_internal_id(db_engine, person_with_key_and_hub_session):

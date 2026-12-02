@@ -5,7 +5,7 @@ from sqlmodel import Session
 
 from app.config import get_settings
 from app.tables import Dataset, Resource, User, UserIdentity
-from app.utils.permissions import PlatformRole
+from app.auth.permissions import PlatformRole
 
 ORCID = "0000-0002-1825-0097"
 OTHER_ORCID = "0000-0001-5109-3700"

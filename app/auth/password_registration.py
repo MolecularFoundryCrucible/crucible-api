@@ -36,7 +36,7 @@ def registration_open() -> bool:
 def checked_fields(session: Session, *, username: str, first_name: str, last_name: str, email: str) -> tuple[str, str, str, str]:
     """The cleaned username, names and email, or RegistrationRefused naming the field. A username or
     email already held gets one shared answer, so the form does not say which one exists."""
-    from app.utils.user_utils import assert_profile_fields_available, assert_self_chosen_username_allowed, validate_username_format
+    from app.services.users import assert_profile_fields_available, assert_self_chosen_username_allowed, validate_username_format
 
     refuse_when_list_full(session)
     first, last = first_name.strip(), last_name.strip()
@@ -77,7 +77,7 @@ def register(session: Session, *, username: str, first_name: str, last_name: str
     already have passed checked_fields."""
     from app.auth.events import AuthEventType, record_event
     from app.auth.passwords import store_password
-    from app.utils.user_utils import provision_user
+    from app.services.users import provision_user
 
     refuse_when_list_full(session)
     user = provision_user(session, unique_id=get_mfid_value(), first_name=first_name, last_name=last_name, email=email, username=username)

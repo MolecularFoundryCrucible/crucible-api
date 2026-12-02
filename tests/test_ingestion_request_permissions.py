@@ -8,7 +8,7 @@ from app.tables import (
     Resource,
     ResourceACL,
 )
-from app.utils.permissions import PlatformRole, Role
+from app.auth.permissions import PlatformRole, Role
 
 
 def _setup_ingestion_request(db_engine, *, public=False, permission=None, suffix=""):

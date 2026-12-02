@@ -38,16 +38,9 @@ from app.models.pagination import PaginatedResponse
 from app.models.query_params import SortDirection
 from app.models.users import UserPublicRead
 from app.models.response_schemas import DetailResponse
-from app.utils.auth_utils import (
-    authorize_user,
-    caller_row,
-    is_caller,
-    fetch_acl_rows,
-    permission_filter,
-    require_permission,
-    require_platform_admin,
-)
-from app.utils.permissions import Permission, Principal, has_permission
+from app.auth.authentication import authorize_user
+from app.auth.authorization import caller_row, is_caller, fetch_acl_rows, permission_filter, require_permission, require_platform_admin
+from app.auth.permissions import Permission, Principal, has_permission
 from app.utils.cursor_utils import (
     CursorError,
     cursor_primary_value,
@@ -56,8 +49,8 @@ from app.utils.cursor_utils import (
     validate_cursor,
 )
 from app.utils.sql_utils import keyset_after, keyset_order, touch_resource_modification_time
-from app.utils.deletion_utils import deletion_preview_read, deletion_summary
-from app.general_utils import get_utc_datetime
+from app.services.resources.deletion import deletion_preview_read, deletion_summary
+from app.utils.general import get_utc_datetime
 
 router = APIRouter(tags=["deletion"])
 
@@ -118,7 +111,7 @@ def _write_deletion_record(
     if background_tasks is None:
         return
 
-    from app.utils.record_utils import write_record
+    from app.services.resources.records import write_record
 
     record = {
         "unique_id": resource_id,
@@ -636,7 +629,7 @@ def review_deletion_request(
         )
 
         if decision is DeletionReviewDecision.APPROVED:
-            from app.utils.deletion_utils import hard_delete_resource
+            from app.services.resources.deletion import hard_delete_resource
             audit = DeletionAuditLog(
                 resource_id=req.resource_id,
                 resource_type=resource_type,
@@ -760,7 +753,7 @@ def hard_delete_resource_route(
             )
             session.add(audit)
 
-            from app.utils.deletion_utils import hard_delete_resource
+            from app.services.resources.deletion import hard_delete_resource
             hard_delete_resource(resource_id, session, resource)
             session.commit()
             _write_deletion_record(
@@ -805,7 +798,7 @@ def hard_delete_resource_route(
         )
         session.add(audit)
 
-        from app.utils.deletion_utils import hard_delete_resource
+        from app.services.resources.deletion import hard_delete_resource
         hard_delete_resource(resource_id, session, resource)
         session.commit()
 

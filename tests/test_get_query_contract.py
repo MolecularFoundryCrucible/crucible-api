@@ -19,7 +19,7 @@ from app.tables import (
     User,
     UserAccessGroupLink,
 )
-from app.utils.permissions import AccessGroupType, Role
+from app.auth.permissions import AccessGroupType, Role
 from tests.instrument_members_seed import seed_instrument_members
 from tests.people import user_id_or_none
 

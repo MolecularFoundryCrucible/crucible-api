@@ -1,9 +1,9 @@
 import pytest
 from sqlmodel import Session, SQLModel
 
-from app.general_utils import is_orcid, is_valid_mfid
+from app.utils.general import is_orcid, is_valid_mfid
 from app.tables import Keyword, User
-from app.utils.permissions import PlatformRole
+from app.auth.permissions import PlatformRole
 
 ME = "0000-0002-1825-0097"
 

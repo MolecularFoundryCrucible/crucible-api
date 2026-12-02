@@ -4,8 +4,8 @@ dataset affiliation, transfer, deletion, and the routes that refuse instrument g
 from sqlmodel import Session, select
 
 from app.tables import AccessGroup, ResourceACL, User, UserAccessGroupLink
-from app.utils.auth_utils import load_principal
-from app.utils.permissions import AccessGroupType
+from app.auth.authentication import load_principal
+from app.auth.permissions import AccessGroupType
 from tests.people import internal_id
 from tests.test_instrument_lifecycle import _user
 

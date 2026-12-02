@@ -11,7 +11,7 @@ from app.tables import (
     Sample,
     SampleLink,
 )
-from app.utils.permissions import Role
+from app.auth.permissions import Role
 
 
 def _setup(db_engine):

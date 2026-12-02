@@ -16,7 +16,7 @@ from app.cli.storage import StorageCheck, send
 from app.tables import AccessGroup, Dataset, Resource, ResourceACL, User, UserAccessGroupLink
 from app.services.files.multipart import MIN_PART_SIZE
 from app.storage.s3 import S3Store
-from app.utils.permissions import Role
+from app.auth.permissions import Role
 
 ENDPOINTS = [url.strip() for url in os.environ.get("S3_TEST_ENDPOINTS", "").split(",") if url.strip()]
 BUCKETS = ("crucible-files", "crucible-records")

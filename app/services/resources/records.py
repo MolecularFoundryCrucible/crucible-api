@@ -3,7 +3,7 @@ import json
 import logging
 
 from app.config import get_settings
-from app.general_utils import get_utc_isoformat
+from app.utils.general import get_utc_isoformat
 from app.storage import get_default_store
 
 logger = logging.getLogger(__name__)
@@ -87,7 +87,7 @@ def sample_record(samp, ri, public: bool, owner_id: str | None) -> dict:
 
 
 def instrument_record(inst, ri, owner) -> dict:
-    from app.utils.user_utils import owner_reference
+    from app.services.users import owner_reference
 
     return {
         "unique_id": inst.unique_id, "instrument_id": inst.instrument_id,

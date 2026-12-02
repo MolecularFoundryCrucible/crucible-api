@@ -15,7 +15,7 @@ from app.tables import (
     Sample,
     SampleLink,
 )
-from app.utils.permissions import GroupMembership, PlatformRole, Principal, Role
+from app.auth.permissions import GroupMembership, PlatformRole, Principal, Role
 
 
 def _setup(db_engine):

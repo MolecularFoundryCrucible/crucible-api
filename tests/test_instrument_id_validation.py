@@ -4,7 +4,7 @@ from sqlmodel import Session, SQLModel, create_engine
 from sqlalchemy.pool import StaticPool
 
 from app.tables import Instrument, Project
-from app.utils.instrument_utils import (
+from app.services.resources.instruments import (
     assert_instrument_id_available,
     resolve_instrument_id_to_mfid,
     resolve_instrument_identifiers,

@@ -6,14 +6,15 @@ from sqlmodel import Session, select
 
 from app.api.dependencies import get_engine
 from app.api.path_params import DatasetMfid
-from app.general_utils import get_utc_datetime
+from app.utils.general import get_utc_datetime
 from app.tables import Dataset, PostprocessingRun
 from app.models.pagination import PaginatedResponse
 from app.models.pipelines import PipelineRead, PostprocessingRunRead, PostprocessingRunStatus, PostprocessingRunUpdate, PostprocessRequest
 from app.services.workers import pipelines
 from app.services.workers.postprocessing import start_postprocessing_run
-from app.utils.auth_utils import authorize_user, permission_filter, require_permission
-from app.utils.permissions import Permission, Principal
+from app.auth.authentication import authorize_user
+from app.auth.authorization import permission_filter, require_permission
+from app.auth.permissions import Permission, Principal
 from app.utils.sql_utils import deletion_filter_for, offset_page, select_active, select_readable
 
 logger = logging.getLogger(__name__)

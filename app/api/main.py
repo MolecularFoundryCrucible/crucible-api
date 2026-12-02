@@ -20,8 +20,8 @@ from app.api.body_limit import BodySizeLimit
 from app.config import check_settings, read_secrets
 from app.utils.cursor_utils import check_signing_keys
 from app.api.dependencies import get_api_root_path
-from app.utils.auth_utils import PRIVILEGE_MODE_HEADER
-from app.utils.permissions import PrivilegeMode, PrivilegeModeSource
+from app.auth.authentication import PRIVILEGE_MODE_HEADER
+from app.auth.permissions import PrivilegeMode, PrivilegeModeSource
 from app.api.routes import (account, api_keys, auth, identities, files, deleted_files, datasets, storage, resources,
                             samples, instruments, users, projects,
                             entities, misc, workers, deletion,

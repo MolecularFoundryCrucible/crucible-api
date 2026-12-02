@@ -2,7 +2,7 @@
 import sqlalchemy as sa
 from alembic import op
 
-from app.utils.user_utils import _USERNAME_MAX, _username_collision_key, is_restricted_username, sanitize_username_from_name
+from app.services.users import _USERNAME_MAX, _username_collision_key, is_restricted_username, sanitize_username_from_name
 
 revision = "119e02fa5b77"
 down_revision = "9d4a2c7e6f13"

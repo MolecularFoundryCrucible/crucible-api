@@ -45,7 +45,7 @@ def reject_pending_user(session: Session, user: User, *, actor: User | None) -> 
     """Delete a waiting account in the caller's transaction, freeing its username and login. Raises
     NotPending for an approved account and StillReferenced when anything besides its own group and
     logins points at it, so it changes nothing in either case."""
-    from app.utils.user_utils import identity_group_of
+    from app.services.users import identity_group_of
 
     user = _locked_pending(session, user)
     reasons = [reason for reason in holdings(session, user) if not reason.endswith("other logins")]

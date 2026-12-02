@@ -2,7 +2,7 @@ from sqlmodel import Session, select
 
 from app.models.access import AccessGrantRead, EntryCapabilities
 from app.tables import AccessGroup, Dataset, Instrument, Project, Resource, Sample, User
-from app.utils.permissions import PUBLIC_GROUP_NAME, AccessGroupType, Principal, Role, effective_role
+from app.auth.permissions import PUBLIC_GROUP_NAME, AccessGroupType, Principal, Role, effective_role
 
 
 def access_grant_reads(session, grants) -> list[AccessGrantRead]:
@@ -89,7 +89,7 @@ def _grant_read(access_group: AccessGroup, permission: str, users, projects, ins
 
 def with_grant_capabilities(session: Session, principal: Principal, mfid: str, grants: list[AccessGrantRead]) -> list[AccessGrantRead]:
     """Attach what the caller may do to each grant, by the rules of the /resources/{mfid}/access routes."""
-    from app.utils.auth_utils import entry_capabilities, fetch_acl_rows
+    from app.auth.authorization import entry_capabilities, fetch_acl_rows
 
     resource_type = session.exec(select(Resource.resource_type).where(Resource.mfid == mfid)).first()
     owning_project = None
@@ -145,5 +145,5 @@ def may_view_members(session: Session, principal: Principal, mfid: str) -> bool:
     other than through public access."""
     if principal.is_platform_admin:
         return True
-    from app.utils.auth_utils import fetch_acl_rows
+    from app.auth.authorization import fetch_acl_rows
     return record_role(principal, fetch_acl_rows(session, mfid)) is not None

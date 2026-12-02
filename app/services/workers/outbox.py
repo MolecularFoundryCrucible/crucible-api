@@ -12,7 +12,7 @@ from app.auth.common import as_utc
 from app.config import get_secret, get_settings
 from app.services.workers.pipelines import routing_key
 from app.tables import AssociatedFile, IngestionRequest, PostprocessingRun
-from app.utils.rmq_utils import get_ingestion_tier, send_pika_message
+from app.services.workers.broker import get_ingestion_tier, send_pika_message
 
 logger = logging.getLogger(__name__)
 

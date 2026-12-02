@@ -7,7 +7,7 @@ from sqlmodel import Session, select
 from app.cli.__main__ import main
 from app.auth.api_keys import key_hash
 from app.tables import AccessGroup, ApiKey, User, UserAccessGroupLink
-from app.utils.permissions import AccessGroupType, PlatformRole, Role
+from app.auth.permissions import AccessGroupType, PlatformRole, Role
 
 
 def _create(*args):

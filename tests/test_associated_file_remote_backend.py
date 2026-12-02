@@ -1,7 +1,7 @@
 from unittest.mock import patch
 import pytest
 from sqlmodel import Session, select
-from app.utils.permissions import PUBLIC_GROUP_NAME, PlatformRole, Role
+from app.auth.permissions import PUBLIC_GROUP_NAME, PlatformRole, Role
 from app.tables import Resource, Dataset, AssociatedFile, AccessGroup, ResourceACL
 from app.models.datasets import AssociatedFileCreate, AssociatedFileRead, AssociatedFileUpdate
 

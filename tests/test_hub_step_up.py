@@ -5,8 +5,9 @@ from sqlmodel import Session, select
 
 from app.api.main import app
 from app.tables import User
-from app.utils.auth_utils import STEP_UP_MAX_AGE, authenticate_user
-from app.utils.permissions import PlatformRole, Principal
+from app.auth.authentication import authenticate_user
+from app.auth.authorization import STEP_UP_MAX_AGE
+from app.auth.permissions import PlatformRole, Principal
 from app.auth.api_keys import store_key
 from tests.people import internal_id
 

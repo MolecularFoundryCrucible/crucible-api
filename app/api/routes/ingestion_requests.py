@@ -7,8 +7,9 @@ from app.api.dependencies import get_engine
 from app.tables import Dataset, IngestionRequest
 from app.models.ingestion import IngestionRequestRead, IngestionRequestUpdate
 from app.models.pagination import PaginatedResponse
-from app.utils.auth_utils import authorize_user, permission_filter, require_permission
-from app.utils.permissions import Permission, Principal
+from app.auth.authentication import authorize_user
+from app.auth.authorization import permission_filter, require_permission
+from app.auth.permissions import Permission, Principal
 from app.utils.sql_utils import deletion_filter_for, offset_page, only_update, select_active, select_readable, select_readable_file
 
 router = APIRouter(tags=["ingestion_requests"])

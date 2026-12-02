@@ -9,8 +9,8 @@ from sqlmodel import Session, SQLModel, select
 from app.api.main import app
 from app.cli import auth as auth_cli
 from app.tables import AuthEvent, AccessToken, DeviceAuthorization, LoginCode, RefreshToken, TokenFamily, User
-from app.utils import auth_utils
-from app.utils.auth_utils import authenticate_user
+from app.auth import authentication
+from app.auth.authentication import authenticate_user
 from app.auth.tokens import AUTHORIZATION_CODE, DEVICE_CODE, issue_tokens
 
 ADA, BOB, BOSS, CHIEF = "0tmnyhfztdwc1000w2kspzsnh0", "0tmnyhfztdwc1000w2kspzsnh1", "0tmnyhfztdwc1000w2kspzsnh9", "0tmnyhfztdwc1000w2kspzsnh8"
@@ -43,7 +43,7 @@ def bearer(token, **extra):
 
 def works(token):
     try:
-        auth_utils._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token))
+        authentication._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token))
         return True
     except Exception:
         return False
@@ -120,7 +120,7 @@ def test_administrators_list_and_end_a_persons_sessions(client, people):
 def test_another_human_administrators_sessions_need_a_recent_sign_in(client, people, auth_as):
     sign_in(people, CHIEF)
     client.headers["Crucible-Privilege-Mode"] = "elevated"
-    from app.utils.permissions import PlatformRole
+    from app.auth.permissions import PlatformRole
 
     auth_as(BOSS, platform_role=PlatformRole.ADMIN)
     refused = client.delete(f"/users/{CHIEF}/sessions")

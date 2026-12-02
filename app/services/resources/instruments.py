@@ -4,7 +4,7 @@ from fastapi import HTTPException
 from sqlalchemy import func
 from sqlmodel import select
 
-from app.general_utils import is_valid_mfid
+from app.utils.general import is_valid_mfid
 from app.tables import Instrument, Project
 from app.models.instrument import InstrumentReferenceRead
 

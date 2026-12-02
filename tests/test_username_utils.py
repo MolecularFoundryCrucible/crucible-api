@@ -4,7 +4,7 @@ from sqlmodel import Session, SQLModel, create_engine
 from sqlalchemy.pool import StaticPool
 
 from app.tables import User
-from app.utils.user_utils import (
+from app.services.users import (
     assert_username_available, generate_unique_username, is_username_available,
     sanitize_username_from_email, sanitize_username_from_name, validate_username_format,
 )

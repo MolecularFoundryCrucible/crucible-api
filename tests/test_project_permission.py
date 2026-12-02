@@ -6,8 +6,8 @@ from sqlalchemy.pool import StaticPool
 
 from app.tables import (
     AccessGroup, Project, Resource, ResourceACL, User, UserAccessGroupLink)
-from app.utils.auth_utils import fetch_acl_rows, require_permission, resource_capabilities
-from app.utils.permissions import GroupMembership, Permission, PlatformRole, Principal, Role
+from app.auth.authorization import fetch_acl_rows, require_permission, resource_capabilities
+from app.auth.permissions import GroupMembership, Permission, PlatformRole, Principal, Role
 from app.tables import UserIdentity
 
 PROJ = "proj_x"
@@ -128,7 +128,7 @@ class TestMissingAcl:
 def test_new_members_get_contributor_not_null(session):
     """A null standing fails closed to viewer, so appending via the
     relationship would have left new members read-only."""
-    from app.utils.user_utils import sql_add_user_to_access_group
+    from app.services.users import sql_add_user_to_access_group
 
     session.add(User(first_name="A", last_name="B", email="a@x", unique_id="0000-0002"))
     session.commit()
@@ -159,7 +159,7 @@ class TestGrantCap:
         (Role.OWNER, Role.OWNER, False),
     ])
     def test_may_only_grant_below_own_role(self, session, actor, target, allowed):
-        from app.utils.auth_utils import require_grant
+        from app.auth.authorization import require_grant
         p = self._actor(session, actor)
         if allowed:
             require_grant(
@@ -184,7 +184,7 @@ class TestGrantCap:
 
     def test_admin_cannot_demote_the_owner(self, session):
         """The reason the cap binds on the current role too."""
-        from app.utils.auth_utils import require_grant
+        from app.auth.authorization import require_grant
         p = self._actor(session, Role.ADMIN)
         with pytest.raises(HTTPException):
             require_grant(
@@ -198,7 +198,7 @@ class TestGrantCap:
             )
 
     def test_editor_cannot_demote_an_editor(self, session):
-        from app.utils.auth_utils import require_grant
+        from app.auth.authorization import require_grant
         p = self._actor(session, Role.EDITOR)
         with pytest.raises(HTTPException):
             require_grant(
@@ -212,7 +212,7 @@ class TestGrantCap:
             )
 
     def test_owner_may_demote_an_admin(self, session):
-        from app.utils.auth_utils import require_grant
+        from app.auth.authorization import require_grant
         p = self._actor(session, Role.OWNER)
         require_grant(
             session,
@@ -225,7 +225,7 @@ class TestGrantCap:
         )
 
     def test_platform_admin_bypasses_the_cap(self, session):
-        from app.utils.auth_utils import require_grant
+        from app.auth.authorization import require_grant
         migrated(session)
         admin = Principal(user_id="a", platform_role=PlatformRole.ADMIN)
         require_grant(
@@ -242,7 +242,7 @@ class TestGrantCap:
 def test_project_lead_owns_their_own_project(session):
     """create_project used ag.users.append, leaving role null — the lead would
     have landed as viewer, unable to edit the project they just made."""
-    from app.utils.user_utils import sql_add_user_to_access_group
+    from app.services.users import sql_add_user_to_access_group
 
     session.add(User(first_name="L", last_name="P", email="l@x", unique_id="0000-0003"))
     session.commit()

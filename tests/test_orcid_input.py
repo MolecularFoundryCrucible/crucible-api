@@ -2,9 +2,9 @@ import pytest
 from sqlmodel import Session
 
 from app.tables import Dataset, Resource, Sample, User, UserIdentity
-from app.utils.permissions import PlatformRole
-from app.utils.user_utils import person_by_reference, resolve_user, resolve_user_by_identifier, user_by_id_or_orcid
-from app.utils.user_utils import provision_user
+from app.auth.permissions import PlatformRole
+from app.services.users import person_by_reference, resolve_user, resolve_user_by_identifier, user_by_id_or_orcid
+from app.services.users import provision_user
 from tests.people import user_id_or_none
 
 ORCID = "0000-0002-1825-0097"

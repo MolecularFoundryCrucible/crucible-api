@@ -1,6 +1,6 @@
 from app.tables import Dataset, Instrument, Sample, User
-from app.utils.record_utils import instrument_record
-from app.utils.user_utils import owner_reference
+from app.services.resources.records import instrument_record
+from app.services.users import owner_reference
 
 
 def test_stored_records_keep_an_owner_no_user_matches():

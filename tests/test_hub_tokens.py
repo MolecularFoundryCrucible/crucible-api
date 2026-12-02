@@ -28,7 +28,7 @@ from app.tables import (
     UserIdentity,
 )
 from tests.hub_clients import HUB_TEST_CALLBACK, hub_login_config
-import app.utils.auth_utils as auth_utils
+from app.auth import authentication
 from app.auth.tokens import (
     InvalidGrant,
     access_token_user,
@@ -238,19 +238,19 @@ def test_tokens_are_stored_hashed(engine):
 
 def test_hub_and_legacy_credentials_both_authorize(use_engine, engine, monkeypatch):
     use_engine(engine)
-    monkeypatch.setattr(auth_utils, "_PUBLIC_GROUP_ID", None)
+    monkeypatch.setattr(authentication, "_PUBLIC_GROUP_ID", None)
     pair = issue_tokens(engine, internal_id(engine, "0000-0000-0000-0001"), "crucible-hub")
     legacy_key = "a" * 64
     with Session(engine) as session:
         store_key(session, internal_id(session, "0000-0000-0000-0001"), legacy_key)
         session.commit()
     for token in (pair.access_token, legacy_key):
-        principal = auth_utils._authorize_user(
+        principal = authentication._authorize_user(
             HTTPAuthorizationCredentials(scheme="Bearer", credentials=token)
         )
         assert principal.user_id == "0000-0000-0000-0001"
     revoke_tokens(engine, pair.refresh_token, "crucible-hub")
-    assert auth_utils._authorize_user(
+    assert authentication._authorize_user(
         HTTPAuthorizationCredentials(scheme="Bearer", credentials=legacy_key)
     ).user_id == "0000-0000-0000-0001"
 
@@ -415,7 +415,7 @@ def test_auth_time_flows_from_handoff_code_to_hub_principal(use_engine, engine, 
     import base64
     import hashlib
     use_engine(engine)
-    monkeypatch.setattr(auth_utils, "_PUBLIC_GROUP_ID", None)
+    monkeypatch.setattr(authentication, "_PUBLIC_GROUP_ID", None)
     config = hub_login_config()
     verifier = "v" * 43
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
@@ -426,11 +426,11 @@ def test_auth_time_flows_from_handoff_code_to_hub_principal(use_engine, engine, 
     pair = exchange_handoff_code(engine, code, verifier, "crucible-hub", HUB_TEST_CALLBACK)
     with Session(engine) as session:
         assert session.exec(select(TokenFamily)).one().auth_time.replace(tzinfo=timezone.utc) == signed_in
-    principal = auth_utils._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=pair.access_token))
+    principal = authentication._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=pair.access_token))
     assert principal.credential == "session"
     assert principal.authenticated_at == signed_in
     refreshed = refresh_tokens(engine, pair.refresh_token, "crucible-hub")
-    assert auth_utils._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=refreshed.access_token)).authenticated_at == signed_in
+    assert authentication._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=refreshed.access_token)).authenticated_at == signed_in
 
 
 def test_login_accepts_only_an_exact_configured_callback(engine, monkeypatch, orcid_provider_settings):

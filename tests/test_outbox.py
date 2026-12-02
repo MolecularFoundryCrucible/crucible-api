@@ -6,7 +6,7 @@ from sqlmodel import Session, select
 
 from app.services.workers import outbox
 from app.tables import IngestionRequest, PostprocessingRun
-from app.utils.permissions import Role
+from app.auth.permissions import Role
 from tests.test_postprocessing import as_member, datasets  # noqa: F401
 from tests.test_storage_download_routes import DS, _file, admin  # noqa: F401
 

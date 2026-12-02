@@ -4,8 +4,8 @@ from fastapi import APIRouter, Depends
 
 from app.config import get_settings
 from app.models.storage import StoreRead
-from app.utils.auth_utils import authorize_user
-from app.utils.permissions import Principal
+from app.auth.authentication import authorize_user
+from app.auth.permissions import Principal
 
 router = APIRouter(tags=["storage"])
 

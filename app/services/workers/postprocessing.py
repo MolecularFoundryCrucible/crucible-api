@@ -10,12 +10,12 @@ from sqlmodel import Session, select
 
 from app.api.dependencies import get_engine
 from app.config import require_feature
-from app.general_utils import get_utc_datetime, is_valid_mfid
+from app.utils.general import get_utc_datetime, is_valid_mfid
 from app.services.workers import outbox
 from app.services.workers.pipelines import get_pipeline, list_pipelines, live_pipelines, parameter_errors, record_references
 from app.tables import Dataset, PostprocessingRun, Sample
-from app.utils.auth_utils import is_caller, require_permission
-from app.utils.permissions import Permission, Principal
+from app.auth.authorization import is_caller, require_permission
+from app.auth.permissions import Permission, Principal
 from app.utils.sql_utils import assert_not_pending_deletion, select_readable
 
 logger = logging.getLogger(__name__)

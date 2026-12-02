@@ -4,12 +4,8 @@ from sqlalchemy.sql.elements import ColumnElement
 from sqlmodel import Session
 
 from app.tables import Resource
-from app.utils.auth_utils import (
-    access_selector_filter,
-    resource_affiliation_filter,
-    project_scope_filter,
-)
-from app.utils.permissions import Principal
+from app.auth.authorization import access_selector_filter, resource_affiliation_filter, project_scope_filter
+from app.auth.permissions import Principal
 from app.utils.sql_utils import deletion_filter_for, visibility_filter_for
 
 

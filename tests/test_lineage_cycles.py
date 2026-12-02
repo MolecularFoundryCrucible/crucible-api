@@ -2,7 +2,7 @@ import pytest
 from sqlmodel import Session, select
 
 from app.tables import AccessGroup, Dataset, DatasetLink, Project, Resource, ResourceACL, Sample, SampleLink
-from app.utils.permissions import Role
+from app.auth.permissions import Role
 
 USER = "lineage-user"
 KINDS = {

@@ -7,7 +7,7 @@ from sqlmodel import Session, select
 from app.models.access import EntryCapabilities
 from app.models.access_groups import AccessGroupMemberRead
 from app.tables import AccessGroup, ResourceACL, User, UserAccessGroupLink
-from app.utils.permissions import AccessGroupType, Principal, Role, effective_role
+from app.auth.permissions import AccessGroupType, Principal, Role, effective_role
 
 MEMBERS_SUFFIX = ":members"
 MEMBER_ROLES = (Role.VIEWER, Role.EDITOR, Role.ADMIN)
@@ -82,7 +82,7 @@ def _member_rows(session: Session, instrument_mfid: str) -> list[tuple[User, Rol
 
 
 def _members_with_capabilities(session: Session, principal: Principal, instrument_mfid: str):
-    from app.utils.auth_utils import entry_capabilities, fetch_acl_rows
+    from app.auth.authorization import entry_capabilities, fetch_acl_rows
 
     actor = effective_role(principal, fetch_acl_rows(session, instrument_mfid))
     for user, role in _member_rows(session, instrument_mfid):

@@ -34,7 +34,8 @@ from app.services.resources.links import fetch_readable_links, fetch_readable_sa
 from app.auth.permissions import Permission, Principal, Role, effective_role
 from app.services.resources.projects import project_fields, resolve_project_mfids_to_references
 from app.services.users import owner_fields, owners_of
-from app.utils.sql_utils import is_public, get_active_deletion_request
+from app.services.resources.access import is_public
+from app.services.resources.pending_deletion import get_active_deletion_request
 
 
 @dataclass(frozen=True)

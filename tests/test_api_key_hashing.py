@@ -86,7 +86,7 @@ def test_a_service_account_key_authenticates_through_its_hash(client, auth_as, d
     key = created.json()["api_key"]
     with Session(db_engine) as session:
         assert session.exec(select(ApiKey).where(ApiKey.key_hash == hashlib.sha256(key.encode()).hexdigest())).one() is not None
-    assert authentication._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=key)).is_service_account
+    assert authentication.authenticate_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=key)).is_service_account
 
 
 def test_an_invalid_key_is_401_and_never_a_redirect(client, db_engine, ada):

@@ -18,7 +18,6 @@ class NoParameters(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-PIPELINE_NAME_PATTERN = r"^[a-z][a-z0-9_]{0,62}$"
 # A pipeline no worker has registered for this long is no longer offered.
 PIPELINE_RETAIN = timedelta(days=30)
 # A pipeline whose worker sends no parameters_schema takes none.

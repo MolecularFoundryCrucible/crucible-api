@@ -3,7 +3,7 @@ from fastapi import HTTPException
 from app.models.datasets import is_store_type, stored_backend
 from app.models.multipart import checked_filename
 from app.tables import AssociatedFile
-from app.utils.sql_utils import file_named
+from app.services.resources.queries import file_named
 
 # A change to any of these means different content; to the location, a different object.
 CONTENT_FIELDS = ("size", "sha256_hash", "storage_path", "storage_backend")

@@ -37,7 +37,7 @@ def require_members_group(session: Session, instrument_mfid: str) -> AccessGroup
 
 def create_members_group(session: Session, instrument_mfid: str, owner: User) -> AccessGroup:
     """The members group of a new instrument, with `owner` as its owner and the group's owner grant on the record."""
-    from app.utils.sql_utils import sql_create_resource_acl
+    from app.services.resources.access import sql_create_resource_acl
 
     group = AccessGroup(group_name=members_group_name(instrument_mfid), group_type=AccessGroupType.INSTRUMENT_MEMBER.value)
     session.add(group)
@@ -49,7 +49,7 @@ def create_members_group(session: Session, instrument_mfid: str, owner: User) ->
 
 def grant_dataset(session: Session, dataset_mfid: str, instrument_mfid: str) -> None:
     """Let the instrument's members read the dataset."""
-    from app.utils.sql_utils import sql_create_resource_acl
+    from app.services.resources.access import sql_create_resource_acl
 
     sql_create_resource_acl(require_members_group(session, instrument_mfid), dataset_mfid,
                             read=True, write=False, session=session, permission=Role.VIEWER)

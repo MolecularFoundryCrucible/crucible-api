@@ -36,7 +36,8 @@ def registration_open() -> bool:
 def checked_fields(session: Session, *, username: str, first_name: str, last_name: str, email: str) -> tuple[str, str, str, str]:
     """The cleaned username, names and email, or RegistrationRefused naming the field. A username or
     email already held gets one shared answer, so the form does not say which one exists."""
-    from app.services.users import assert_profile_fields_available, assert_self_chosen_username_allowed, validate_username_format
+    from app.models.users import validate_username_format
+    from app.services.users import assert_profile_fields_available, assert_self_chosen_username_allowed
 
     refuse_when_list_full(session)
     first, last = first_name.strip(), last_name.strip()

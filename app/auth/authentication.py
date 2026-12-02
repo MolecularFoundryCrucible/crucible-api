@@ -104,11 +104,35 @@ def find_key(credentials, engine):
     return api_acct
 
 
-def authenticate_user(
-    credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)],
-) -> Principal:
-    """Resolve the caller to a Principal. Raises 401 if the key is invalid."""
-    return _authorize_user(credentials)
+def authenticate_user(credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)]) -> Principal:
+    """Resolve the caller's API key or session token to a Principal; 401 when it is invalid or expired."""
+    engine = get_engine()
+    apikey = credentials.credentials
+    if apikey.startswith(ACCESS_PREFIX):
+        with Session(engine) as session:
+            try:
+                family = access_token_family(session, apikey)
+            except InvalidGrant:
+                raise HTTPException(status_code=401, detail="Invalid or expired API credential.")
+            authenticated_at = family.auth_time.replace(tzinfo=family.auth_time.tzinfo or datetime.timezone.utc) if family.auth_time else None
+            principal = replace(load_principal(session, family.user_id), credential=SESSION, authenticated_at=authenticated_at, session_family_id=family.id, client_id=family.client_id,
+                                via_device=family.grant_type == DEVICE_CODE)
+        record_caller_activity(engine, principal.user_id)
+        return principal
+
+    cache_key = _auth_cache_key(apikey)
+    with _auth_cache_lock:
+        user_id = _auth_cache.get(cache_key)
+    if user_id is None:
+        user_id = find_key(credentials, engine).user_id  # raises 401 on invalid/expired
+        with _auth_cache_lock:
+            _auth_cache[cache_key] = user_id
+
+    with Session(engine) as session:
+        result = load_principal(session, user_id, active_only=True)
+
+    record_caller_activity(engine, result.user_id, apikey)
+    return result
 
 
 def authorize_user(
@@ -138,36 +162,6 @@ def authorize_user(
         )
     request.state.authorization_context = context
     return context.principal
-
-
-def _authorize_user(credentials: HTTPAuthorizationCredentials) -> Principal:
-    engine = get_engine()
-    apikey = credentials.credentials
-    if apikey.startswith(ACCESS_PREFIX):
-        with Session(engine) as session:
-            try:
-                family = access_token_family(session, apikey)
-            except InvalidGrant:
-                raise HTTPException(status_code=401, detail="Invalid or expired API credential.")
-            authenticated_at = family.auth_time.replace(tzinfo=family.auth_time.tzinfo or datetime.timezone.utc) if family.auth_time else None
-            principal = replace(load_principal(session, family.user_id), credential=SESSION, authenticated_at=authenticated_at, session_family_id=family.id, client_id=family.client_id,
-                                via_device=family.grant_type == DEVICE_CODE)
-        record_caller_activity(engine, principal.user_id)
-        return principal
-
-    cache_key = _auth_cache_key(apikey)
-    with _auth_cache_lock:
-        user_id = _auth_cache.get(cache_key)
-    if user_id is None:
-        user_id = find_key(credentials, engine).user_id  # raises 401 on invalid/expired
-        with _auth_cache_lock:
-            _auth_cache[cache_key] = user_id
-
-    with Session(engine) as session:
-        result = load_principal(session, user_id, active_only=True)
-
-    record_caller_activity(engine, result.user_id, apikey)
-    return result
 
 
 def load_principal(session, user_id: Optional[int], active_only: bool = False) -> Principal:

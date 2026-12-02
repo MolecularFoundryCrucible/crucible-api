@@ -15,7 +15,9 @@ from app.services.workers.postprocessing import start_postprocessing_run
 from app.auth.authentication import authorize_user
 from app.auth.authorization import permission_filter, require_permission
 from app.auth.permissions import Permission, Principal
-from app.utils.sql_utils import deletion_filter_for, offset_page, select_active, select_readable
+from app.services.resources.pending_deletion import deletion_filter_for
+from app.utils.sql_utils import offset_page
+from app.services.resources.queries import select_active, select_readable
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["postprocessing"])

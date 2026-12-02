@@ -99,7 +99,7 @@ def test_api_key_authentication_records_activity(use_engine, people, monkeypatch
     use_engine(people)
     monkeypatch.setattr(authentication, "_PUBLIC_GROUP_ID", None)
     authentication._auth_cache.clear()
-    authentication._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=KEY))
+    authentication.authenticate_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=KEY))
     assert user_field(people, ALICE) is not None
     assert key_last_used(people) is not None
     assert user_field(people, BOB) is None

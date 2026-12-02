@@ -35,7 +35,7 @@ from app.utils.cursor_utils import CursorError, filter_fingerprint, new_cursor, 
 from app.services.resources.instruments import resolve_instrument_filter_mfid, resolve_instrument_mfids_to_references
 from app.auth.permissions import Principal
 from app.services.resources.projects import resolve_project_filter_mfid, resolve_project_mfids_to_references
-from app.utils.sql_utils import select_active
+from app.services.resources.queries import select_active
 
 
 DATASET_FACET_COLUMNS = {

@@ -24,8 +24,10 @@ from app.utils.search_utils import (
     normalize_search_query,
     trigram_rank,
 )
-from app.utils.sql_utils import record_resource, deletion_filter_for, sql_create_resource_acl, touch_resource_modification_time
-from app.utils.sql_utils import assert_not_pending_deletion
+from app.services.resources.rows import record_resource, touch_resource_modification_time
+from app.services.resources.pending_deletion import deletion_filter_for
+from app.services.resources.access import sql_create_resource_acl
+from app.services.resources.pending_deletion import assert_not_pending_deletion
 from app.services.users import person_by_reference, resolve_user, resolve_user_by_identifier, sql_add_user_to_access_group
 from app.services.resources.projects import (
     project_fields, project_leads,

@@ -52,7 +52,7 @@ Two mechanisms are outside the formula: platform roles and the service-account c
 
 ## Grants on record creation
 
-`POST /datasets` and `POST /samples` write these grants (`create_standard_acls` in `app/utils/sql_utils.py`, plus the route):
+`POST /datasets` and `POST /samples` write these grants (`create_standard_acls` in `app/services/resources/access.py`, plus the route):
 
 | Group | Grant | When |
 |---|---|---|

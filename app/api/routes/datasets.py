@@ -89,7 +89,11 @@ from app.utils.search_utils import (
 )
 from app.models.query_params import requested_owners
 from app.services.users import owned_by_any, owner_fields, owner_unique_id, owners_of, resolve_create_owner
-from app.utils.sql_utils import record_resource, is_public, public_grant_exists, add_or_update, assert_mfid_available, assert_not_pending_deletion, assert_parent_accepts_assignment, select_active, generate_kw_query, sql_create_resource_acl, create_standard_acls, touch_resource_modification_time, set_public, deletion_filter_for, dataset_or_404, file_named, offset_page
+from app.services.resources.rows import record_resource, assert_mfid_available, touch_resource_modification_time
+from app.services.resources.access import is_public, public_grant_exists, sql_create_resource_acl, create_standard_acls, set_public
+from app.utils.sql_utils import add_or_update, offset_page
+from app.services.resources.pending_deletion import assert_not_pending_deletion, assert_parent_accepts_assignment, deletion_filter_for
+from app.services.resources.queries import select_active, generate_kw_query, dataset_or_404, file_named
 from app.services.resources.records import write_record, dataset_record
 from app.services.files.downloads import StorageNotConfigured, signed_download
 from app.storage import StoreUnavailable

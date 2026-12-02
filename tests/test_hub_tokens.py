@@ -245,12 +245,12 @@ def test_hub_and_legacy_credentials_both_authorize(use_engine, engine, monkeypat
         store_key(session, internal_id(session, "0000-0000-0000-0001"), legacy_key)
         session.commit()
     for token in (pair.access_token, legacy_key):
-        principal = authentication._authorize_user(
+        principal = authentication.authenticate_user(
             HTTPAuthorizationCredentials(scheme="Bearer", credentials=token)
         )
         assert principal.user_id == "0000-0000-0000-0001"
     revoke_tokens(engine, pair.refresh_token, "crucible-hub")
-    assert authentication._authorize_user(
+    assert authentication.authenticate_user(
         HTTPAuthorizationCredentials(scheme="Bearer", credentials=legacy_key)
     ).user_id == "0000-0000-0000-0001"
 
@@ -426,11 +426,11 @@ def test_auth_time_flows_from_handoff_code_to_hub_principal(use_engine, engine, 
     pair = exchange_handoff_code(engine, code, verifier, "crucible-hub", HUB_TEST_CALLBACK)
     with Session(engine) as session:
         assert session.exec(select(TokenFamily)).one().auth_time.replace(tzinfo=timezone.utc) == signed_in
-    principal = authentication._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=pair.access_token))
+    principal = authentication.authenticate_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=pair.access_token))
     assert principal.credential == "session"
     assert principal.authenticated_at == signed_in
     refreshed = refresh_tokens(engine, pair.refresh_token, "crucible-hub")
-    assert authentication._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=refreshed.access_token)).authenticated_at == signed_in
+    assert authentication.authenticate_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=refreshed.access_token)).authenticated_at == signed_in
 
 
 def test_login_accepts_only_an_exact_configured_callback(engine, monkeypatch, orcid_provider_settings):

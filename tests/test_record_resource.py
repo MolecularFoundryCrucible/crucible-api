@@ -4,7 +4,7 @@ from sqlmodel import Session
 
 from app.build_info import api_version
 from app.tables import Resource
-from app.utils.sql_utils import record_resource
+from app.services.resources.rows import record_resource
 
 FIRST = datetime(2026, 11, 1, tzinfo=timezone.utc)
 

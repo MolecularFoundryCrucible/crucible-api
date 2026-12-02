@@ -51,7 +51,9 @@ from app.auth.permissions import (
     Role,
     has_permission,
 )
-from app.utils.sql_utils import add_or_update, set_public, sql_create_resource_acl, touch_resource_modification_time
+from app.utils.sql_utils import add_or_update
+from app.services.resources.access import set_public, sql_create_resource_acl
+from app.services.resources.rows import touch_resource_modification_time
 from app.services.resources.records import dataset_record, sample_record, write_metadata, write_record
 from app.services.resources.links import fetch_readable_links
 from app.services.resources.projects import resolve_project_identifiers, resolve_project_reference
@@ -1184,7 +1186,7 @@ def reassign_resource_project(mfid: str, body: ReassignProjectRequest,
             raise HTTPException(status_code=404,
                                 detail=f"Project '{body.project_id or body.project_mfid}' not found")
         require_permission(session, auth_res, new_proj.unique_id, Permission.CREATE)
-        from app.utils.sql_utils import assert_parent_accepts_assignment
+        from app.services.resources.pending_deletion import assert_parent_accepts_assignment
         assert_parent_accepts_assignment(session, new_proj.unique_id)
 
         entity_model = Dataset if resource.resource_type == "dataset" else Sample

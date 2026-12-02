@@ -16,7 +16,8 @@ from app.services.workers.pipelines import get_pipeline, list_pipelines, live_pi
 from app.tables import Dataset, PostprocessingRun, Sample
 from app.auth.authorization import is_caller, require_permission
 from app.auth.permissions import Permission, Principal
-from app.utils.sql_utils import assert_not_pending_deletion, select_readable
+from app.services.resources.pending_deletion import assert_not_pending_deletion
+from app.services.resources.queries import select_readable
 
 logger = logging.getLogger(__name__)
 

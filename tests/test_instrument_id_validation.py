@@ -10,8 +10,8 @@ from app.services.resources.instruments import (
     resolve_instrument_identifiers,
     resolve_instrument_mfids_to_ids,
     resolve_instrument_mfids_to_references,
-    validate_instrument_id_format,
 )
+from app.models.instrument import validate_instrument_id_format
 
 
 class TestGrammar:

@@ -56,7 +56,7 @@ def api_key_for(db_engine, unique_id=ORCID):
 
 
 def authorize(token):
-    return authentication._authorize_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token))
+    return authentication.authenticate_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token))
 
 
 def login_record():

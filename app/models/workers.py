@@ -22,6 +22,7 @@ class Capability(BaseModel):
     name: str
     description: Optional[str] = None
     file_extensions: list[str] = Field(default_factory=list, description="File name endings it handles, with the leading dot, such as .mrc or .tar.gz; compared without case")
+    parameters_schema_hash: Optional[str] = Field(None, description="For kind postprocessing, the SHA-256 of the parameters schema this worker registered; null when it was invalid")
 
 
 class IgnoredEntry(BaseModel):

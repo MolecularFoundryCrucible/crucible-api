@@ -37,6 +37,9 @@ def register(engine, principal, worker_id: str, body: WorkerRegister) -> WorkerR
     """Create or renew a registration. A live worker id belongs to the account that registered it;
     an expired one may be taken over. Registrations unseen for RETAIN are removed."""
     kept, ignored, schemas = clean_capabilities(body.capabilities, body.kind)
+    for capability in kept:
+        if capability.name in schemas:
+            capability.parameters_schema_hash = schema_hash(schemas[capability.name])
     for attempt in range(2):
         with Session(engine) as session:
             current = now()
@@ -54,7 +57,7 @@ def register(engine, principal, worker_id: str, body: WorkerRegister) -> WorkerR
             row.worker_version, row.package_version, row.last_seen_at = body.worker_version, body.package_version, current
             session.add(row)
             if body.kind == "postprocessing":
-                _record_pipelines(session, kept, schemas, current)
+                _record_pipelines(session, worker_id, kept, schemas, current)
             try:
                 session.commit()
             except IntegrityError:
@@ -65,15 +68,29 @@ def register(engine, principal, worker_id: str, body: WorkerRegister) -> WorkerR
             return WorkerRegistered(**_read(row).model_dump(), heartbeat_seconds=int(HEARTBEAT.total_seconds()), ignored=ignored)
 
 
-def _record_pipelines(session: Session, kept, schemas: dict[str, dict], current: datetime) -> None:
-    """Keep each pipeline as last registered. A schema the worker sent invalid leaves the previous one in place."""
-    for capability in kept:
-        row = session.get(PipelineRegistration, capability.name)
+def _offered_by_others(session: Session, worker_id: str, name: str, digest: str) -> bool:
+    return any(
+        capability["name"] == name and capability.get("parameters_schema_hash") == digest
+        for row in _live_rows(session, "postprocessing") if row.worker_id != worker_id
+        for capability in row.capabilities
+    )
+
+
+def _record_pipelines(session: Session, worker_id: str, kept, schemas: dict[str, dict], current: datetime) -> None:
+    """Keep each pipeline as registered. A new schema replaces the stored one only once no other live worker
+    still offers the stored one, so a rollout switches once, when the last old worker is gone. An invalid
+    schema or a missing description leaves the stored one in place. Rows are taken in name order, so
+    concurrent registrations lock them in the same order."""
+    for capability in sorted(kept, key=lambda capability: capability.name):
+        row = session.exec(select(PipelineRegistration).where(PipelineRegistration.name == capability.name).with_for_update()).one_or_none()
         if row is None:
-            row = PipelineRegistration(name=capability.name, parameters_schema=NO_PARAMETERS, schema_hash=schema_hash(NO_PARAMETERS), last_seen_at=current)
-        if capability.name in schemas and schema_hash(schemas[capability.name]) != row.schema_hash:
-            row.parameters_schema, row.schema_hash = schemas[capability.name], schema_hash(schemas[capability.name])
-        row.description, row.last_seen_at = capability.description, current
+            schema = schemas.get(capability.name, NO_PARAMETERS)
+            row = PipelineRegistration(name=capability.name, parameters_schema=schema, schema_hash=schema_hash(schema), last_seen_at=current)
+        elif capability.parameters_schema_hash not in (None, row.schema_hash) and not _offered_by_others(session, worker_id, row.name, row.schema_hash):
+            row.parameters_schema, row.schema_hash = schemas[capability.name], capability.parameters_schema_hash
+        if capability.description is not None:
+            row.description = capability.description
+        row.last_seen_at = current
         session.add(row)
 
 

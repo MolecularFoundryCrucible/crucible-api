@@ -49,7 +49,7 @@ def test_the_topology_fragment_declares_only_the_api_exchanges():
 
 def test_the_contract_lists_every_routing_key_the_api_uses():
     assert set(channel("crucible.ingestion")["x-routing-keys"]) == {"small", "medium", "large"}
-    assert re.fullmatch(channel("crucible.postprocessing")["x-routing-key-pattern"], routing_key("carrier_segmentation"))
+    assert re.fullmatch(channel("crucible.postprocessing")["x-routing-key-pattern"], routing_key("pipeline_a"))
     for exchange in FRAGMENT["exchanges"]:
         assert channel(exchange["name"])["bindings"]["amqp"]["exchange"]["type"] == exchange["type"]
 
@@ -63,7 +63,7 @@ def test_published_messages_match_the_contract(client, db_engine, admin, dataset
     with patch("app.services.outbox.send_pika_message") as send:
         client.post(f"/files/{file_mfid}/ingest", params={"ingestion_class": "H5Ingestor"})
         as_member(auth_as, Role.CONTRIBUTOR)
-        client.post("/datasets/ds1/postprocess", json={"pipeline": "carrier_segmentation"})
+        client.post("/datasets/ds1/postprocess", json={"pipeline": "pipeline_a"})
     for call in send.call_args_list:
         exchange = call.kwargs["exchange"]
         keys = channel(exchange)

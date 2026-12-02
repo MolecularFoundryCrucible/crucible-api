@@ -28,7 +28,7 @@ NO_PARAMETERS = NoParameters.model_json_schema()
 MAX_SCHEMA_BYTES = 64 * 1024
 RECORD_KEY = "x-crucible-record"
 RECORD_TYPES = ("dataset", "sample")
-MAX_DEPTH = 64
+MAX_DEPTH = 128
 
 FORMATS = FormatChecker()
 
@@ -46,36 +46,106 @@ def schema_hash(schema: dict[str, Any]) -> str:
     return hashlib.sha256(canonical(schema).encode()).hexdigest()
 
 
-def _objects(value, depth=0):
-    if depth > MAX_DEPTH:
-        raise ValueError("nested too deeply")
-    if isinstance(value, dict):
-        yield value
-        for item in value.values():
-            yield from _objects(item, depth + 1)
-    elif isinstance(value, list):
-        for item in value:
-            yield from _objects(item, depth + 1)
+# What pydantic emits for parameter models, less what the record check cannot follow (patternProperties,
+# if/then/else, contains, dependent and unevaluated keywords, anchors, nested $id, $dynamicRef) and pattern,
+# which Python's re matches without a time limit.
+KEYWORDS = {
+    "$schema", "$defs", "$ref", "$comment", "title", "description", "default", "examples", "deprecated", "readOnly", "writeOnly",
+    "type", "enum", "const", "format", "properties", "additionalProperties", "required", "minProperties", "maxProperties",
+    "items", "prefixItems", "minItems", "maxItems", "uniqueItems", "anyOf", "oneOf", "allOf", "discriminator",
+    "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minLength", "maxLength",
+}
+MAP_KEYWORDS = ("properties", "$defs")
+ONE_KEYWORDS = ("additionalProperties", "items")
+LIST_KEYWORDS = ("prefixItems", "anyOf", "oneOf", "allOf")
+MAX_SCHEMA_DEPTH = 32
+
+
+def _subschemas(node):
+    for keyword in MAP_KEYWORDS:
+        if isinstance(node.get(keyword), dict):
+            yield from node[keyword].values()
+    for keyword in ONE_KEYWORDS:
+        if isinstance(node.get(keyword), (dict, bool)):
+            yield node[keyword]
+    for keyword in LIST_KEYWORDS:
+        if isinstance(node.get(keyword), list):
+            yield from node[keyword]
+
+
+def _definition(reference: str) -> str | None:
+    prefix = "#/$defs/"
+    name = reference[len(prefix):] if reference.startswith(prefix) else None
+    return name if name and "/" not in name and "~" not in name else None
+
+
+def _structure_problem(schema: dict) -> str | None:
+    definitions = schema.get("$defs") if isinstance(schema.get("$defs"), dict) else {}
+    uses = {}
+    stack = [(schema, 0, None)]
+    while stack:
+        node, depth, owner = stack.pop()
+        if depth > MAX_SCHEMA_DEPTH:
+            return f"nested deeper than {MAX_SCHEMA_DEPTH} levels"
+        if isinstance(node, bool):
+            continue
+        if not isinstance(node, dict):
+            return "a subschema is not an object"
+        unknown = sorted(key for key in node if key not in KEYWORDS and not key.startswith("x-"))
+        if unknown:
+            return f"uses keywords the API does not support: {', '.join(unknown)}"
+        if "$ref" in node:
+            target = _definition(node["$ref"]) if isinstance(node["$ref"], str) else None
+            if target is None or target not in definitions:
+                return f"$ref must name an entry of $defs: {node['$ref']!r}"
+            uses.setdefault(owner, set()).add(target)
+        if RECORD_KEY in node and (node[RECORD_KEY] not in RECORD_TYPES or node.get("type") != "string"):
+            return f"{RECORD_KEY} must be one of {', '.join(RECORD_TYPES)}, on a string"
+        for keyword in MAP_KEYWORDS:
+            if isinstance(node.get(keyword), dict):
+                for key, child in node[keyword].items():
+                    stack.append((child, depth + 1, key if keyword == "$defs" and node is schema else owner))
+        for keyword in ONE_KEYWORDS:
+            if isinstance(node.get(keyword), (dict, bool)):
+                stack.append((node[keyword], depth + 1, owner))
+        for keyword in LIST_KEYWORDS:
+            for child in node.get(keyword) or []:
+                stack.append((child, depth + 1, owner))
+    visiting, done = set(), set()
+
+    def cyclic(name):
+        if name in done:
+            return False
+        if name in visiting:
+            return True
+        visiting.add(name)
+        found = any(cyclic(target) for target in uses.get(name, ()))
+        visiting.discard(name)
+        done.add(name)
+        return found
+
+    if any(cyclic(name) for name in list(uses)):
+        return "recursive schemas are not supported"
+    return None
 
 
 def schema_problem(schema) -> str | None:
-    """Why a worker's parameters_schema cannot be used, or None."""
+    """Why a worker's parameters_schema cannot be used, or None. Only what the record check can follow is
+    accepted, so every x-crucible-record a request can reach is checked."""
     if not isinstance(schema, dict):
         return "not an object"
+    problem = _structure_problem(schema)
+    if problem:
+        return problem
     if len(canonical(schema).encode()) > MAX_SCHEMA_BYTES:
         return f"larger than {MAX_SCHEMA_BYTES // 1024} KB"
     try:
         Draft202012Validator.check_schema(schema)
-        for node in _objects(schema):
-            reference = node.get("$ref")
-            if isinstance(reference, str) and not reference.startswith("#"):
-                return f"refers outside the schema: {reference}"
-            if RECORD_KEY in node and node[RECORD_KEY] not in RECORD_TYPES:
-                return f"{RECORD_KEY} must be one of {', '.join(RECORD_TYPES)}"
+        parameter_errors(schema, {})
     except SchemaError as error:
         return f"not a valid JSON Schema: {error.message}"
-    except ValueError as error:
-        return str(error)
+    except Exception as error:
+        return f"cannot be applied: {type(error).__name__}"
     return None
 
 
@@ -102,8 +172,10 @@ def record_references(schema: dict[str, Any], parameters: dict[str, Any]) -> lis
         return node
 
     def walk(node, value, path, depth):
+        if depth > MAX_DEPTH:
+            raise ValueError("parameters nested too deeply")
         node = resolve(node)
-        if depth > MAX_DEPTH or not isinstance(node, dict):
+        if not isinstance(node, dict):
             return
         if node.get(RECORD_KEY) in RECORD_TYPES and isinstance(value, str):
             found[tuple(map(str, path))] = (path, node[RECORD_KEY], value)

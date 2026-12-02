@@ -6,7 +6,7 @@ from typing import Annotated, Optional, Union
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 
 logger = logging.getLogger(__name__)
-from sqlalchemy import and_, case, false, func, or_
+from sqlalchemy import and_, case, func, or_
 from sqlalchemy.orm import aliased
 from sqlmodel import Session, select
 
@@ -55,7 +55,7 @@ from app.utils.cursor_utils import (
     new_cursor,
     validate_cursor,
 )
-from app.utils.sql_utils import touch_resource_modification_time
+from app.utils.sql_utils import keyset_after, keyset_order, touch_resource_modification_time
 from app.utils.deletion_utils import deletion_preview_read, deletion_summary
 from app.general_utils import get_utc_datetime
 
@@ -237,47 +237,6 @@ def _decode_deletion_cursor_position(
     return tuple(position)
 
 
-def _deletion_cursor_predicate(
-    sort_expressions,
-    position: tuple[object, ...],
-    request_id: int,
-    direction: SortDirection,
-):
-    id_comparison = (
-        DeletionRequest.id > request_id
-        if direction is SortDirection.ASC
-        else DeletionRequest.id < request_id
-    )
-    predicates = []
-    equal_prefix = []
-    for expression, value in zip(sort_expressions, position):
-        if value is None:
-            strict_comparison = false()
-            equality = expression.is_(None)
-        else:
-            value_comparison = (
-                expression > value
-                if direction is SortDirection.ASC
-                else expression < value
-            )
-            strict_comparison = or_(value_comparison, expression.is_(None))
-            equality = expression == value
-        predicates.append(and_(*equal_prefix, strict_comparison))
-        equal_prefix.append(equality)
-    predicates.append(and_(*equal_prefix, id_comparison))
-    return or_(*predicates)
-
-
-def _deletion_order_by(sort_expressions, direction: SortDirection):
-    if direction is SortDirection.ASC:
-        return tuple(expression.asc().nulls_last() for expression in sort_expressions) + (
-            DeletionRequest.id.asc(),
-        )
-    return tuple(expression.desc().nulls_last() for expression in sort_expressions) + (
-        DeletionRequest.id.desc(),
-    )
-
-
 def _deletion_cursor_primary(
     sort: DeletionRequestSort,
     position: tuple[object, ...],
@@ -438,18 +397,19 @@ def list_deletion_requests(
             data_query = data_query.where(visible)
         if decoded_cursor is not None:
             data_query = data_query.where(
-                _deletion_cursor_predicate(
+                keyset_after(
                     sort_expressions,
                     decoded_position,
+                    DeletionRequest.id,
                     decoded_request_id,
-                    direction,
+                    direction is SortDirection.ASC,
                 )
             )
         elif offset:
             data_query = data_query.offset(offset)
 
         total = session.exec(count_query).one()
-        order_by = _deletion_order_by(sort_expressions, direction)
+        order_by = keyset_order(sort_expressions, DeletionRequest.id, direction is SortDirection.ASC)
         rows = session.exec(
             data_query.order_by(*order_by).limit(limit + 1)
         ).all()

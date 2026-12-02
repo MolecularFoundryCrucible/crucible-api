@@ -15,12 +15,12 @@ from authlib.oauth2.rfc7636 import create_s256_code_challenge
 from itsdangerous import BadData, URLSafeTimedSerializer
 from sqlmodel import Session
 
+from app.api.browser_pages import browser_headers, page, secret_key, signed_cookie
 from app.api.dependencies import get_api_root_path, get_engine
-from app.api.routes.browser_sign_in import _browser_headers, _templates
 from app.auth.clients import client_by_id
 from app.auth.devices import INTERNAL_CLIENT_ID, decide, device_by_hash, pending_device, record_signed_in
 from app.auth.throttle import begin_code_attempt, client_address, give_back
-from app.config import get_secret, get_settings
+from app.config import get_settings
 from app.tables import User
 from app.auth.login_transactions import SignInUnavailable, public_api_url, redeem_approval_code
 from app.auth.tokens import InvalidGrant
@@ -33,10 +33,6 @@ NOT_VALID = "That code is not valid or has expired. Check it, or start again on 
 
 def _serializer(key: str, purpose: str) -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(key, salt=f"crucible.device-approval.{purpose}")
-
-
-async def _secret_key() -> str:
-    return await run_in_threadpool(get_secret, "CRUCIBLE_SECRET_KEY")
 
 
 def _cookie_path() -> str:
@@ -57,12 +53,7 @@ def _form_targets() -> str:
 
 
 def _page(request: Request, template: str, context: dict, status: int = 200, *, form: bool = False) -> Response:
-    nonce = secrets.token_urlsafe(16)
-    response = _templates.TemplateResponse(request, template, {**context, "style_nonce": nonce}, status_code=status)
-    targets = _form_targets() if form else "'none'"
-    response.headers["Content-Security-Policy"] = f"default-src 'none'; style-src 'nonce-{nonce}'; base-uri 'none'; form-action {targets}; frame-ancestors 'none'"
-    response.headers["X-Frame-Options"] = "DENY"
-    return _browser_headers(response)
+    return page(request, template, context, status, form_action=_form_targets() if form else "'none'")
 
 
 def _done(request: Request, heading: str, message: str, status: int = 200) -> Response:
@@ -72,11 +63,7 @@ def _done(request: Request, heading: str, message: str, status: int = 200) -> Re
 
 
 def _browser(request: Request, key: str) -> dict | None:
-    try:
-        data = _serializer(key, "cookie").loads(request.cookies.get(COOKIE, ""), max_age=900)
-    except BadData:
-        return None
-    return data if isinstance(data, dict) and isinstance(data.get("n"), str) and isinstance(data.get("v"), str) else None
+    return signed_cookie(request, _serializer(key, "cookie"), COOKIE, 900, "n", "v")
 
 
 @router.get("", response_class=HTMLResponse)
@@ -88,7 +75,7 @@ def device_code_form(request: Request, user_code: str | None = Query(default=Non
 @router.post("", response_class=RedirectResponse, status_code=302, responses={400: {"description": "Unknown or expired code; the same answer for every reason", "content": {"text/html": {}}}})
 async def device_code_entered(request: Request, user_code: str = Form(max_length=64), engine=Depends(get_engine)) -> Response:
     """Check the code within the per-address attempt limit, then sign the person in afresh."""
-    key = await _secret_key()
+    key = await secret_key()
     allowed, digest = await run_in_threadpool(begin_code_attempt, engine, client_address(request))
     device = await run_in_threadpool(pending_device, engine, user_code) if allowed else None
     if device is None:
@@ -105,7 +92,7 @@ async def device_code_entered(request: Request, user_code: str = Form(max_length
         "response_type": "code", "client_id": INTERNAL_CLIENT_ID, "redirect_uri": f"{base}/oauth/device/callback", "state": state,
         "code_challenge": challenge, "code_challenge_method": "S256", "max_age": "0",
     })
-    response = _browser_headers(RedirectResponse(destination, status_code=303))
+    response = browser_headers(RedirectResponse(destination, status_code=303))
     response.set_cookie(COOKIE, _serializer(key, "cookie").dumps({"n": nonce, "v": verifier}), max_age=900, path=_cookie_path(), secure=base.startswith("https://"), httponly=True, samesite="lax")
     return response
 
@@ -126,7 +113,7 @@ async def device_signed_in(
     engine=Depends(get_engine),
 ) -> Response:
     """After the fresh sign-in: show what is being approved, for whom."""
-    key = await _secret_key()
+    key = await secret_key()
     browser = _browser(request, key)
     try:
         started = _serializer(key, "state").loads(state, max_age=900)
@@ -163,7 +150,7 @@ async def device_signed_in(
 @router.post("/approve", response_class=HTMLResponse, responses={400: {"description": "The decision cannot be matched to this browser, or it came too late", "content": {"text/html": {}}}})
 async def device_decided(request: Request, decision_token: str = Form(max_length=2048), decision: str = Form(pattern="^(approve|deny)$"), engine=Depends(get_engine)) -> Response:
     """Record Approve or Deny once. The program learns it at its next poll."""
-    key = await _secret_key()
+    key = await secret_key()
     browser = _browser(request, key)
     try:
         decided = _serializer(key, "decision").loads(decision_token, max_age=300)

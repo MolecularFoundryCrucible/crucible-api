@@ -1,7 +1,5 @@
 import hashlib
 import logging
-import secrets
-from pathlib import Path as FilePath
 from urllib.parse import urlencode
 
 import httpx
@@ -10,8 +8,8 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Path, Query, Reques
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
-from fastapi.templating import Jinja2Templates
 
+from app.api.browser_pages import browser_headers, page
 from app.api.dependencies import get_engine
 from app.api.dependencies import get_api_root_path
 from app.auth.providers import TOKEN_FAILURES, IssuerMismatch, ProviderUnavailable, authorization_url, check_response_issuer, new_code_verifier, verified_identity
@@ -46,7 +44,6 @@ def _cookie_path() -> str:
     """The sign-in cookie goes only to the address the provider sends the browser back to."""
     return f"{get_api_root_path()}/oauth/callback"
 _PROVIDER_ERRORS = frozenset({"access_denied", "temporarily_unavailable"})
-_templates = Jinja2Templates(directory=FilePath(__file__).resolve().parents[2] / "templates")
 logger = logging.getLogger(__name__)
 
 
@@ -64,12 +61,6 @@ def require_client(credentials: HTTPBasicCredentials | None = Depends(client_sec
     return client.client_id
 
 
-def _browser_headers(response: Response) -> Response:
-    response.headers["Cache-Control"] = "no-store"
-    response.headers["Referrer-Policy"] = "no-referrer"
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    return response
-
 
 def _deliver(request: Request, client_id: str, destination: str, callback_uri: str, hub_state: str, status: int = 302) -> Response:
     """Send the code back. A public client's identity cannot be verified, and a provider that
@@ -81,40 +72,28 @@ def _deliver(request: Request, client_id: str, destination: str, callback_uri: s
 
     client = client_by_id(client_id)
     if client is None or not client.is_public:
-        return _browser_headers(RedirectResponse(destination, status_code=status))
-    nonce = secrets.token_urlsafe(16)
-    response = _templates.TemplateResponse(request, "confirm_program.html", {
-        "style_nonce": nonce, "client_name": client.display_name,
+        return browser_headers(RedirectResponse(destination, status_code=status))
+    return page(request, "confirm_program.html", {
+        "client_name": client.display_name,
         "where": "a code shown on this site, to copy into the program" if callback_uri == code_page_url() else urlsplit(callback_uri).netloc,
         "allow": destination, "deny": error_destination(callback_uri, hub_state, "access_denied"),
     })
-    response.headers["Content-Security-Policy"] = f"default-src 'none'; style-src 'nonce-{nonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-    response.headers["X-Frame-Options"] = "DENY"
-    return _browser_headers(response)
 
 
 def _client_error(callback_uri: str, hub_state: str, error: str) -> Response:
-    return _browser_headers(RedirectResponse(error_destination(callback_uri, hub_state, error), status_code=302))
+    return browser_headers(RedirectResponse(error_destination(callback_uri, hub_state, error), status_code=302))
 
 
 def pending_page(request: Request) -> Response:
     """Shown only after a valid provider sign-in, so it reveals nothing to someone who has not proved who they are."""
-    nonce = secrets.token_urlsafe(16)
-    response = _templates.TemplateResponse(request, "account_pending.html", {"style_nonce": nonce}, status_code=403)
-    response.headers["Content-Security-Policy"] = f"default-src 'none'; style-src 'nonce-{nonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-    response.headers["X-Frame-Options"] = "DENY"
-    return _browser_headers(response)
+    return page(request, "account_pending.html", {}, 403)
 
 
 def _chooser(request: Request, listed: list[OidcProvider], hub_request: dict[str, str | int | None]) -> Response:
     """Starts nothing: each link returns to this route with a provider, which then starts that sign-in."""
     known = {name: value for name, value in hub_request.items() if value is not None}
     methods = [{"display_name": provider.display_name, "is_orcid": provider.is_orcid, "href": f"?{urlencode({**known, 'provider': provider.key})}"} for provider in listed]
-    nonce = secrets.token_urlsafe(16)
-    response = _templates.TemplateResponse(request, "sign_in_chooser.html", {"methods": methods, "style_nonce": nonce})
-    response.headers["Content-Security-Policy"] = f"default-src 'none'; style-src 'nonce-{nonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-    response.headers["X-Frame-Options"] = "DENY"
-    return _browser_headers(response)
+    return page(request, "sign_in_chooser.html", {"methods": methods})
 
 
 _AUTHORIZATION_PARAMETERS = frozenset({"response_type", "client_id", "redirect_uri", "state", "scope", "code_challenge", "code_challenge_method"})
@@ -156,7 +135,7 @@ async def start_sign_in(request: Request, engine, *, path: str, response_type: s
             raise HTTPException(status_code=400, detail="Invalid sign-in request")
         provider_state, browser_secret, _ = await run_in_threadpool(create_login, engine, config, client_id, redirect_uri, state, code_challenge, provider_key=LOCAL_PROVIDER, required_user=required_user)
         form = {"state": provider_state} | ({"max_age": max_age} if max_age is not None else {})
-        response = _browser_headers(RedirectResponse(f"{config.public_api_url}/oauth/password?{urlencode(form)}", status_code=302))
+        response = browser_headers(RedirectResponse(f"{config.public_api_url}/oauth/password?{urlencode(form)}", status_code=302))
         response.set_cookie(login_cookie_name(provider_state), browser_secret, max_age=600, path=_password_path(), secure=config.public_api_url.startswith("https://"), httponly=True, samesite="lax")
         return response
     chosen = listed[0] if provider is None else get_settings().auth.provider(provider)
@@ -169,7 +148,7 @@ async def start_sign_in(request: Request, engine, *, path: str, response_type: s
     except (ProviderUnavailable, ConfigurationError, httpx.HTTPError) as error:
         logger.warning("Hub sign-in could not reach provider %s: %s", chosen.key, type(error).__name__)
         return _client_error(redirect_uri, state, "temporarily_unavailable")
-    response = _browser_headers(RedirectResponse(destination, status_code=302))
+    response = browser_headers(RedirectResponse(destination, status_code=302))
     response.set_cookie(
         login_cookie_name(provider_state),
         browser_secret,
@@ -197,7 +176,7 @@ async def _finish_sign_in(request: Request, engine, served: OidcProvider | None,
         config = await run_in_threadpool(load_login_config)
         transaction = await run_in_threadpool(consume_login, engine, state or "", browser_secret)
     except (SignInUnavailable, InvalidLoginRequest):
-        return _browser_headers(PlainTextResponse("Sign-in failed. Please return to the Hub and try again.", status_code=400))
+        return browser_headers(PlainTextResponse("Sign-in failed. Please return to the Hub and try again.", status_code=400))
     else:
         try:
             provider = _callback_provider(transaction, served)
@@ -212,7 +191,7 @@ async def _finish_sign_in(request: Request, engine, served: OidcProvider | None,
                 destination = client_redirect(transaction.callback_uri, {"code": link_code, "state": transaction.hub_state})
             else:
                 _, destination = await run_in_threadpool(create_handoff_code, engine, transaction, provider, identity.subject, identity.given_name, identity.family_name, auth_time=identity.auth_time)
-            response = _deliver(request, transaction.client_id, destination, transaction.callback_uri, transaction.hub_state) if transaction.purpose != "link" else _browser_headers(RedirectResponse(destination, status_code=302))
+            response = _deliver(request, transaction.client_id, destination, transaction.callback_uri, transaction.hub_state) if transaction.purpose != "link" else browser_headers(RedirectResponse(destination, status_code=302))
         except AccountPending:
             response = pending_page(request)
         except LoginRefused as refused:
@@ -269,7 +248,7 @@ async def link_start(request: Request, token: str = Query(min_length=1, max_leng
         config = await run_in_threadpool(load_login_config)
         transaction, provider_state, browser_secret = await run_in_threadpool(open_link, engine, token)
     except (SignInUnavailable, InvalidLoginRequest):
-        return _browser_headers(PlainTextResponse("This link address is not valid any more. Return to the Hub and start again.", status_code=400))
+        return browser_headers(PlainTextResponse("This link address is not valid any more. Return to the Hub and start again.", status_code=400))
     provider = get_settings().auth.provider(transaction.provider_key)
     if provider is None:
         return _client_error(transaction.callback_uri, transaction.hub_state, "access_denied")
@@ -278,7 +257,7 @@ async def link_start(request: Request, token: str = Query(min_length=1, max_leng
     except (ProviderUnavailable, ConfigurationError, httpx.HTTPError) as error:
         logger.warning("Linking could not reach provider %s: %s", provider.key, type(error).__name__)
         return _client_error(transaction.callback_uri, transaction.hub_state, "temporarily_unavailable")
-    response = _browser_headers(RedirectResponse(destination, status_code=302))
+    response = browser_headers(RedirectResponse(destination, status_code=302))
     response.set_cookie(login_cookie_name(provider_state), browser_secret, max_age=600, path=_cookie_path(), secure=config.public_api_url.startswith("https://"), httponly=True, samesite="lax")
     return response
 
@@ -351,16 +330,12 @@ def _password_page(request: Request, *, state: str = "", username: str = "", pro
     """The form posts to itself, then the answer redirects to the client, so form-action names both."""
     from app.auth.password_registration import registration_open
 
-    style_nonce, script_nonce = secrets.token_urlsafe(16), secrets.token_urlsafe(16)
     callback_uri = transaction.callback_uri if transaction is not None else None
-    response = _templates.TemplateResponse(request, "password_form.html", {
-        "style_nonce": style_nonce, "script_nonce": script_nonce, "state": state, "username": username, "problem": problem, "expired": expired,
-        "can_register": registration_open(), "max_age": max_age, "methods": _other_methods(transaction, max_age) if transaction is not None else [],
-    }, status_code=status)
     targets = "'self'" + (f" {_origin(callback_uri)}" if callback_uri else "")
-    response.headers["Content-Security-Policy"] = f"default-src 'none'; style-src 'nonce-{style_nonce}'; script-src 'nonce-{script_nonce}'; form-action {targets}; base-uri 'none'; frame-ancestors 'none'"
-    response.headers["X-Frame-Options"] = "DENY"
-    return _browser_headers(response)
+    return page(request, "password_form.html", {
+        "state": state, "username": username, "problem": problem, "expired": expired,
+        "can_register": registration_open(), "max_age": max_age, "methods": _other_methods(transaction, max_age) if transaction is not None else [],
+    }, status, form_action=targets, scripts=True)
 
 
 def _password_holder(engine, username: str) -> tuple[int, str, bool] | None:
@@ -433,7 +408,7 @@ async def password_sign_in(
         return pending_page(request)
     if transaction.required_user is not None and transaction.required_user != unique_id:
         await run_in_threadpool(consume_login, engine, state, browser_secret)
-        response = _browser_headers(RedirectResponse(error_destination(transaction.callback_uri, transaction.hub_state, "login_required"), status_code=303))
+        response = browser_headers(RedirectResponse(error_destination(transaction.callback_uri, transaction.hub_state, "login_required"), status_code=303))
     else:
         try:
             destination = await run_in_threadpool(create_local_code, engine, state, browser_secret, user_id)

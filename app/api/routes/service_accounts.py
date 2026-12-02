@@ -12,7 +12,6 @@ from app.models.users import (
     ServiceAccountAdminDetail,
     ServiceAccountAdminRead,
     ServiceAccountCreate,
-    ServiceAccountKeyStatus,
     ServiceAccountPlatformRoleUpdate,
     ServiceAccountRead,
 )
@@ -30,17 +29,13 @@ def _service_account_admin_read(user: User) -> ServiceAccountAdminRead:
     return ServiceAccountAdminRead.model_validate(user)
 
 
-def _key_status(key) -> Optional[ServiceAccountKeyStatus]:
-    return key_status(key)
-
-
 def _service_account_admin_detail(
     session: Session,
     user: User,
 ) -> ServiceAccountAdminDetail:
     return ServiceAccountAdminDetail.model_validate(
         user,
-        update={"api_key_status": _key_status(newest_key(session, user.id))},
+        update={"api_key_status": key_status(newest_key(session, user.id))},
     )
 
 

@@ -6,7 +6,7 @@ from sqlalchemy import and_, func, or_
 from sqlmodel import Session, select
 
 from app.api.dependencies import get_engine
-from app.api.path_params import UserRef
+from app.api.path_params import PageCursor, PageLimit, UserRef
 from app.auth.api_keys import KEY_LIFETIME, MAX_ACTIVE_KEYS, TooManyKeys, active, create_key, revoke_key, status_of
 from app.models.api_keys import ApiKeyCreate, ApiKeyCreated, ApiKeyListItem, ApiKeyRename
 from app.tables import ApiKey
@@ -21,8 +21,6 @@ router = APIRouter(tags=["account"])
 _STEP_UP = {401: {"description": "A Hub session needs a recent sign-in (`insufficient_user_authentication`)"}, 403: {"description": "`hub_session_required`: an API key cannot create keys; `browser_sign_in_required`: nor can a session approved with a device code"}}
 State = Literal["active", "inactive"]
 _STATE = Query("active", description="active, or inactive for expired and revoked keys")
-_LIMIT = Query(50, ge=1, le=200)
-_CURSOR = Query(None, min_length=1, max_length=4096, description="Opaque continuation cursor from next_cursor.")
 
 
 def list_item(key: ApiKey) -> ApiKeyListItem:
@@ -102,7 +100,7 @@ def create_user_apikey(user_ref: UserRef, body: ApiKeyCreate, response: Response
 
 
 @router.get("/account/apikeys", response_model=PaginatedResponse[ApiKeyListItem], responses={422: {"description": "Invalid cursor"}})
-def list_account_apikeys(auth_res: Annotated[Principal, Depends(authorize_user)], state: State = _STATE, limit: int = _LIMIT, cursor: str | None = _CURSOR):
+def list_account_apikeys(auth_res: Annotated[Principal, Depends(authorize_user)], state: State = _STATE, limit: PageLimit = 50, cursor: PageCursor = None):
     """Your API keys, never the keys themselves."""
     with Session(get_engine()) as session:
         user = caller_row(session, auth_res)
@@ -138,7 +136,7 @@ def rename_account_apikey(key_id: int, body: ApiKeyRename, auth_res: Annotated[P
 
 
 @router.get("/users/{user_ref}/apikeys", response_model=PaginatedResponse[ApiKeyListItem], responses={422: {"description": "Invalid cursor"}})
-def list_user_apikeys(user_ref: UserRef, auth_res: Annotated[Principal, Depends(authorize_user)], state: State = _STATE, limit: int = _LIMIT, cursor: str | None = _CURSOR):
+def list_user_apikeys(user_ref: UserRef, auth_res: Annotated[Principal, Depends(authorize_user)], state: State = _STATE, limit: PageLimit = 50, cursor: PageCursor = None):
     """A person's API keys, never the keys themselves. Platform administrators only."""
     require_platform_admin(auth_res)
     with Session(get_engine()) as session:

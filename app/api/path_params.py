@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import Path
+from fastapi import Path, Query
 
 ProjectRef = Annotated[str, Path(
     description="Project MFID or project_id slug (case-insensitive).",
@@ -23,3 +23,6 @@ ChildDatasetMfid = Annotated[str, Path(alias="child_dataset_mfid", description="
 SampleMfid = Annotated[str, Path(alias="sample_mfid", description="Sample MFID.")]
 ParentSampleMfid = Annotated[str, Path(alias="parent_sample_mfid", description="Parent sample MFID.")]
 ChildSampleMfid = Annotated[str, Path(alias="child_sample_mfid", description="Child sample MFID.")]
+
+PageLimit = Annotated[int, Query(ge=1, le=200)]
+PageCursor = Annotated[str | None, Query(min_length=1, max_length=4096, description="Opaque continuation cursor from next_cursor.")]

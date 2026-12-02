@@ -68,10 +68,6 @@ USER_LIST_DECLARED_PARAMS = {
 }
 
 
-def _key_status(key) -> Optional[ServiceAccountKeyStatus]:
-    return key_status(key)
-
-
 def _user_capabilities(caller: Principal, user: User) -> UserCapabilities:
     caller_is_admin = caller.is_platform_admin
     is_self = caller.is_user(user)
@@ -299,7 +295,7 @@ def list_users(auth_res: Annotated[Principal, Depends(authorize_user)], request:
 
         key_status_by_user = {}
         if is_admin:
-            key_status_by_user = {user_id: _key_status(key) for user_id, key in newest_keys(session, [user.id for user in rows]).items()}
+            key_status_by_user = {user_id: key_status(key) for user_id, key in newest_keys(session, [user.id for user in rows]).items()}
         labels = sign_in_labels(session, [user.id for user in rows]) if is_admin and params.pending else {}
         items = [
             _user_read(auth_res, user, key_status=key_status_by_user.get(user.id), with_capabilities=True, sign_in=labels.get(user.id))
@@ -449,7 +445,7 @@ def read_user(user_ref: UserRef, response: Response,
 def _admin_key_status(session, caller: Principal, user: User) -> Optional[ServiceAccountKeyStatus]:
     if not caller.is_platform_admin:
         return None
-    return _key_status(newest_key(session, user.id))
+    return key_status(newest_key(session, user.id))
 
 
 @router.post("/users", response_model=UserRead, responses={409: {"description": "Identifier, username, or email already in use; username and email conflicts use `{\"detail\": {\"code\": \"already_in_use\", \"fields\": [...], \"message\": ...}}`"}})

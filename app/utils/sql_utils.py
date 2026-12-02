@@ -8,7 +8,7 @@ from app.tables import AccessGroup, AssociatedFile, Dataset, DatasetKeywordLink,
 
 logger = logging.getLogger(__name__)
 from fastapi import HTTPException
-from sqlalchemy import func, join
+from sqlalchemy import and_, false, func, join, or_
 from sqlmodel import create_engine, select
 # Need a .env file with the following variables
 #DB_PASSWORD
@@ -367,3 +367,24 @@ def generate_kw_query(session, base_query, keyword_filter):
         ).filter(DatasetKeywordLink.keyword_id.in_(keyword_ids))
     )
     return query
+
+
+def keyset_after(sort_expressions, position, id_column, last_id, ascending: bool):
+    """Rows after (sort position, id) in an order by the sort expressions with NULLs last, then id."""
+    predicates, equal_prefix = [], []
+    for expression, value in zip(sort_expressions, position):
+        if value is None:
+            strict, equality = false(), expression.is_(None)
+        else:
+            strict = or_(expression > value if ascending else expression < value, expression.is_(None))
+            equality = expression == value
+        predicates.append(and_(*equal_prefix, strict))
+        equal_prefix.append(equality)
+    predicates.append(and_(*equal_prefix, id_column > last_id if ascending else id_column < last_id))
+    return or_(*predicates)
+
+
+def keyset_order(sort_expressions, id_column, ascending: bool) -> list:
+    if ascending:
+        return [expression.asc().nulls_last() for expression in sort_expressions] + [id_column.asc()]
+    return [expression.desc().nulls_last() for expression in sort_expressions] + [id_column.desc()]

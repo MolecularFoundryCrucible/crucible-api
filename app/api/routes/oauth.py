@@ -31,19 +31,9 @@ def show_sign_in_code(
     the browser cannot reach the program on its computer (Chrome's local network rules, WSL, SSH).
     The person copies the code into the program, which redeems it with its PKCE verifier; without
     that verifier the code is useless."""
-    import secrets
+    from app.api.browser_pages import page
 
-    from app.api.routes.browser_sign_in import _browser_headers, _templates
-
-    style_nonce, script_nonce = secrets.token_urlsafe(16), secrets.token_urlsafe(16)
-    response = _templates.TemplateResponse(request, "sign_in_code.html", {
-        "style_nonce": style_nonce, "script_nonce": script_nonce, "code": code, "error": error, "program": _program_name(code),
-    })
-    response.headers["Content-Security-Policy"] = (
-        f"default-src 'none'; style-src 'nonce-{style_nonce}'; script-src 'nonce-{script_nonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-    )
-    response.headers["X-Frame-Options"] = "DENY"
-    return _browser_headers(response)
+    return page(request, "sign_in_code.html", {"code": code, "error": error, "program": _program_name(code)}, scripts=True)
 
 
 def _program_name(code: str | None) -> str:

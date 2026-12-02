@@ -1,11 +1,11 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import func
 from sqlmodel import Session, select
 
 from app.api.dependencies import get_engine
-from app.api.path_params import UserRef
+from app.api.path_params import PageCursor, PageLimit, UserRef
 from app.auth.sessions import ActiveSession, active_sessions, end_session, end_sessions
 from app.tables import AuthEvent, User
 from app.models.identities import AuthEventRead, SessionRead
@@ -17,8 +17,6 @@ from app.utils.user_utils import person_by_reference, resolve_user_by_identifier
 
 router = APIRouter(tags=["account"])
 
-_LIMIT = Query(50, ge=1, le=200)
-_CURSOR = Query(None, min_length=1, max_length=4096, description="Opaque continuation cursor from next_cursor.")
 _STEP_UP = {401: {"description": "A session needs a sign-in within the last 10 minutes (`insufficient_user_authentication`)"}, 403: {"description": "`hub_session_required`: an API key cannot end sessions; `browser_sign_in_required`: nor can a session approved with a device code"}}
 SIGN_IN_AGAIN = "Ending sessions needs a signed-in session with a recent sign-in, not an API key"
 
@@ -58,7 +56,7 @@ def _caller(session: Session, principal: Principal):
 
 
 @router.get("/account/sessions", response_model=PaginatedResponse[SessionRead], responses={422: {"description": "Invalid cursor"}})
-def list_account_sessions(auth_res: Annotated[Principal, Depends(authorize_user)], limit: int = _LIMIT, cursor: str | None = _CURSOR):
+def list_account_sessions(auth_res: Annotated[Principal, Depends(authorize_user)], limit: PageLimit = 50, cursor: PageCursor = None):
     """Your signed-in sessions: the Hub, the command line, devices you approved. Never their tokens.
     `current` marks the session making the request."""
     with Session(get_engine()) as session:
@@ -88,7 +86,7 @@ def end_other_account_sessions(auth_res: Annotated[Principal, Depends(authorize_
 
 
 @router.get("/users/{user_ref}/sessions", response_model=PaginatedResponse[SessionRead], responses={403: {"description": "Not a platform administrator"}, 422: {"description": "Invalid cursor"}})
-def list_user_sessions(user_ref: UserRef, auth_res: Annotated[Principal, Depends(authorize_user)], limit: int = _LIMIT, cursor: str | None = _CURSOR):
+def list_user_sessions(user_ref: UserRef, auth_res: Annotated[Principal, Depends(authorize_user)], limit: PageLimit = 50, cursor: PageCursor = None):
     """A person's signed-in sessions. Platform administrators only."""
     require_platform_admin(auth_res)
     with Session(get_engine()) as session:
@@ -144,7 +142,7 @@ def _history(session: Session, principal: Principal, user_id: int, limit: int, c
 
 
 @router.get("/account/auth-events", response_model=PaginatedResponse[AuthEventRead], responses={422: {"description": "Invalid cursor"}})
-def list_account_auth_events(auth_res: Annotated[Principal, Depends(authorize_user)], limit: int = _LIMIT, cursor: str | None = _CURSOR):
+def list_account_auth_events(auth_res: Annotated[Principal, Depends(authorize_user)], limit: PageLimit = 50, cursor: PageCursor = None):
     """Your sign-in history, newest first: sign-ins, failed passwords and locks, password and login
     changes, keys and sessions ended, so you can spot activity that was not yours. Never an address.
     Kept CRUCIBLE_AUTH_EVENT_RETENTION_DAYS."""
@@ -153,7 +151,7 @@ def list_account_auth_events(auth_res: Annotated[Principal, Depends(authorize_us
 
 
 @router.get("/users/{user_ref}/auth-events", response_model=PaginatedResponse[AuthEventRead], responses={403: {"description": "Not a platform administrator"}, 422: {"description": "Invalid cursor"}})
-def list_user_auth_events(user_ref: UserRef, auth_res: Annotated[Principal, Depends(authorize_user)], limit: int = _LIMIT, cursor: str | None = _CURSOR):
+def list_user_auth_events(user_ref: UserRef, auth_res: Annotated[Principal, Depends(authorize_user)], limit: PageLimit = 50, cursor: PageCursor = None):
     """A person's sign-in history, as GET /account/auth-events shows their own. Platform administrators
     only; waiting accounts included."""
     require_platform_admin(auth_res)

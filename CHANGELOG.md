@@ -18,6 +18,10 @@
 - Workers register with kind `postprocessing`, each pipeline with its `parameters_schema` ([Workers](docs/workers.md)).
 - Postprocessing runs return `parameters_schema_hash` and `warnings` (`no_live_worker`, `queue_deferred`).
 
+### Fixed
+
+- An upgrade refused for files without a store stops before any 4.2 migration, so 4.1.x can still run `files assign-store`.
+
 ## [4.2.0] - 2026-12-01
 
 ### Upgrade notes

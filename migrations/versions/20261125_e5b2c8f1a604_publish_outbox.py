@@ -1,5 +1,5 @@
 """Record when an ingestion request or postprocessing run reached the message queue, so unsent work is sent again."""
-from alembic import op
+from alembic import context, op
 import sqlalchemy as sa
 
 revision = "e5b2c8f1a604"
@@ -11,6 +11,7 @@ TABLES = ("ingestionrequest", "postprocessingrun")
 
 
 def upgrade():
+    context.script.get_revision("f7a3d9c2b815").module.refuse_unready_files(op.get_bind())
     for table in TABLES:
         op.add_column(table, sa.Column("published_at", sa.DateTime(timezone=True), nullable=True))
         # Work from before this column was either sent or recorded as failed; none of it is sent again.

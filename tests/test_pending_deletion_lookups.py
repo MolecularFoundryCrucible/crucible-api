@@ -4,6 +4,7 @@ import pytest
 from sqlmodel import Session, select
 
 from app.tables import AccessGroup, AssociatedFile, Dataset, DatasetSampleLink, DeletionRequest, IngestionRequest, PostprocessingRun, Resource, ResourceACL, Sample, SampleLink, User, UserAccessGroupLink
+from tests.test_postprocessing import register_pipeline
 from app.utils.permissions import Role
 
 ME = "0000-0009-0000-0001"
@@ -104,6 +105,7 @@ def writer(records, db_engine, auth_as, monkeypatch):
             session.add(acl)
         me = session.exec(select(User).where(User.unique_id == ME)).one()
         session.add(UserAccessGroupLink(user_id=me.id, accessgroup_id=1, role="owner"))
+        register_pipeline(session, "rga_analysis")
         session.commit()
     auth_as(ME, groups=[("readers", 1, Role.OWNER)])
     return records

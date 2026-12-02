@@ -1,10 +1,12 @@
 import json
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 import pytest
 from sqlmodel import Session, select
 
-from app.tables import AccessGroup, Dataset, DeletionRequest, PostprocessingRun, Resource, ResourceACL, User
+from app.services.pipelines import NO_PARAMETERS, schema_hash
+from app.tables import AccessGroup, Dataset, DeletionRequest, PipelineRegistration, PostprocessingRun, Resource, ResourceACL, Sample, User
 from app.utils.permissions import Role
 
 ME = "0000-0005-0000-0001"
@@ -22,8 +24,17 @@ def datasets(db_engine):
             session.add(Dataset(unique_id=mfid, dataset_name=mfid))
             session.add(ResourceACL(mfid=mfid, accessgroup_id=1, read=True, write=True, permission=Role.ADMIN.db_value))
         session.add(DeletionRequest(resource_id="doomed", resource_type="dataset", requester_id=ME, status="pending"))
+        for name in PIPELINE_NAMES:
+            register_pipeline(session, name)
         session.commit()
     return db_engine
+
+
+PIPELINE_NAMES = ("carrier_segmentation", "insitu_aggregation", "rga_analysis", "mosaic_stitch")
+
+
+def register_pipeline(session, name, schema=NO_PARAMETERS, seen=None):
+    session.merge(PipelineRegistration(name=name, description=f"{name} pipeline", parameters_schema=schema, schema_hash=schema_hash(schema), last_seen_at=seen or datetime.now(timezone.utc)))
 
 
 @pytest.fixture
@@ -41,11 +52,75 @@ def as_member(auth_as, role, user=ME):
     auth_as(user, groups=[("proj", 1, role)])
 
 
-def test_lists_pipelines(client, auth_as):
+SAMPLE_MFIDS = {
+    "type": "object", "title": "Parameters",
+    "properties": {"sample_mfids": {"type": "object", "additionalProperties": {"type": "string", "format": "mfid", "x-crucible-record": "sample"}}},
+    "additionalProperties": False,
+}
+READABLE_SAMPLE, HIDDEN_SAMPLE = "06h2z0000000000000000000aa", "06h2z0000000000000000000bb"
+
+
+def register_worker(client, auth_as, capabilities, worker_id="pp-1"):
+    auth_as("pp-worker", is_service_account=True)
+    return client.put(f"/workers/{worker_id}", json={"kind": "postprocessing", "capabilities": capabilities})
+
+
+def test_pipelines_are_those_workers_registered(client, db_engine, auth_as):
+    registered = register_worker(client, auth_as, [
+        {"name": "insitu_aggregation", "description": "Aggregate spectra", "parameters_schema": SAMPLE_MFIDS},
+        {"name": "rga_analysis", "description": "RGA", "parameters_schema": {"type": "nonsense"}, "file_extensions": [".csv"]},
+        {"name": "Bad-Name"},
+    ]).json()
+    assert sorted((entry["name"], entry["field"]) for entry in registered["ignored"]) == [("Bad-Name", "name"), ("rga_analysis", "file_extensions"), ("rga_analysis", "parameters_schema")]
+    with Session(db_engine) as session:
+        register_pipeline(session, "mosaic_stitch", seen=datetime.now(timezone.utc) - timedelta(days=31))
+        session.commit()
     auth_as(STRANGER, groups=[])
     pipelines = {pipeline["name"]: pipeline for pipeline in client.get("/pipelines").json()}
-    assert set(pipelines) == {"carrier_segmentation", "insitu_aggregation", "rga_analysis", "mosaic_stitch"}
-    assert pipelines["rga_analysis"]["parameters_schema"]["additionalProperties"] is False
+    assert set(pipelines) == {"insitu_aggregation", "rga_analysis"}
+    assert (pipelines["insitu_aggregation"]["description"], pipelines["insitu_aggregation"]["parameters_schema"], pipelines["insitu_aggregation"]["live"]) == ("Aggregate spectra", SAMPLE_MFIDS, True)
+    assert pipelines["rga_analysis"]["parameters_schema"] == NO_PARAMETERS
+    assert client.post("/datasets/ds1/postprocess", json={"pipeline": "mosaic_stitch"}).json()["detail"]["code"] == "unknown_pipeline"
+
+
+@pytest.fixture
+def samples(datasets):
+    with Session(datasets) as session:
+        session.add(AccessGroup(id=2, group_name="other"))
+        for mfid, group in ((READABLE_SAMPLE, 1), (HIDDEN_SAMPLE, 2)):
+            session.add(Resource(mfid=mfid, resource_type="sample"))
+            session.add(Sample(unique_id=mfid, sample_name=mfid))
+            session.add(ResourceACL(mfid=mfid, accessgroup_id=group, read=True, write=False, permission=Role.VIEWER.db_value))
+        register_pipeline(session, "insitu_aggregation", SAMPLE_MFIDS)
+        session.commit()
+    return datasets
+
+
+@pytest.mark.parametrize("parameters, status, code", [
+    ({"sample_mfids": {"run_a": READABLE_SAMPLE}}, 202, None),
+    ({"sample_mfids": {"run_a": HIDDEN_SAMPLE}}, 422, "invalid_record_reference"),
+    ({"sample_mfids": {"run_a": "06h2z0000000000000000000cc"}}, 422, "invalid_record_reference"),
+    ({"sample_mfids": {"run_a": "not-an-mfid"}}, 422, "invalid_parameters"),
+    ({"sample_mfids": {"run_a": 3}}, 422, "invalid_parameters"),
+    ({"other": 1}, 422, "invalid_parameters"),
+])
+def test_parameters_follow_the_registered_schema(client, samples, auth_as, queue, parameters, status, code):
+    as_member(auth_as, Role.CONTRIBUTOR)
+    response = client.post("/datasets/ds1/postprocess", json={"pipeline": "insitu_aggregation", "parameters": parameters})
+    assert response.status_code == status, response.text
+    if code:
+        assert response.json()["detail"]["code"] == code
+        assert not runs(samples)
+    else:
+        assert (response.json()["parameters"], response.json()["parameters_schema_hash"]) == (parameters, schema_hash(SAMPLE_MFIDS))
+
+
+def test_a_run_warns_when_no_live_worker_offers_the_pipeline(client, datasets, auth_as, queue):
+    as_member(auth_as, Role.CONTRIBUTOR)
+    assert [w["code"] for w in client.post("/datasets/ds1/postprocess", json={"pipeline": "rga_analysis"}).json()["warnings"]] == ["no_live_worker"]
+    register_worker(client, auth_as, [{"name": "rga_analysis", "description": "RGA"}])
+    as_member(auth_as, Role.CONTRIBUTOR)
+    assert client.post("/datasets/ds1/postprocess", json={"pipeline": "rga_analysis"}).json()["warnings"] == []
 
 
 def test_contributor_queues_a_run(client, datasets, auth_as, queue):
@@ -57,6 +132,7 @@ def test_contributor_queues_a_run(client, datasets, auth_as, queue):
     assert body | {"requested_at": None, "run_id": None, "published_at": None} == {
         "run_id": None, "dataset_mfid": "ds1", "pipeline": "carrier_segmentation", "parameters": {}, "status": "requested",
         "error": None, "requested_by": ME, "requested_at": None, "started_at": None, "finished_at": None, "published_at": None,
+        "parameters_schema_hash": schema_hash(NO_PARAMETERS), "warnings": [{"code": "no_live_worker", "message": "No live postprocessing worker offers carrier_segmentation; the run waits in the queue until one does"}],
     }
     queue.assert_called_once()
     assert queue.call_args.kwargs["routing_key"] == "carrier-segmentation"

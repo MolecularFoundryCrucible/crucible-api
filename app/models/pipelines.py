@@ -8,14 +8,21 @@ PostprocessingRunStatus = Literal["requested", "running", "completed", "failed"]
 
 class PipelineRead(BaseModel):
     name: str
-    description: str
-    parameters_schema: dict[str, Any]
+    description: Optional[str] = None
+    parameters_schema: dict[str, Any] = Field(description="JSON Schema of the parameters, as the pipeline's workers last registered it. A string property with x-crucible-record (dataset or sample) names a record the requester must be able to read")
+    live: bool = Field(description="A live worker offers the pipeline now; runs are queued either way")
+    last_seen_at: UtcDatetime = Field(description="When a worker last registered the pipeline; it is no longer offered 30 days after")
+
+
+class PostprocessingWarning(BaseModel):
+    code: Literal["no_live_worker", "queue_deferred"]
+    message: str
 
 
 class PostprocessRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    pipeline: str = Field(description="Name of a pipeline from GET /pipelines.")
+    pipeline: str = Field(max_length=63, description="Name of a pipeline from GET /pipelines.")
     parameters: dict[str, Any] = Field(default_factory=dict, description="Pipeline parameters, validated against the pipeline's parameters_schema.")
 
 
@@ -33,6 +40,8 @@ class PostprocessingRunRead(BaseModel):
     started_at: Optional[UtcDatetime] = None
     finished_at: Optional[UtcDatetime] = None
     published_at: Optional[UtcDatetime] = Field(default=None, description="When the message queue took the run; null until then, while it is sent again automatically")
+    parameters_schema_hash: Optional[str] = Field(default=None, description="SHA-256 of the parameters schema the request was checked against")
+    warnings: list[PostprocessingWarning] = Field(default_factory=list, description="What stood in the way when the run was requested; it is queued either way: no_live_worker (no live worker offered the pipeline), queue_deferred (the message queue did not take it then; it is sent again automatically)")
 
 
 class PostprocessingRunUpdate(BaseModel):

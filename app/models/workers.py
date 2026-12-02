@@ -4,12 +4,13 @@ from typing import Annotated, Any, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.models.ingestion import INGESTION_CLASS_PATTERN
+from app.services.pipelines import NO_PARAMETERS, PIPELINE_NAME_PATTERN, schema_problem
 from app.models.timestamps import UtcDatetime
 
 WORKER_ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
 BUCKET_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,221}$"
 EXTENSION_PATTERN = r"^\.[A-Za-z0-9][A-Za-z0-9._-]{0,31}$"
-WorkerKind = Literal["ingestion"]
+WorkerKind = Literal["ingestion", "postprocessing"]
 
 
 MAX_DESCRIPTION = 2000
@@ -17,7 +18,7 @@ MAX_EXTENSIONS = 50
 
 
 class Capability(BaseModel):
-    """One thing a worker can do: for kind ingestion, an ingestor."""
+    """One thing a worker can do: for kind ingestion, an ingestor; for kind postprocessing, a pipeline."""
     name: str
     description: Optional[str] = None
     file_extensions: list[str] = Field(default_factory=list, description="File name endings it handles, with the leading dot, such as .mrc or .tar.gz; compared without case")
@@ -29,16 +30,22 @@ class IgnoredEntry(BaseModel):
     reason: str
 
 
-def clean_capabilities(raw: list[dict[str, Any]]) -> tuple[list[Capability], list[IgnoredEntry]]:
+FIELDS = {"ingestion": {"name", "description", "file_extensions"}, "postprocessing": {"name", "description", "parameters_schema"}}
+NAMES = {"ingestion": (INGESTION_CLASS_PATTERN, "ingestor"), "postprocessing": (PIPELINE_NAME_PATTERN, "pipeline")}
+
+
+def clean_capabilities(raw: list[dict[str, Any]], kind: str = "ingestion") -> tuple[list[Capability], list[IgnoredEntry], dict[str, dict]]:
     """Keep what is valid of each capability and report the rest, so one bad entry does not cost the
     worker its registration: a bad or repeated name drops that capability, a bad field only that field.
-    Extensions are lowercased and given their leading dot."""
-    kept, ignored, seen = [], [], set()
+    Extensions are lowercased and given their leading dot. Also returns each pipeline's parameters
+    schema by name: none sent means no parameters; an invalid one is left out."""
+    kept, ignored, seen, schemas = [], [], set(), {}
+    pattern, noun = NAMES[kind]
     for entry in raw:
         name = entry.get("name")
         label = name if isinstance(name, str) else None
-        if not isinstance(name, str) or not re.fullmatch(INGESTION_CLASS_PATTERN, name):
-            ignored.append(IgnoredEntry(name=label, field="name", reason="not a valid ingestor name"))
+        if not isinstance(name, str) or not re.fullmatch(pattern, name):
+            ignored.append(IgnoredEntry(name=label, field="name", reason=f"not a valid {noun} name"))
             continue
         if name in seen:
             ignored.append(IgnoredEntry(name=name, field="name", reason="listed more than once"))
@@ -52,7 +59,7 @@ def clean_capabilities(raw: list[dict[str, Any]]) -> tuple[list[Capability], lis
             ignored.append(IgnoredEntry(name=name, field="description", reason=f"longer than {MAX_DESCRIPTION} characters"))
             description = None
         extensions = set()
-        listed = entry.get("file_extensions") or []
+        listed = (entry.get("file_extensions") or []) if kind == "ingestion" else []
         if not isinstance(listed, list):
             ignored.append(IgnoredEntry(name=name, field="file_extensions", reason="not a list"))
             listed = []
@@ -66,10 +73,17 @@ def clean_capabilities(raw: list[dict[str, Any]]) -> tuple[list[Capability], lis
                 ignored.append(IgnoredEntry(name=name, field="file_extensions", reason=f"more than {MAX_EXTENSIONS}: {extension!r}"))
             else:
                 extensions.add(normal)
-        for key in sorted(set(entry) - {"name", "description", "file_extensions"}):
+        if kind == "postprocessing":
+            schema = entry.get("parameters_schema", NO_PARAMETERS)
+            problem = schema_problem(schema)
+            if problem is None:
+                schemas[name] = schema
+            else:
+                ignored.append(IgnoredEntry(name=name, field="parameters_schema", reason=problem))
+        for key in sorted(set(entry) - FIELDS[kind]):
             ignored.append(IgnoredEntry(name=name, field=key, reason="unknown field"))
         kept.append(Capability(name=name, description=description, file_extensions=sorted(extensions)))
-    return kept, ignored
+    return kept, ignored, schemas
 
 
 class IngestorDetail(BaseModel):

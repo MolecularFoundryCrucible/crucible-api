@@ -14,8 +14,9 @@ A worker sends `PUT /workers/{worker_id}` at startup and then every `heartbeat_s
 ```
 
 - `worker_id`: chosen by the worker and stable for one running instance, such as its hostname (the pod name in Kubernetes); 1 to 128 letters, digits, `_`, `.`, `:` or `-`, starting with a letter or digit. A live registration belongs to the account that made it: another account gets 409 `worker_id_taken` until it expires.
-- `kind`: `ingestion` today; other kinds, such as postprocessing, are added when their workers register.
+- `kind`: `ingestion` or `postprocessing`.
 - `capabilities`: for `ingestion`, the ingestors the worker runs (crucible-ingestion's selectable ingestors), at most 500, each with a unique `name`. `description` (up to 2000 characters) and `file_extensions` (file name endings with the leading dot, such as `.mrc` or `.tar.gz`, compared without case) are optional and filled in as ingestors declare them. Bad metadata never costs a worker its registration: an extension without its dot gets one, a bad extension or an overlong description is left out, a bad or repeated name drops that capability, and the response lists everything left out in `ignored` (`name`, `field`, `reason`) for the worker to log. Only a malformed request (an unknown `kind`, wrong types, more than 500 capabilities) is refused with 422.
+- `capabilities` for `postprocessing`: the pipelines the worker runs, each with a `name` (`^[a-z][a-z0-9_]{0,62}$`), a `description`, and its `parameters_schema`: the JSON Schema (Draft 2020-12, at most 64 KB, only local `$ref`) of its parameters, such as a pydantic model's `model_json_schema()`. No schema means the pipeline takes no parameters; an invalid one is listed in `ignored` and the previous one is kept. A string parameter that names a record carries `"x-crucible-record": "dataset"` or `"sample"` (and `"format": "mfid"`), at any depth.
 - `buckets`: the buckets the worker can read, at most 50. The API maps them to its stores (`store_ids` in the listings).
 - `worker_version` and `package_version`: the worker's version and, for `ingestion`, crucible-ingestion's.
 
@@ -24,6 +25,8 @@ Registration needs a service account, of any platform role; a person's key is re
 ## What the API does with it
 
 - `GET /ingestors` lists the names of live ingestion workers' ingestors, sorted. `GET /ingestors/details` adds each one's description and file extensions; with `?file_name=scan.mrc` it returns only the ingestors whose extensions match, as suggestions for that file. When workers describe the same ingestor differently, as in a rollout, the most recently seen one wins. Both are empty when ingestion is disabled or no worker is live.
+- `GET /pipelines` lists every pipeline a postprocessing worker registered in the last 30 days, with the description and `parameters_schema` last registered, `live` (a live worker offers it now) and `last_seen_at`. A pipeline is added by deploying its worker and the queue binding in the worker's topology file; the API needs no change.
+- `POST /datasets/{dataset_mfid}/postprocess` accepts a listed pipeline, live or not, and checks the parameters against its schema (422 `invalid_parameters`, with each error's `path` and `message`) and that every record they name is one the caller can read (422 `invalid_record_reference`, the same for a missing record). The run records the schema's SHA-256 as `parameters_schema_hash`, and keeps `warnings`: `no_live_worker` and `queue_deferred`, logged as `postprocessing_warning`. The parameters are sent as given; the worker validates them again and reports a run it cannot accept as failed.
 - `GET /workers` lists the registrations kept, live or not, sorted by `worker_id` (filter with `?kind=ingestion` and `?live=true` or `false`), with their versions and stores. Administrators and support may read it.
 - `POST /files/{file_id}/ingest` with `status=requested` still queues the request, and returns `warnings`: `no_live_worker` when no live worker offers the named ingestor (or none is live, when no ingestor is named), and `store_not_read` when no live worker reads the file's bucket. The request keeps them, with `queue_deferred` when the message queue did not take it at once, so `GET /ingestion_requests/{id}` shows them later, and the API logs each one as `ingest_warning request=<id> code=<code>`.
 
@@ -41,8 +44,8 @@ Where the API publishes depends on `RMQ_EXCHANGE`, which is unset or `crucible` 
 
 | `RMQ_EXCHANGE` | Ingestion | Postprocessing |
 |---|---|---|
-| unset | default exchange, key `ingestion-<RMQ_ROUTING_SUFFIX>-<tier>` | default exchange, key the pipeline's routing name |
-| `crucible` | `crucible.ingestion`, key the tier (`small`, `medium`, `large`) | `crucible.postprocessing`, key the pipeline's routing name |
+| unset | default exchange, key `ingestion-<RMQ_ROUTING_SUFFIX>-<tier>` | default exchange, key the pipeline name with `-` for `_` |
+| `crucible` | `crucible.ingestion`, key the tier (`small`, `medium`, `large`) | `crucible.postprocessing`, key the pipeline name with `-` for `_` |
 
 With the exchanges, the API declares nothing at run time. Its topology is `10-crucible-api.json` in `/usr/share/crucible/rabbitmq/` of the image (`rabbitmq/` in this repository): the two exchanges, as a RabbitMQ definitions document. Each worker image ships its own file (`50-<worker>.json`) with its quorum queues, their `.failed` queues and its bindings, and the deployment adds `00-<deployment>.json` with the vhost, users, permissions and policies. A broker loading a directory imports the files one by one in name order, so the prefixes matter, and the deployment's `00-` file must create the vhost first (a broker loading definitions at boot creates none); a deployment may instead merge them into one document. An environment moves to the exchanges by deploying that topology and then setting `RMQ_EXCHANGE`; unsetting it returns to the queue names.
 

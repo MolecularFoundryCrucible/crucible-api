@@ -8,7 +8,8 @@ from sqlmodel import Session, select
 from app.config import get_settings
 from app.models.ingestion import IngestWarning
 from app.models.workers import IngestorDetail, WorkerRead, WorkerRegister, WorkerRegistered, clean_capabilities
-from app.tables import Worker
+from app.services.pipelines import NO_PARAMETERS, RETAIN as PIPELINE_RETAIN, schema_hash
+from app.tables import PipelineRegistration, Worker
 
 TTL = timedelta(minutes=10)
 HEARTBEAT = timedelta(minutes=2, seconds=30)
@@ -35,7 +36,7 @@ def _read(row: Worker) -> WorkerRead:
 def register(engine, principal, worker_id: str, body: WorkerRegister) -> WorkerRegistered:
     """Create or renew a registration. A live worker id belongs to the account that registered it;
     an expired one may be taken over. Registrations unseen for RETAIN are removed."""
-    kept, ignored = clean_capabilities(body.capabilities)
+    kept, ignored, schemas = clean_capabilities(body.capabilities, body.kind)
     for attempt in range(2):
         with Session(engine) as session:
             current = now()
@@ -52,6 +53,8 @@ def register(engine, principal, worker_id: str, body: WorkerRegister) -> WorkerR
             row.kind, row.capabilities, row.buckets = body.kind, [capability.model_dump() for capability in kept], list(body.buckets)
             row.worker_version, row.package_version, row.last_seen_at = body.worker_version, body.package_version, current
             session.add(row)
+            if body.kind == "postprocessing":
+                _record_pipelines(session, kept, schemas, current)
             try:
                 session.commit()
             except IntegrityError:
@@ -60,6 +63,32 @@ def register(engine, principal, worker_id: str, body: WorkerRegister) -> WorkerR
                 continue
             session.refresh(row)
             return WorkerRegistered(**_read(row).model_dump(), heartbeat_seconds=int(HEARTBEAT.total_seconds()), ignored=ignored)
+
+
+def _record_pipelines(session: Session, kept, schemas: dict[str, dict], current: datetime) -> None:
+    """Keep each pipeline as last registered. A schema the worker sent invalid leaves the previous one in place."""
+    for capability in kept:
+        row = session.get(PipelineRegistration, capability.name)
+        if row is None:
+            row = PipelineRegistration(name=capability.name, parameters_schema=NO_PARAMETERS, schema_hash=schema_hash(NO_PARAMETERS), last_seen_at=current)
+        if capability.name in schemas and schema_hash(schemas[capability.name]) != row.schema_hash:
+            row.parameters_schema, row.schema_hash = schemas[capability.name], schema_hash(schemas[capability.name])
+        row.description, row.last_seen_at = capability.description, current
+        session.add(row)
+
+
+def live_pipelines(session: Session) -> set[str]:
+    return set(capabilities(session, "postprocessing"))
+
+
+def pipelines(session: Session) -> list[PipelineRegistration]:
+    """The pipelines a worker registered within RETAIN of now, by name."""
+    return list(session.exec(select(PipelineRegistration).where(PipelineRegistration.last_seen_at > now() - PIPELINE_RETAIN).order_by(PipelineRegistration.name)).all())
+
+
+def pipeline(session: Session, name: str) -> PipelineRegistration | None:
+    row = session.get(PipelineRegistration, name)
+    return row if row is not None and _utc(row.last_seen_at) > now() - PIPELINE_RETAIN else None
 
 
 def deregister(engine, worker_id: str) -> None:

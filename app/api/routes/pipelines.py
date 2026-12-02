@@ -4,19 +4,19 @@ import logging
 from typing import Annotated, List, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
-from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.api.dependencies import get_engine
 from app.api.path_params import DatasetMfid
 from app.config import require_feature
-from app.general_utils import get_utc_datetime
-from app.tables import Dataset, PostprocessingRun
+from app.general_utils import get_utc_datetime, is_valid_mfid
+from app.tables import Dataset, PostprocessingRun, Sample
 from app.models.pagination import PaginatedResponse
 from app.models.pipelines import PipelineRead, PostprocessingRunRead, PostprocessingRunStatus, PostprocessingRunUpdate, PostprocessRequest
 from app.services import outbox
-from app.services.pipelines import PIPELINES
+from app.services import workers
+from app.services.pipelines import parameter_errors, record_references
 from app.utils.auth_utils import authorize_user, is_caller, permission_filter, require_permission
 from app.utils.permissions import Permission, Principal
 from app.utils.sql_utils import assert_not_pending_deletion, deletion_filter_for, offset_page, select_active, select_readable
@@ -29,11 +29,13 @@ FINISHED = {"completed", "failed"}
 
 @router.get("/pipelines", response_model=List[PipelineRead])
 def list_pipelines(auth_res: Annotated[Principal, Depends(authorize_user)]):
-    '''List the pipelines that can postprocess a dataset, with the parameters each accepts.'''
-    return [
-        PipelineRead(name=pipeline.name, description=pipeline.description, parameters_schema=pipeline.parameters.model_json_schema())
-        for pipeline in PIPELINES.values()
-    ]
+    '''List the pipelines that can postprocess a dataset: those a postprocessing worker registered in the last 30 days, with the parameters each accepts and whether a worker offers it now.'''
+    with Session(get_engine()) as session:
+        live = workers.live_pipelines(session)
+        return [
+            PipelineRead(name=row.name, description=row.description, parameters_schema=row.parameters_schema, live=row.name in live, last_seen_at=row.last_seen_at)
+            for row in workers.pipelines(session)
+        ]
 
 
 # Runs recorded as failed when the broker refused them, before runs were sent again automatically.
@@ -46,7 +48,25 @@ def _queue(session, run: PostprocessingRun) -> PostprocessingRun:
     if outbox.publish(get_engine(), PostprocessingRun, run.id):
         logger.info("postprocessing_run_requested run=%s pipeline=%s dataset=%s", run.id, run.pipeline, run.dataset_mfid)
     session.refresh(run)
+    if run.published_at is None and not any(warning["code"] == "queue_deferred" for warning in run.warnings):
+        _warn(run, "queue_deferred", "The message queue did not take the run now; it is sent again automatically")
+        session.add(run)
+        session.commit()
+        session.refresh(run)
     return run
+
+
+def _warn(run: PostprocessingRun, code: str, message: str) -> None:
+    run.warnings = [*run.warnings, {"code": code, "message": message}]
+    if run.id is not None:
+        logger.warning("postprocessing_warning run=%s code=%s pipeline=%s", run.id, code, run.pipeline)
+
+
+def _check_references(session, principal: Principal, schema: dict, parameters: dict) -> None:
+    for path, record, value in record_references(schema, parameters):
+        model = Dataset if record == "dataset" else Sample
+        if not is_valid_mfid(value) or session.exec(select_readable(model, value, model.id, principal=principal)).one_or_none() is None:
+            raise HTTPException(status_code=422, detail={"code": "invalid_record_reference", "path": path, "record": record, "message": f"No readable {record} {value!r}"})
 
 
 def _replay(session, run: PostprocessingRun, fingerprint: str) -> PostprocessingRun:
@@ -64,16 +84,15 @@ def _replay(session, run: PostprocessingRun, fingerprint: str) -> Postprocessing
 
 def start_postprocessing_run(principal: Principal, dataset_mfid: str, pipeline_name: str, parameters: dict, idempotency_key: Optional[str] = None) -> PostprocessingRun:
     require_feature("ingestion")
-    pipeline = PIPELINES.get(pipeline_name)
-    if pipeline is None:
-        raise HTTPException(status_code=422, detail={"code": "unknown_pipeline", "message": f"Unknown pipeline '{pipeline_name}'", "pipelines": sorted(PIPELINES)})
-    try:
-        parameters = pipeline.parameters.model_validate(parameters).model_dump(mode="json", exclude_none=True)
-    except ValidationError as error:
-        raise HTTPException(status_code=422, detail={"code": "invalid_parameters", "errors": json.loads(error.json(include_url=False))}) from None
-    fingerprint = hashlib.sha256(json.dumps({"pipeline": pipeline.name, "parameters": parameters}, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-
     with Session(get_engine()) as session:
+        pipeline = workers.pipeline(session, pipeline_name)
+        if pipeline is None:
+            known = [row.name for row in workers.pipelines(session)]
+            raise HTTPException(status_code=422, detail={"code": "unknown_pipeline", "message": f"Unknown pipeline '{pipeline_name}'", "pipelines": known})
+        errors = parameter_errors(pipeline.parameters_schema, parameters)
+        if errors:
+            raise HTTPException(status_code=422, detail={"code": "invalid_parameters", "errors": errors})
+        fingerprint = hashlib.sha256(json.dumps({"pipeline": pipeline.name, "parameters": parameters}, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         dataset = session.exec(select_readable(Dataset, dataset_mfid, principal=principal)).one_or_none()
         if dataset is None:
             raise HTTPException(status_code=404, detail="Dataset not found")
@@ -89,8 +108,12 @@ def start_postprocessing_run(principal: Principal, dataset_mfid: str, pipeline_n
 
         if idempotency_key is not None and (existing := previous()) is not None:
             return _replay(session, existing, fingerprint)
+        _check_references(session, principal, pipeline.parameters_schema, parameters)
         run = PostprocessingRun(dataset_mfid=dataset.unique_id, pipeline=pipeline.name, parameters=parameters, requested_by=principal.user_id,
-                                requested_by_user_id=principal.internal_user_id, requested_at=get_utc_datetime(), idempotency_key=idempotency_key, request_fingerprint=fingerprint)
+                                requested_by_user_id=principal.internal_user_id, requested_at=get_utc_datetime(), idempotency_key=idempotency_key, request_fingerprint=fingerprint,
+                                parameters_schema_hash=pipeline.schema_hash)
+        if pipeline.name not in workers.live_pipelines(session):
+            _warn(run, "no_live_worker", f"No live postprocessing worker offers {pipeline.name}; the run waits in the queue until one does")
         session.add(run)
         try:
             session.commit()
@@ -101,6 +124,8 @@ def start_postprocessing_run(principal: Principal, dataset_mfid: str, pipeline_n
                 raise
             return _replay(session, existing, fingerprint)
         session.refresh(run)
+        for warning in run.warnings:
+            logger.warning("postprocessing_warning run=%s code=%s pipeline=%s", run.id, warning["code"], run.pipeline)
         return _queue(session, run)
 
 
@@ -108,7 +133,7 @@ def start_postprocessing_run(principal: Principal, dataset_mfid: str, pipeline_n
              responses={404: {"description": "Dataset not found or not readable"},
                         403: {"description": "Caller is below contributor on the dataset"},
                         409: {"description": "The dataset has an active deletion request (`pending_deletion`), or the Idempotency-Key was already used for a different pipeline or parameters (`idempotency_key_reused`)"},
-                        422: {"description": "Unknown pipeline (`unknown_pipeline`) or invalid parameters (`invalid_parameters`)"},
+                        422: {"description": "Unknown pipeline (`unknown_pipeline`), parameters that do not match its schema (`invalid_parameters`), or a parameter naming a dataset or sample the caller cannot read (`invalid_record_reference`)"},
                         501: {"description": "Postprocessing is not enabled on this server (`feature_disabled`)"}})
 def postprocess_dataset(dataset_mfid: DatasetMfid, body: PostprocessRequest, auth_res: Annotated[Principal, Depends(authorize_user)],
                         idempotency_key: Annotated[Optional[str], Header(min_length=1, max_length=128, description="Retries with the same key return the original run instead of starting another.")] = None):

@@ -814,6 +814,19 @@ class PostprocessingRun(SQLModel, table=True):
     idempotency_key: Optional[str] = Field(default=None, max_length=128)
     request_fingerprint: Optional[str] = Field(default=None, max_length=64)
     published_at: Optional[datetime] = Field(default=None, sa_type=DateTime(timezone=True))
+    parameters_schema_hash: Optional[str] = Field(default=None, max_length=64)
+    warnings: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON().with_variant(JSONB(), "postgresql"), nullable=False, server_default=text("'[]'")))
+
+
+class PipelineRegistration(SQLModel, table=True):
+    """A pipeline as its workers last registered it; offered until RETAIN in app.services.pipelines after last_seen_at."""
+    __tablename__ = "pipelines"
+
+    name: str = Field(sa_column=Column(String, primary_key=True))
+    description: Optional[str] = Field(default=None, sa_type=Text)
+    parameters_schema: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON().with_variant(JSONB(), "postgresql"), nullable=False))
+    schema_hash: str = Field(max_length=64)
+    last_seen_at: datetime = Field(sa_type=DateTime(timezone=True))
 
 
 FILE_VERSION_REASONS = ("replaced", "deleted")

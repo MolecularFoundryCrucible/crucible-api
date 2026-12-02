@@ -2,6 +2,7 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 from app.models.timestamps import UtcDatetime
+from app.services.pipelines import PIPELINE_NAME_PATTERN
 
 PostprocessingRunStatus = Literal["requested", "running", "completed", "failed"]
 
@@ -22,7 +23,7 @@ class PostprocessingWarning(BaseModel):
 class PostprocessRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    pipeline: str = Field(max_length=63, description="Name of a pipeline from GET /pipelines.")
+    pipeline: str = Field(pattern=PIPELINE_NAME_PATTERN, description="Name of a pipeline from GET /pipelines.")
     parameters: dict[str, Any] = Field(default_factory=dict, description="Pipeline parameters, validated against the pipeline's parameters_schema.")
 
 

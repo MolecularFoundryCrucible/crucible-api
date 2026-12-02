@@ -28,7 +28,8 @@ NO_PARAMETERS = NoParameters.model_json_schema()
 MAX_SCHEMA_BYTES = 64 * 1024
 RECORD_KEY = "x-crucible-record"
 RECORD_TYPES = ("dataset", "sample")
-MAX_DEPTH = 128
+# The record check stops here; schemas are refused well before it (MAX_SCHEMA_NESTING).
+MAX_PARAMETER_DEPTH = 128
 
 FORMATS = FormatChecker()
 
@@ -58,19 +59,7 @@ KEYWORDS = {
 MAP_KEYWORDS = ("properties", "$defs")
 ONE_KEYWORDS = ("additionalProperties", "items")
 LIST_KEYWORDS = ("prefixItems", "anyOf", "oneOf", "allOf")
-MAX_SCHEMA_DEPTH = 32
-
-
-def _subschemas(node):
-    for keyword in MAP_KEYWORDS:
-        if isinstance(node.get(keyword), dict):
-            yield from node[keyword].values()
-    for keyword in ONE_KEYWORDS:
-        if isinstance(node.get(keyword), (dict, bool)):
-            yield node[keyword]
-    for keyword in LIST_KEYWORDS:
-        if isinstance(node.get(keyword), list):
-            yield from node[keyword]
+MAX_SCHEMA_NESTING = 32
 
 
 def _definition(reference: str) -> str | None:
@@ -79,14 +68,20 @@ def _definition(reference: str) -> str | None:
     return name if name and "/" not in name and "~" not in name else None
 
 
+class _Refused(Exception):
+    pass
+
+
 def _structure_problem(schema: dict) -> str | None:
+    """Nesting counts across $ref: a definition's depth adds to the depth of every place that uses it."""
     definitions = schema.get("$defs") if isinstance(schema.get("$defs"), dict) else {}
-    uses = {}
+    deepest, uses = {}, {}
     stack = [(schema, 0, None)]
     while stack:
         node, depth, owner = stack.pop()
-        if depth > MAX_SCHEMA_DEPTH:
-            return f"nested deeper than {MAX_SCHEMA_DEPTH} levels"
+        if depth > MAX_SCHEMA_NESTING:
+            return f"nested deeper than {MAX_SCHEMA_NESTING} levels"
+        deepest[owner] = max(deepest.get(owner, 0), depth)
         if isinstance(node, bool):
             continue
         if not isinstance(node, dict):
@@ -98,34 +93,39 @@ def _structure_problem(schema: dict) -> str | None:
             target = _definition(node["$ref"]) if isinstance(node["$ref"], str) else None
             if target is None or target not in definitions:
                 return f"$ref must name an entry of $defs: {node['$ref']!r}"
-            uses.setdefault(owner, set()).add(target)
+            uses.setdefault(owner, []).append((depth, target))
         if RECORD_KEY in node and (node[RECORD_KEY] not in RECORD_TYPES or node.get("type") != "string"):
             return f"{RECORD_KEY} must be one of {', '.join(RECORD_TYPES)}, on a string"
         for keyword in MAP_KEYWORDS:
             if isinstance(node.get(keyword), dict):
                 for key, child in node[keyword].items():
-                    stack.append((child, depth + 1, key if keyword == "$defs" and node is schema else owner))
+                    stack.append((child, 0, key) if keyword == "$defs" and node is schema else (child, depth + 1, owner))
         for keyword in ONE_KEYWORDS:
             if isinstance(node.get(keyword), (dict, bool)):
                 stack.append((node[keyword], depth + 1, owner))
         for keyword in LIST_KEYWORDS:
             for child in node.get(keyword) or []:
                 stack.append((child, depth + 1, owner))
-    visiting, done = set(), set()
+    nesting, visiting = {}, set()
 
-    def cyclic(name):
-        if name in done:
-            return False
+    def nested(name, above):
+        if name in nesting:
+            return nesting[name]
         if name in visiting:
-            return True
+            raise _Refused("recursive schemas are not supported")
+        if above > MAX_SCHEMA_NESTING:
+            raise _Refused(f"nested deeper than {MAX_SCHEMA_NESTING} levels once $ref is followed")
         visiting.add(name)
-        found = any(cyclic(target) for target in uses.get(name, ()))
+        found = max([deepest.get(name, 0), *(depth + 1 + nested(target, above + depth + 1) for depth, target in uses.get(name, ()))])
         visiting.discard(name)
-        done.add(name)
+        nesting[name] = found
         return found
 
-    if any(cyclic(name) for name in list(uses)):
-        return "recursive schemas are not supported"
+    try:
+        if max(nested(name, 0) for name in [None, *definitions]) > MAX_SCHEMA_NESTING:
+            return f"nested deeper than {MAX_SCHEMA_NESTING} levels once $ref is followed"
+    except _Refused as refused:
+        return str(refused)
     return None
 
 
@@ -134,13 +134,13 @@ def schema_problem(schema) -> str | None:
     accepted, so every x-crucible-record a request can reach is checked."""
     if not isinstance(schema, dict):
         return "not an object"
-    problem = _structure_problem(schema)
-    if problem:
-        return problem
-    if len(canonical(schema).encode()) > MAX_SCHEMA_BYTES:
-        return f"larger than {MAX_SCHEMA_BYTES // 1024} KB"
     try:
+        if len(canonical(schema).encode()) > MAX_SCHEMA_BYTES:
+            return f"larger than {MAX_SCHEMA_BYTES // 1024} KB"
         Draft202012Validator.check_schema(schema)
+        problem = _structure_problem(schema)
+        if problem:
+            return problem
         parameter_errors(schema, {})
     except SchemaError as error:
         return f"not a valid JSON Schema: {error.message}"
@@ -161,7 +161,7 @@ def record_references(schema: dict[str, Any], parameters: dict[str, Any]) -> lis
     found = {}
 
     def resolve(node):
-        for _ in range(MAX_DEPTH):
+        for _ in range(MAX_PARAMETER_DEPTH):
             reference = node.get("$ref") if isinstance(node, dict) else None
             if not (isinstance(reference, str) and reference.startswith("#")):
                 return node
@@ -172,7 +172,7 @@ def record_references(schema: dict[str, Any], parameters: dict[str, Any]) -> lis
         return node
 
     def walk(node, value, path, depth):
-        if depth > MAX_DEPTH:
+        if depth > MAX_PARAMETER_DEPTH:
             raise ValueError("parameters nested too deeply")
         node = resolve(node)
         if not isinstance(node, dict):

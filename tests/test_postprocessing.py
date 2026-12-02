@@ -122,12 +122,18 @@ def test_only_admin_service_accounts_register_postprocessing_workers(client, aut
     assert client.put("/workers/pp-1", json={"kind": "postprocessing", "capabilities": [{"name": "pipeline_b"}]}).status_code == 403
 
 
+def nested(levels, leaf):
+    return leaf if levels == 0 else {"type": "object", "properties": {"a": nested(levels - 1, leaf)}}
+
+
 @pytest.mark.parametrize("schema, reason", [
     ({"type": "object", "patternProperties": {"^g": {"type": "string", "x-crucible-record": "sample"}}}, "patternProperties"),
     ({"type": "object", "properties": {"s": {"x-crucible-record": "sample"}}}, "on a string"),
     ({"$defs": {"N": {"type": "object", "properties": {"child": {"anyOf": [{"$ref": "#/$defs/N"}, {"type": "null"}]}}}}, "$ref": "#/$defs/N"}, "recursive"),
     ({"$ref": "#"}, "$defs"),
     ({"type": "string", "pattern": "^(a+)+$"}, "pattern"),
+    ({"$defs": {"A": nested(20, {"$ref": "#/$defs/B"}), "B": nested(20, {"type": "string"})}, "$ref": "#/$defs/A"}, "once $ref is followed"),
+    ({"type": "object", "anyOf": {"type": "string"}}, "not a valid JSON Schema"),
 ])
 def test_schemas_the_record_check_cannot_follow_are_refused(client, auth_as, schema, reason):
     ignored = register_worker(client, auth_as, [{"name": "pipeline_b", "parameters_schema": schema}]).json()["ignored"]

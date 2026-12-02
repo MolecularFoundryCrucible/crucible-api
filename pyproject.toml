@@ -44,6 +44,7 @@ dependencies = [
     "anyascii>=0.3.3",
     "email-validator>=2.2",
     "uvicorn-worker>=0.4.0",
+    "jsonschema>=4.23",
 ]
 
 [tool.uv]

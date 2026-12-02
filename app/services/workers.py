@@ -8,38 +8,29 @@ from sqlmodel import Session, select
 from app.config import get_settings
 from app.models.ingestion import IngestWarning
 from app.models.workers import IngestorDetail, WorkerRead, WorkerRegister, WorkerRegistered, clean_capabilities
-from app.tables import Worker
+from app.services.pipelines import NO_PARAMETERS, PIPELINE_RETAIN, schema_hash
+from app.tables import PipelineRegistration, Worker
 
 TTL = timedelta(minutes=10)
 HEARTBEAT = timedelta(minutes=2, seconds=30)
-RETAIN = timedelta(days=1)
+WORKER_RETAIN = timedelta(days=1)
 
 
 def now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _utc(value: datetime) -> datetime:
-    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
-
-
-def _live(row: Worker) -> bool:
-    return _utc(row.last_seen_at) > now() - TTL
-
-
-def _read(row: Worker) -> WorkerRead:
-    stores = sorted(store.id for store in get_settings().storage.stores if store.bucket in row.buckets)
-    return WorkerRead(worker_id=row.worker_id, kind=row.kind, capabilities=row.capabilities, buckets=row.buckets, store_ids=stores, worker_version=row.worker_version, package_version=row.package_version, registered_at=row.registered_at, last_seen_at=row.last_seen_at, expires_at=_utc(row.last_seen_at) + TTL, live=_live(row))
-
-
 def register(engine, principal, worker_id: str, body: WorkerRegister) -> WorkerRegistered:
     """Create or renew a registration. A live worker id belongs to the account that registered it;
-    an expired one may be taken over. Registrations unseen for RETAIN are removed."""
-    kept, ignored = clean_capabilities(body.capabilities)
+    an expired one may be taken over. Registrations unseen for WORKER_RETAIN are removed."""
+    kept, ignored, schemas = clean_capabilities(body.capabilities, body.kind)
+    for capability in kept:
+        if capability.name in schemas:
+            capability.parameters_schema_hash = schema_hash(schemas[capability.name])
     for attempt in range(2):
         with Session(engine) as session:
             current = now()
-            session.execute(delete(Worker).where(Worker.last_seen_at < current - RETAIN, Worker.worker_id != worker_id))
+            session.execute(delete(Worker).where(Worker.last_seen_at < current - WORKER_RETAIN, Worker.worker_id != worker_id))
             row = session.exec(select(Worker).where(Worker.worker_id == worker_id).with_for_update()).one_or_none()
             if row is not None and row.registered_by != principal.user_id:
                 if _live(row):
@@ -52,6 +43,8 @@ def register(engine, principal, worker_id: str, body: WorkerRegister) -> WorkerR
             row.kind, row.capabilities, row.buckets = body.kind, [capability.model_dump() for capability in kept], list(body.buckets)
             row.worker_version, row.package_version, row.last_seen_at = body.worker_version, body.package_version, current
             session.add(row)
+            if body.kind == "postprocessing":
+                _record_pipelines(session, worker_id, kept, schemas, current)
             try:
                 session.commit()
             except IntegrityError:
@@ -62,18 +55,24 @@ def register(engine, principal, worker_id: str, body: WorkerRegister) -> WorkerR
             return WorkerRegistered(**_read(row).model_dump(), heartbeat_seconds=int(HEARTBEAT.total_seconds()), ignored=ignored)
 
 
+def live_pipelines(session: Session) -> set[str]:
+    return set(capabilities(session, "postprocessing"))
+
+
+def pipelines(session: Session) -> list[PipelineRegistration]:
+    """The pipelines a worker registered within PIPELINE_RETAIN of now, by name."""
+    return list(session.exec(select(PipelineRegistration).where(PipelineRegistration.last_seen_at > now() - PIPELINE_RETAIN).order_by(PipelineRegistration.name)).all())
+
+
+def pipeline(session: Session, name: str) -> PipelineRegistration | None:
+    row = session.get(PipelineRegistration, name)
+    return row if row is not None and _utc(row.last_seen_at) > now() - PIPELINE_RETAIN else None
+
+
 def deregister(engine, worker_id: str) -> None:
     with Session(engine) as session:
         session.execute(delete(Worker).where(Worker.worker_id == worker_id))
         session.commit()
-
-
-def _live_rows(session: Session, kind: str) -> list[Worker]:
-    return list(session.exec(select(Worker).where(Worker.kind == kind, Worker.last_seen_at > now() - TTL).order_by(Worker.last_seen_at)).all())
-
-
-def _names(row: Worker) -> set[str]:
-    return {capability["name"] for capability in row.capabilities}
 
 
 def capabilities(session: Session, kind: str) -> list[str]:
@@ -116,3 +115,50 @@ def ingest_warnings(session: Session, ingestion_class: str | None, bucket: str |
     if rows and bucket and not any(bucket in row.buckets for row in rows):
         warnings.append(IngestWarning(code="store_not_read", bucket=bucket, message=f"No live ingestion worker reads bucket {bucket}"))
     return warnings
+
+
+def _utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
+
+
+def _live(row: Worker) -> bool:
+    return _utc(row.last_seen_at) > now() - TTL
+
+
+def _read(row: Worker) -> WorkerRead:
+    stores = sorted(store.id for store in get_settings().storage.stores if store.bucket in row.buckets)
+    return WorkerRead(worker_id=row.worker_id, kind=row.kind, capabilities=row.capabilities, buckets=row.buckets, store_ids=stores, worker_version=row.worker_version, package_version=row.package_version, registered_at=row.registered_at, last_seen_at=row.last_seen_at, expires_at=_utc(row.last_seen_at) + TTL, live=_live(row))
+
+
+def _offered_by_others(session: Session, worker_id: str, name: str, digest: str) -> bool:
+    return any(
+        capability["name"] == name and capability.get("parameters_schema_hash") == digest
+        for row in _live_rows(session, "postprocessing") if row.worker_id != worker_id
+        for capability in row.capabilities
+    )
+
+
+def _record_pipelines(session: Session, worker_id: str, kept, schemas: dict[str, dict], current: datetime) -> None:
+    """Keep each pipeline as registered. A new schema replaces the stored one only once no other live worker
+    still offers the stored one, so a rollout switches once, when the last old worker is gone. An invalid
+    schema or a missing description leaves the stored one in place. Rows are taken in name order, so
+    concurrent registrations lock them in the same order."""
+    for capability in sorted(kept, key=lambda capability: capability.name):
+        row = session.exec(select(PipelineRegistration).where(PipelineRegistration.name == capability.name).with_for_update()).one_or_none()
+        if row is None:
+            schema = schemas.get(capability.name, NO_PARAMETERS)
+            row = PipelineRegistration(name=capability.name, parameters_schema=schema, schema_hash=schema_hash(schema), last_seen_at=current)
+        elif capability.parameters_schema_hash not in (None, row.schema_hash) and not _offered_by_others(session, worker_id, row.name, row.schema_hash):
+            row.parameters_schema, row.schema_hash = schemas[capability.name], capability.parameters_schema_hash
+        if capability.description is not None:
+            row.description = capability.description
+        row.last_seen_at = current
+        session.add(row)
+
+
+def _live_rows(session: Session, kind: str) -> list[Worker]:
+    return list(session.exec(select(Worker).where(Worker.kind == kind, Worker.last_seen_at > now() - TTL).order_by(Worker.last_seen_at)).all())
+
+
+def _names(row: Worker) -> set[str]:
+    return {capability["name"] for capability in row.capabilities}

@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 from sqlmodel import Session, select
 
 from app.config import get_secret, get_settings
-from app.services.pipelines import PIPELINES
+from app.services.pipelines import routing_key
 from app.tables import AssociatedFile, IngestionRequest, PostprocessingRun
 from app.utils.rmq_utils import get_ingestion_tier, send_pika_message
 
@@ -53,11 +53,9 @@ def _ingestion_message(session: Session, request: IngestionRequest):
 
 
 def _run_message(session: Session, run: PostprocessingRun):
-    pipeline = PIPELINES.get(run.pipeline)
-    if pipeline is None:
-        return None
+    key = routing_key(run.pipeline)
     body = {"run_id": run.id, "dataset_mfid": run.dataset_mfid, "dsid": run.dataset_mfid, "pipeline": run.pipeline, "parameters": run.parameters, "requested_by": run.requested_by}
-    return _route("postprocessing", pipeline.routing_key, lambda: pipeline.routing_key), f"postprocessing-run:{run.id}", "crucible.postprocessing.requested.v1", json.dumps(body)
+    return _route("postprocessing", key, lambda: key), f"postprocessing-run:{run.id}", "crucible.postprocessing.requested.v1", json.dumps(body)
 
 
 MESSAGES = {IngestionRequest: _ingestion_message, PostprocessingRun: _run_message}

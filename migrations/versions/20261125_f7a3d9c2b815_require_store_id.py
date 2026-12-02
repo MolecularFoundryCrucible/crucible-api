@@ -40,8 +40,9 @@ def _replace_filename_rules(old, new):
             op.execute(f"ALTER TABLE associatedfile VALIDATE CONSTRAINT {new[kind]}")
 
 
-def upgrade():
-    connection = op.get_bind()
+def refuse_unready_files(connection):
+    """Stop before any 4.2 change while files need 4.1.x to be fixed, so the database stays where 4.1.x runs.
+    The first 4.2 revision calls it too."""
     missing = {table: connection.execute(sa.text(f"SELECT count(*) FROM {table} WHERE {where}")).scalar() for table, where in UNASSIGNED.items()}
     if any(missing.values()):
         counts = ", ".join(f"{table} {count}" for table, count in missing.items() if count)
@@ -53,6 +54,10 @@ def upgrade():
     labelled_as_store = connection.execute(sa.text("SELECT count(*) FROM associatedfile WHERE store_id IS NULL AND storage_backend IN ('gcs', 's3')")).scalar()
     if labelled_as_store:
         raise RuntimeError(f"{labelled_as_store} catalog-only files are labelled with a store type (gcs, s3); relabel them, for example storage_backend = 's3-external', before upgrading")
+
+
+def upgrade():
+    refuse_unready_files(op.get_bind())
     op.execute("ALTER TABLE associatedfile ADD CONSTRAINT ck_associatedfile_stored_has_store CHECK (storage_backend <> 'gcs' OR store_id IS NOT NULL) NOT VALID")
     for table in ("file_versions", "upload_sessions"):
         op.alter_column(table, "store_id", existing_type=sa.String(), nullable=False)

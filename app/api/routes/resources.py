@@ -494,9 +494,33 @@ def create_resource_metadata(auth_res: Annotated[Principal, Depends(authorize_us
         return new_md_obj
 
 
+def merge_metadata(stored: dict, updates: dict) -> dict:
+    """Merge a metadata PATCH into the stored document, key by key at every depth.
+
+    Where the stored and the incoming value are both objects, they merge recursively.
+    Any other incoming value replaces the stored one: lists replace lists whole, and a
+    null is stored as null rather than deleting the key. The stored dict is not changed.
+    """
+    merged = dict(stored)
+    for key, value in updates.items():
+        current = merged.get(key)
+        if isinstance(current, dict) and isinstance(value, dict):
+            merged[key] = merge_metadata(current, value)
+        else:
+            merged[key] = value
+    return merged
+
+
 @router.patch("/resources/{mfid}/metadata", response_model=ScientificMetadataBinaryRead)
 def update_resource_metadata(auth_res: Annotated[Principal, Depends(authorize_user)], unique_id: ResourceMfid, scientific_md_updates: dict,
                              background_tasks: BackgroundTasks):
+    '''Merges the body into the resource's scientific metadata. Requires editor access.
+
+    Objects merge key by key at every depth, so a PATCH can add one entry under a nested
+    object without resending its siblings. Any other value, including a list or null,
+    replaces the stored value; null does not delete the key. To replace the whole
+    document, use POST /resources/{mfid}/metadata?overwrite=true.
+    '''
     user_unique_id = auth_res.user_id
 
     with Session(get_engine()) as session:
@@ -512,7 +536,7 @@ def update_resource_metadata(auth_res: Annotated[Principal, Depends(authorize_us
         stored_md = session.exec(
             select(ScientificMetadataBinary).where(ScientificMetadataBinary.unique_id == unique_id)
         ).one_or_none()
-        md_dict = {**(stored_md.scientific_metadata if stored_md else {}), **scientific_md_updates}
+        md_dict = merge_metadata(stored_md.scientific_metadata if stored_md else {}, scientific_md_updates)
 
         new_md_obj = add_or_update(
             session,

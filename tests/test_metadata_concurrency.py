@@ -66,6 +66,33 @@ def test_concurrent_metadata_patches_keep_both_updates(use_engine, pg_engine, mo
     assert stored[0].scientific_metadata == ({"base": 1} if first_exists else {}) | {"a": 1, "b": 2}
 
 
+def test_concurrent_patches_under_one_nested_block_keep_both_entries(use_engine, pg_engine, monkeypatch):
+    with Session(pg_engine) as session:
+        session.add(ScientificMetadataBinary(unique_id="r1", scientific_metadata={"gc_chromatograms": {"run0.ASC": {"peaks": [0]}}}))
+        session.commit()
+    use_engine(pg_engine)
+    original = resources_routes.add_or_update
+
+    def slow_add_or_update(*args, **kwargs):
+        time.sleep(0.3)
+        return original(*args, **kwargs)
+    monkeypatch.setattr(resources_routes, "add_or_update", slow_add_or_update)
+    monkeypatch.setattr(resources_routes, "write_metadata", lambda *args: None)
+    admin = Principal(user_id="admin", platform_role=PlatformRole.ADMIN)
+
+    def patch(update):
+        resources_routes.update_resource_metadata(admin, "r1", update, BackgroundTasks())
+
+    with ThreadPoolExecutor(2) as pool:
+        futures = [pool.submit(patch, {"gc_chromatograms": {f"run{n}.ASC": {"peaks": [n]}}}) for n in (1, 2)]
+        for future in futures:
+            future.result()
+
+    with Session(pg_engine) as session:
+        stored = session.exec(select(ScientificMetadataBinary).where(ScientificMetadataBinary.unique_id == "r1")).one()
+    assert stored.scientific_metadata == {"gc_chromatograms": {f"run{n}.ASC": {"peaks": [n]} for n in (0, 1, 2)}}
+
+
 def test_deletion_request_and_new_dataset_cannot_both_succeed(use_engine, pg_engine, monkeypatch, auth_as):
     from fastapi.testclient import TestClient
     from app.api.main import app

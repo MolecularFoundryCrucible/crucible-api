@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- `PATCH /resources/{mfid}/metadata` merges nested objects key by key instead of replacing them; lists and null still replace the stored value, and null never deletes a key.
+
 ## [4.2.0] - 2026-12-01
 
 ### Upgrade notes

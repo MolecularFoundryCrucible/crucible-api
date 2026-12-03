@@ -19,9 +19,9 @@ from app.auth.permissions import Principal
 
 router = APIRouter(tags=["account"])
 
-SESSION_ONLY = "Changing how you sign in needs a Hub session, not an API key"
+SESSION_ONLY = "Changing how you sign in needs a browser sign-in, not an API key"
 LOOKUP_OFF = {"code": "identity_lookup_off", "message": "Linking is not available yet on this server"}
-_STEP_UP = {401: {"description": "A Hub session needs a recent sign-in (`insufficient_user_authentication`)"}, 403: {"description": "`hub_session_required`: API keys cannot change how you sign in; `browser_sign_in_required`: nor can a session approved with a device code"}}
+_STEP_UP = {401: {"description": "A session needs a recent sign-in (`insufficient_user_authentication`)"}, 403: {"description": "`hub_session_required`: API keys cannot change how you sign in; `browser_sign_in_required`: nor can a session approved with a device code"}}
 
 
 @router.get("/account/identities", response_model=List[IdentityRead])
@@ -64,7 +64,7 @@ async def start_account_link(provider_key: Annotated[str, Path(max_length=32)], 
 
 @router.delete("/account/identities/{identity_id}", status_code=204, responses={**_STEP_UP, 404: {"description": "Not one of your logins"}, 409: {"description": "`last_sign_in_method`, or `identity_lookup_off`"}})
 def unlink_account_identity(identity_id: int, auth_res: Annotated[Principal, Depends(authorize_user)]):
-    """Remove one of your ways to sign in. Your other Hub sessions end; this one stays. Your last
+    """Remove one of your ways to sign in. Your other sessions end; this one stays. Your last
     way to sign in cannot be removed. Signing in again with a removed login from a provider that
     lets anyone register creates a new, separate account."""
     require_recent_session(auth_res, SESSION_ONLY)
@@ -85,7 +85,7 @@ def unlink_account_identity(identity_id: int, auth_res: Annotated[Principal, Dep
         session.commit()
 
 
-ADMIN_SESSION_ONLY = "Changing how someone signs in needs a Hub session, not an API key"
+ADMIN_SESSION_ONLY = "Changing how someone signs in needs a browser sign-in, not an API key"
 
 
 def _admin_target(session: Session, user_ref: str, auth_res: Principal):
@@ -114,8 +114,8 @@ def list_user_identities(user_ref: UserRef, auth_res: Annotated[Principal, Depen
 
 @router.delete("/users/{user_ref}/identities/{identity_id}", status_code=204, responses={**_STEP_UP, 404: {"description": "Not one of this person's logins"}, 409: {"description": "`last_sign_in_method`, `service_account`, or `identity_lookup_off`"}})
 def remove_user_identity(user_ref: UserRef, identity_id: int, auth_res: Annotated[Principal, Depends(authorize_user)]):
-    """Remove one of a person's logins, never their last. Ends all their Hub sessions. Platform
-    administrators, from a Hub session with a recent sign-in."""
+    """Remove one of a person's logins, never their last. Ends all their sessions. Platform
+    administrators, from a recent browser sign-in."""
     with Session(get_engine()) as session:
         user = _admin_target(session, user_ref, auth_res)
         session.refresh(user, with_for_update=True)

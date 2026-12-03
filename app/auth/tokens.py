@@ -55,7 +55,7 @@ def _holder(session: Session, family: TokenFamily) -> User | None:
 
 
 def revoke_all_tokens(session: Session, user_id: int, *, now: datetime | None = None, except_family_id: str | None = None) -> None:
-    """End every Hub session of this person, or every one but `except_family_id`, in the caller's transaction."""
+    """End every session of this person, or every one but `except_family_id`, in the caller's transaction."""
     current = now_or(now)
     for family in session.exec(select(TokenFamily).where(TokenFamily.user_id == user_id, TokenFamily.revoked_at == None, TokenFamily.id != except_family_id).with_for_update()).all():  # noqa: E711
         family.revoked_at = current

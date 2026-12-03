@@ -19,7 +19,7 @@ from app.services.users import resolve_user_by_identifier
 
 router = APIRouter(tags=["account"])
 
-_STEP_UP = {401: {"description": "A Hub session needs a recent sign-in (`insufficient_user_authentication`)"}, 403: {"description": "`hub_session_required`: an API key cannot create keys; `browser_sign_in_required`: nor can a session approved with a device code"}}
+_STEP_UP = {401: {"description": "A session needs a recent sign-in (`insufficient_user_authentication`)"}, 403: {"description": "`hub_session_required`: an API key cannot create keys; `browser_sign_in_required`: nor can a session approved with a device code"}}
 State = Literal["active", "inactive"]
 _STATE = Query("active", description="active, or inactive for expired and revoked keys")
 
@@ -79,8 +79,8 @@ def _create(session: Session, user, body: ApiKeyCreate, response: Response, acto
 
 @router.post("/account/apikeys", response_model=ApiKeyCreated, status_code=201, responses=_CREATE_RESPONSES)
 def create_account_apikey(body: ApiKeyCreate, response: Response, auth_res: Annotated[Principal, Depends(authorize_user)]):
-    """Create another API key. The key is shown only in this response. Needs a Hub session with a recent sign-in."""
-    require_recent_session(auth_res, "Creating an API key needs a Hub session, not an API key")
+    """Create another API key. The key is shown only in this response. Needs a recent browser sign-in."""
+    require_recent_session(auth_res, "Creating an API key needs a browser sign-in, not an API key")
     with Session(get_engine()) as session:
         user = caller_row(session, auth_res)
         if user is None:
@@ -92,9 +92,9 @@ def create_account_apikey(body: ApiKeyCreate, response: Response, auth_res: Anno
 def create_user_apikey(user_ref: UserRef, body: ApiKeyCreate, response: Response, auth_res: Annotated[Principal, Depends(authorize_user)]):
     """Create an API key for a person or a service account, which keeps its other keys, so a key can be
     replaced without downtime. The key is shown only in this response. Platform administrators only,
-    with a Hub session and a recent sign-in; the sign-in history records the administrator."""
+    with a recent browser sign-in; the sign-in history records the administrator."""
     require_platform_admin(auth_res)
-    require_recent_session(auth_res, "Creating an API key needs a Hub session, not an API key")
+    require_recent_session(auth_res, "Creating an API key needs a browser sign-in, not an API key")
     with Session(get_engine()) as session:
         user = resolve_user_by_identifier(session, user_ref)
         return _create(session, user, body, response, actor=caller_row(session, auth_res))
@@ -146,7 +146,7 @@ def list_user_apikeys(user_ref: UserRef, auth_res: Annotated[Principal, Depends(
 
 @router.delete("/users/{user_ref}/apikeys/{key_id}", status_code=204, responses={404: {"description": "Not one of this person's keys"}})
 def revoke_user_apikey(user_ref: UserRef, key_id: int, auth_res: Annotated[Principal, Depends(authorize_user)]):
-    """Revoke one of a person's API keys. Platform administrators only; another human administrator's keys need a Hub session with a recent sign-in."""
+    """Revoke one of a person's API keys. Platform administrators only; another human administrator's keys need a recent browser sign-in."""
     require_platform_admin(auth_res)
     with Session(get_engine()) as session:
         user = resolve_user_by_identifier(session, user_ref)

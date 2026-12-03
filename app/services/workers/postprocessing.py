@@ -12,7 +12,7 @@ from app.api.dependencies import get_engine
 from app.config import require_feature
 from app.utils.general import get_utc_datetime, is_valid_mfid
 from app.services.workers import outbox
-from app.services.workers.pipelines import get_pipeline, list_pipelines, live_pipelines, parameter_errors, record_references
+from app.services.workers.pipelines import get_pipeline, offered_pipelines, parameter_errors, record_references
 from app.tables import Dataset, PostprocessingRun, Sample
 from app.auth.authorization import is_caller, require_permission
 from app.auth.permissions import Permission, Principal
@@ -56,8 +56,8 @@ def _replay(session, principal: Principal, run: PostprocessingRun, fingerprint: 
     if run.request_fingerprint != fingerprint:
         raise HTTPException(status_code=409, detail={"code": "idempotency_key_reused", "message": "Idempotency key was already used for a different request", "run_id": run.id})
     if run.status == "failed" and run.error == QUEUE_FAILURE:
-        if (pipeline := get_pipeline(session, run.pipeline)) is not None:
-            _check_references(session, principal, pipeline.parameters_schema, run.parameters)
+        if (found := get_pipeline(session, run.pipeline)) is not None:
+            _check_references(session, principal, found[0].parameters_schema, run.parameters)
         run.status, run.error, run.finished_at, run.published_at = "requested", None, None, None
         session.add(run)
         session.commit()
@@ -86,10 +86,11 @@ def start_postprocessing_run(principal: Principal, dataset_mfid: str, pipeline_n
 
         if idempotency_key is not None and (existing := previous()) is not None:
             return _replay(session, principal, existing, fingerprint)
-        pipeline = get_pipeline(session, pipeline_name)
-        if pipeline is None:
-            known = [row.name for row in list_pipelines(session)]
+        found = get_pipeline(session, pipeline_name)
+        if found is None:
+            known = [row.name for row, _ in offered_pipelines(session)]
             raise HTTPException(status_code=422, detail={"code": "unknown_pipeline", "message": f"Unknown pipeline '{pipeline_name}'", "pipelines": known})
+        pipeline, offer = found
         try:
             errors = parameter_errors(pipeline.parameters_schema, parameters)
             if not errors:
@@ -101,8 +102,8 @@ def start_postprocessing_run(principal: Principal, dataset_mfid: str, pipeline_n
         run = PostprocessingRun(dataset_mfid=dataset.unique_id, pipeline=pipeline.name, parameters=parameters, requested_by=principal.user_id,
                                 requested_by_user_id=principal.internal_user_id, requested_at=get_utc_datetime(), idempotency_key=idempotency_key, request_fingerprint=fingerprint,
                                 parameters_schema_hash=pipeline.schema_hash)
-        if pipeline.name not in live_pipelines(session):
-            _warn(run, "no_live_worker", f"No live postprocessing worker offers {pipeline.name}; the run is queued and starts when one does")
+        if offer.unattended:
+            _warn(run, "no_live_worker", f"No postprocessing worker offering {pipeline.name} is running; the run is queued and starts when one does")
         session.add(run)
         try:
             session.commit()

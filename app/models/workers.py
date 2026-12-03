@@ -28,6 +28,9 @@ class IngestorDetail(BaseModel):
     name: str
     description: Optional[str] = None
     file_extensions: list[str] = Field(default_factory=list)
+    deployments: list[str] = Field(default_factory=list, description="The deployments that declare it; empty when only a worker without a deployment offers it")
+    running: bool = Field(description="A live worker offers it now; when false, a request waits until a worker starts")
+    last_seen_at: UtcDatetime = Field(description="When a worker offering it was last seen")
 
 
 class WorkerRegister(BaseModel):
@@ -39,11 +42,15 @@ class WorkerRegister(BaseModel):
     buckets: list[Annotated[str, StringConstraints(pattern=BUCKET_PATTERN)]] = Field(default_factory=list, max_length=50)
     worker_version: Optional[str] = Field(None, max_length=128)
     package_version: Optional[str] = Field(None, max_length=128, description="For kind ingestion, the crucible-ingestion version")
+    deployment: Optional[str] = Field(None, pattern=WORKER_ID_PATTERN, description="The deployment the worker belongs to, unique per API, such as the Kubernetes Deployment's name. What a deployment declares stays offered while its workers are scaled to zero, until an administrator removes it; without one, the worker's capabilities are offered only while it is live")
+    scales_to_zero: bool = Field(False, description="The deployment runs no worker while idle, so no live worker is normal and requests get no no_live_worker warning")
 
 
 class WorkerRead(BaseModel):
     worker_id: str
     kind: str
+    deployment: Optional[str] = None
+    scales_to_zero: bool = False
     capabilities: list[Capability]
     buckets: list[str]
     store_ids: list[str] = Field(description="The stores whose bucket the worker reads")
@@ -59,3 +66,29 @@ class WorkerRegistered(WorkerRead):
     heartbeat_seconds: int = Field(description="Renew the registration this often; it expires at expires_at")
     ignored: list[IgnoredEntry] = Field(default_factory=list, description="Parts of the capabilities that were invalid and left out; log them")
 
+
+
+class WorkerDeploymentRead(BaseModel):
+    name: str
+    kind: str
+    capabilities: list[Capability]
+    buckets: list[str]
+    store_ids: list[str] = Field(description="The stores whose bucket the deployment's workers read")
+    scales_to_zero: bool
+    worker_version: Optional[str] = None
+    package_version: Optional[str] = None
+    declared_at: UtcDatetime = Field(description="When a worker of the deployment last started, or changed what it declares")
+    last_seen_at: UtcDatetime = Field(description="When a worker of the deployment was last seen")
+    running: int = Field(description="How many of its workers are live now")
+
+
+class RetiredCapability(BaseModel):
+    kind: str
+    name: str
+    failed: int = Field(description="Requests or runs still waiting for it, now failed")
+
+
+class DeploymentRemoved(BaseModel):
+    deployment: str
+    removed: bool = Field(description="False when there was no such deployment")
+    retired: list[RetiredCapability] = Field(default_factory=list, description="What no deployment or live worker offers any more")

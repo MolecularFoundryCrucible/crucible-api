@@ -38,12 +38,11 @@ def _run_with_access(session, principal, run_id, permission):
 
 @router.get("/pipelines", response_model=List[PipelineRead])
 def list_pipelines(auth_res: Annotated[Principal, Depends(authorize_user)]):
-    '''List the pipelines that can postprocess a dataset: those a postprocessing worker registered in the last 30 days, with the parameters each accepts and whether a worker offers it now.'''
+    '''List the pipelines that can postprocess a dataset: those a deployment of postprocessing workers declares, whether or not its workers run now, and those a live worker offers. Each comes with the parameters it accepts, the deployments that declare it and whether a worker offering it runs now.'''
     with Session(get_engine()) as session:
-        live = pipelines.live_pipelines(session)
         return [
-            PipelineRead(name=row.name, description=row.description, parameters_schema=row.parameters_schema, live=row.name in live, last_seen_at=row.last_seen_at)
-            for row in pipelines.list_pipelines(session)
+            PipelineRead(name=row.name, description=row.description, parameters_schema=row.parameters_schema, deployments=offer.deployments, running=offer.running, last_seen_at=offer.last_seen_at)
+            for row, offer in pipelines.offered_pipelines(session)
         ]
 
 

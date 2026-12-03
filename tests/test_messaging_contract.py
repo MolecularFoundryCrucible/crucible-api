@@ -7,10 +7,11 @@ from unittest.mock import patch
 
 import yaml
 
-from app.auth.permissions import Role
+from app.auth.permissions import PlatformRole, Role
 from app.services.workers.pipelines import routing_key
 from tests.test_postprocessing import as_member, datasets  # noqa: F401
 from tests.test_storage_download_routes import DS, _file, admin  # noqa: F401
+from tests.test_workers import register
 
 ROOT = Path(__file__).resolve().parents[1]
 FRAGMENT = json.loads((ROOT / "rabbitmq" / "10-crucible-api.json").read_text())
@@ -60,6 +61,9 @@ def test_published_messages_match_the_contract(client, db_engine, admin, dataset
     monkeypatch.setenv("RMQ_EXCHANGE", "crucible")
     get_settings.cache_clear()
     file_mfid = _file(db_engine, f"mf-storage-prod/{DS}/scan.pdf", generation="7")
+    auth_as("ingest-worker", is_service_account=True)
+    register(client, "worker-a", ["H5Ingestor"])
+    auth_as("0000-0000-0000-0009", platform_role=PlatformRole.ADMIN)
     with patch("app.services.workers.outbox.send_pika_message") as send:
         client.post(f"/files/{file_mfid}/ingest", params={"ingestion_class": "H5Ingestor"})
         as_member(auth_as, Role.CONTRIBUTOR)

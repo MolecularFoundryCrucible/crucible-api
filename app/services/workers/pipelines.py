@@ -1,6 +1,6 @@
 import hashlib
 import json
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 
 from jsonschema import Draft202012Validator, FormatChecker
@@ -8,9 +8,8 @@ from jsonschema.exceptions import SchemaError
 from pydantic import BaseModel, ConfigDict
 from sqlmodel import Session, select
 
-from app.auth.common import as_utc
 from app.utils.general import is_valid_mfid
-from app.services.workers import live
+from app.services.workers.catalog import Offer, offers
 from app.tables import PipelineRegistration
 
 
@@ -18,8 +17,6 @@ class NoParameters(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-# A pipeline no worker has registered for this long is no longer offered.
-PIPELINE_RETAIN = timedelta(days=30)
 # A pipeline whose worker sends no parameters_schema takes none.
 NO_PARAMETERS = NoParameters.model_json_schema()
 MAX_SCHEMA_BYTES = 64 * 1024
@@ -125,17 +122,17 @@ def record_references(schema: dict[str, Any], parameters: dict[str, Any]) -> lis
     return list(found.values())
 
 
-def record_pipelines(session: Session, worker_id: str, kept, schemas: dict[str, dict], current: datetime) -> None:
-    """Keep each pipeline as registered. A new schema replaces the stored one only once no other live worker
-    still offers the stored one, so a rollout switches once, when the last old worker is gone. An invalid
-    schema or a missing description leaves the stored one in place. Rows are taken in name order, so
-    concurrent registrations lock them in the same order."""
+def record_pipelines(session: Session, kept, schemas: dict[str, dict], current: datetime) -> None:
+    """Keep each declared pipeline's description and parameters schema; the latest declaration wins. Only a
+    worker that starts or changes what it declares calls this, so the workers of a rollout's old version do
+    not switch the schema back. An invalid schema or a missing description leaves the stored one in place.
+    Rows are taken in name order, so concurrent registrations lock them in the same order."""
     for capability in sorted(kept, key=lambda capability: capability.name):
         row = session.exec(select(PipelineRegistration).where(PipelineRegistration.name == capability.name).with_for_update()).one_or_none()
         if row is None:
             schema = schemas.get(capability.name, NO_PARAMETERS)
             row = PipelineRegistration(name=capability.name, parameters_schema=schema, schema_hash=schema_hash(schema), last_seen_at=current)
-        elif capability.parameters_schema_hash not in (None, row.schema_hash) and not _offered_by_others(session, worker_id, row.name, row.schema_hash):
+        elif capability.parameters_schema_hash not in (None, row.schema_hash):
             row.parameters_schema, row.schema_hash = schemas[capability.name], capability.parameters_schema_hash
         if capability.description is not None:
             row.description = capability.description
@@ -143,18 +140,17 @@ def record_pipelines(session: Session, worker_id: str, kept, schemas: dict[str, 
         session.add(row)
 
 
-def list_pipelines(session: Session) -> list[PipelineRegistration]:
-    """The pipelines a worker registered within PIPELINE_RETAIN of now, by name."""
-    return list(session.exec(select(PipelineRegistration).where(PipelineRegistration.last_seen_at > live.now() - PIPELINE_RETAIN).order_by(PipelineRegistration.name)).all())
+def offered_pipelines(session: Session) -> list[tuple[PipelineRegistration, Offer]]:
+    """The pipelines on offer, by name, each with what offers it."""
+    offered = offers(session, "postprocessing")
+    rows = session.exec(select(PipelineRegistration).where(PipelineRegistration.name.in_(list(offered))).order_by(PipelineRegistration.name)).all() if offered else []
+    return [(row, offered[row.name]) for row in rows]
 
 
-def get_pipeline(session: Session, name: str) -> PipelineRegistration | None:
-    row = session.get(PipelineRegistration, name)
-    return row if row is not None and as_utc(row.last_seen_at) > live.now() - PIPELINE_RETAIN else None
-
-
-def live_pipelines(session: Session) -> set[str]:
-    return set(live.capabilities(session, "postprocessing"))
+def get_pipeline(session: Session, name: str) -> tuple[PipelineRegistration, Offer] | None:
+    offer = offers(session, "postprocessing").get(name)
+    row = session.get(PipelineRegistration, name) if offer is not None else None
+    return (row, offer) if row is not None else None
 
 
 @FORMATS.checks("mfid")
@@ -227,11 +223,3 @@ def _structure_problem(schema: dict) -> str | None:
     except _Refused as refused:
         return str(refused)
     return None
-
-
-def _offered_by_others(session: Session, worker_id: str, name: str, digest: str) -> bool:
-    return any(
-        capability["name"] == name and capability.get("parameters_schema_hash") == digest
-        for row in live.live_rows(session, "postprocessing") if row.worker_id != worker_id
-        for capability in row.capabilities
-    )

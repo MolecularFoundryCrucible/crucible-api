@@ -8,7 +8,7 @@ INGESTION_CLASS_PATTERN = r"^[A-Za-z0-9_.-]{1,128}$"
 
 
 class IngestWarning(SQLModel):
-    code: Literal["no_live_worker", "store_not_read", "queue_deferred"]
+    code: Literal["no_live_worker", "store_not_read", "queue_deferred", "retired"]
     message: str
     ingestion_class: Optional[str] = None
     bucket: Optional[str] = None
@@ -25,7 +25,7 @@ class IngestionRequestRead(SQLModel):
     time_completed: Optional[UtcDatetime] = None
     status: Optional[str] = None
     published_at: Optional[UtcDatetime] = Field(default=None, description="When the message queue took the request; null until then, while it is sent again automatically")
-    warnings: list[IngestWarning] = Field(default_factory=list, description="What stood in the way when the request was created; it is queued either way: no_live_worker (no live worker offered the ingestor, or none was live), store_not_read (no live worker read the file's bucket), queue_deferred (the message queue did not take it then; it is sent again automatically, and published_at says when it was)")
+    warnings: list[IngestWarning] = Field(default_factory=list, description="What stood in the way: no_live_worker (no worker offering the ingestor was running, and its deployments do not scale to zero), store_not_read (no worker offering it reads the file's bucket), queue_deferred (the message queue did not take it then; it is sent again automatically, and published_at says when it was). The request is queued either way. retired: the ingestor was retired before the request was processed, and the request failed")
 
 
 class IngestionRequestCreated(IngestionRequestRead):

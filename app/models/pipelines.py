@@ -11,8 +11,9 @@ class PipelineRead(BaseModel):
     name: str
     description: Optional[str] = None
     parameters_schema: dict[str, Any] = Field(description="JSON Schema of the parameters, as the pipeline's workers last registered it. A string property with x-crucible-record (dataset or sample) names a record the requester must be able to read")
-    live: bool = Field(description="A live worker offers the pipeline now; runs are queued either way")
-    last_seen_at: UtcDatetime = Field(description="When a worker last registered the pipeline; it is no longer offered 30 days after")
+    deployments: list[str] = Field(default_factory=list, description="The deployments that declare it; empty when only a worker without a deployment offers it")
+    running: bool = Field(description="A live worker offers the pipeline now; runs are queued either way, and wait until a worker starts")
+    last_seen_at: UtcDatetime = Field(description="When a worker offering it was last seen")
 
 
 class PostprocessingWarning(BaseModel):
@@ -42,7 +43,7 @@ class PostprocessingRunRead(BaseModel):
     finished_at: Optional[UtcDatetime] = None
     published_at: Optional[UtcDatetime] = Field(default=None, description="When the message queue took the run; null until then, while it is sent again automatically")
     parameters_schema_hash: Optional[str] = Field(default=None, description="SHA-256 of the parameters schema the request was checked against")
-    warnings: list[PostprocessingWarning] = Field(default_factory=list, description="What stood in the way when the run was requested; it is queued either way: no_live_worker (no live worker offered the pipeline), queue_deferred (the message queue did not take it then; it is sent again automatically)")
+    warnings: list[PostprocessingWarning] = Field(default_factory=list, description="What stood in the way when the run was requested; it is queued either way: no_live_worker (no worker offering the pipeline was running, and its deployments do not scale to zero), queue_deferred (the message queue did not take it then; it is sent again automatically)")
 
 
 class PostprocessingRunUpdate(BaseModel):

@@ -22,7 +22,7 @@ from app.services.resources.rows import touch_resource_modification_time
 from app.models.datasets import AssociatedFileRead, AssociatedFileUpdate
 from app.services.workers import outbox
 from app.services.files.updates import apply_file_update
-from app.services.workers.ingestors import ingest_warnings
+from app.services.workers.ingestors import ingest_warnings, require_offered
 from app.models.ingestion import INGESTION_CLASS_PATTERN, IngestionRequestCreated, IngestWarning
 from app.models.pagination import PaginatedResponse
 from app.models.response_schemas import DownloadLinkRead, MessageResponse
@@ -164,7 +164,7 @@ def delete_file(auth_res: Annotated[Principal, Depends(authorize_user)], file_id
 
 
 # ingestion
-@router.post("/files/{file_id}/ingest", response_model=IngestionRequestCreated, responses={501: {"description": "Ingestion is not enabled on this server (`feature_disabled`, only for `status=requested`) or file storage is not configured (`storage_not_configured`)"}, 503: {"description": "The file's store is not available (`store_unavailable`, with `store_id`)"}, 409: {"description": "Stored file location is outside the file's own dataset or an allowed bucket: `{\"detail\": {\"code\": \"storage_location_invalid\", \"reason\": ..., \"message\": ...}}`"}})
+@router.post("/files/{file_id}/ingest", response_model=IngestionRequestCreated, responses={422: {"description": "No ingestion worker offers the named ingestor: `{\"detail\": {\"code\": \"unknown_ingestor\", \"ingestion_class\": ..., \"message\": ..., \"ingestors\": [...]}}`; without one (Auto-detect) the request is never refused for this"}, 501: {"description": "Ingestion is not enabled on this server (`feature_disabled`, only for `status=requested`) or file storage is not configured (`storage_not_configured`)"}, 503: {"description": "The file's store is not available (`store_unavailable`, with `store_id`)"}, 409: {"description": "Stored file location is outside the file's own dataset or an allowed bucket: `{\"detail\": {\"code\": \"storage_location_invalid\", \"reason\": ..., \"message\": ...}}`"}})
 def create_file_ingestion_request(
     auth_res: Annotated[Principal, Depends(authorize_user)],
     file_id: str,
@@ -202,6 +202,8 @@ def create_file_ingestion_request(
         except StorageLocationError as error:
             logger.warning("file_location_rejected file=%s dataset=%s reason=%s", af.mfid, ds.unique_id, error.reason)
             raise HTTPException(status_code=409, detail=error.detail()) from None
+        if status == "requested" and ingestion_class:
+            require_offered(session, ingestion_class)
         ingestion_request = IngestionRequest(
             dataset_mfid=ds.unique_id,
             file_mfid=af.mfid,

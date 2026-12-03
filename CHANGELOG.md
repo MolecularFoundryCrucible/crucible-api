@@ -6,21 +6,26 @@
 
 ### Upgrade notes
 
-- Run migration `b6d1f4a9c3e2`.
-- Deploy this API before postprocessing workers that register (kind `postprocessing`); older APIs refuse their registration.
-- Deploy postprocessing workers that register within 30 days, or their pipelines drop out of `GET /pipelines`.
+- Run migrations `b6d1f4a9c3e2` and `f5008beed6e8`.
+- Deploy this API before postprocessing workers that register (kind `postprocessing`), and before workers that send `deployment`; older APIs refuse both.
 - Deploy Crucible Hub 1.9.1 or later before or with this release.
+- Give each deployment of workers a name unique to this API (`WORKER_DEPLOYMENT` in crucible-worker), and set `WORKER_SCALES_TO_ZERO=true` where it scales to zero.
+- Once the postprocessing workers have registered with their deployments, run `python -m app.cli workers forget before-4.3.0 --commit` to retire the pipelines offered before 4.3.0 that no worker offers.
 
 ### Changed
 
 - `PATCH /resources/{mfid}/metadata` merges nested objects key by key, so it no longer removes nested keys; lists and null replace the stored value, and null never deletes a key. Remove keys by replacing the document with `POST ?overwrite=true`.
-- `GET /pipelines` lists the pipelines postprocessing workers registered in the last 30 days, with `live` and `last_seen_at`; a pipeline no longer registered is refused with `unknown_pipeline`.
+- `GET /ingestors`, `GET /ingestors/details` and `GET /pipelines` list what deployments of workers declare, kept while their workers are scaled to zero, plus what any live worker offers; details and pipelines add `deployments`, `running` and `last_seen_at`, and a pipeline nothing offers is refused with `unknown_pipeline`.
+- An ingestion request naming an ingestor that nothing offers is refused with 422 `unknown_ingestor`; one without an ingestor is not.
+- `no_live_worker` is raised only when nothing offering the ingestor or pipeline runs and none of its deployments scales to zero; `store_not_read` checks the buckets its deployments declare.
 - Postprocessing parameters are checked against the schema the pipeline's workers register, including read access to the datasets and samples they name (`invalid_record_reference`).
 
 ### Added
 
 - `GET`, `POST` and `PATCH /resources/{mfid}/metadata` return an `ETag`; `POST` and `PATCH` accept `If-Match` and answer 412 `etag_mismatch` when the metadata changed since.
 - Workers register with kind `postprocessing`, each pipeline with its `parameters_schema` ([Workers](docs/workers.md)).
+- Workers register with `deployment` and `scales_to_zero`; `GET /workers/deployments` lists deployments with how many of their workers run, and `DELETE /workers/deployments/{name}` removes one ([Workers](docs/workers.md)).
+- `python -m app.cli workers list`, `workers forget` and `workers retire`; retiring fails the requests and runs still waiting for what nothing offers any more.
 - Postprocessing runs return `parameters_schema_hash` and `warnings` (`no_live_worker`, `queue_deferred`).
 
 ### Fixed

@@ -18,8 +18,8 @@ from app.models.datasets import KeywordRead
 from app.models.health import LivenessResponse, ReadinessResponse
 from app.models.response_schemas import FeaturesRead
 from app.models.workers import IngestorDetail
-from app.services.workers.ingestors import capability_details
-from app.services.workers.live import capabilities
+from app.services.workers.catalog import offers
+from app.services.workers.ingestors import ingestor_details
 from app.auth.authentication import authorize_user
 from app.utils.multipart_config import MultipartStorageConfig
 from app.auth.permissions import Principal
@@ -183,22 +183,24 @@ def read_keyword(auth_res: Annotated[Principal, Depends(authorize_user)], keywor
 @router.get("/ingestors", response_model=List[str])
 def list_ingestors():
     '''
-    The ingestors live ingestion workers offer (see PUT /workers/{worker_id}), for an ingestion request.
-    Empty when ingestion is not enabled or no worker is live.
+    The ingestors ingestion workers offer (see PUT /workers/{worker_id}), for an ingestion request: those a
+    deployment declares, whether or not its workers run now, and those a live worker offers. Empty when
+    ingestion is not enabled.
     '''
     if not get_settings().ingestion.enabled:
         return []
     with Session(get_engine()) as session:
-        return capabilities(session, "ingestion")
+        return list(offers(session, "ingestion"))
 
 
 @router.get("/ingestors/details", response_model=List[IngestorDetail])
 def list_ingestor_details(file_name: Optional[str] = Query(None, max_length=1024, description="Only the ingestors whose file_extensions match the end of this file name, without case: suggestions for a file")):
     '''
-    The ingestors live ingestion workers offer, with their description and the file extensions they handle, sorted by name.
-    Empty when ingestion is not enabled or no worker is live.
+    The ingestors ingestion workers offer, sorted by name, with their description, the file extensions they
+    handle, the deployments that declare them and whether a worker offering them runs now. Empty when
+    ingestion is not enabled.
     '''
     if not get_settings().ingestion.enabled:
         return []
     with Session(get_engine()) as session:
-        return capability_details(session, "ingestion", file_name)
+        return ingestor_details(session, file_name)

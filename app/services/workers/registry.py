@@ -119,10 +119,18 @@ def list_deployments(session: Session, kind: str | None = None) -> list[WorkerDe
     query = select(WorkerDeployment).order_by(WorkerDeployment.name)
     if kind is not None:
         query = query.where(WorkerDeployment.kind == kind)
-    return [WorkerDeploymentRead(name=row.name, kind=row.kind, capabilities=row.capabilities, buckets=row.buckets, store_ids=_store_ids(row.buckets),
-                                 scales_to_zero=row.scales_to_zero, worker_version=row.worker_version, package_version=row.package_version,
-                                 declared_at=row.declared_at, last_seen_at=row.last_seen_at, running=_running(session, row.name))
-            for row in session.exec(query).all()]
+    return [_deployment_read(session, row) for row in session.exec(query).all()]
+
+
+def get_deployment(session: Session, name: str) -> WorkerDeploymentRead | None:
+    row = session.get(WorkerDeployment, name)
+    return None if row is None else _deployment_read(session, row)
+
+
+def _deployment_read(session: Session, row: WorkerDeployment) -> WorkerDeploymentRead:
+    return WorkerDeploymentRead(name=row.name, kind=row.kind, capabilities=row.capabilities, buckets=row.buckets, store_ids=_store_ids(row.buckets),
+                                scales_to_zero=row.scales_to_zero, worker_version=row.worker_version, package_version=row.package_version,
+                                declared_at=row.declared_at, last_seen_at=row.last_seen_at, running=_running(session, row.name))
 
 
 def clean_capabilities(raw: list[dict[str, Any]], kind: str = "ingestion") -> tuple[list[Capability], list[IgnoredEntry], dict[str, dict]]:

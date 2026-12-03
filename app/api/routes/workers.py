@@ -36,6 +36,17 @@ def list_worker_deployments(auth_res: Annotated[Principal, Depends(authorize_use
         return registry.list_deployments(session, kind)
 
 
+@router.get("/workers/deployments/{name}", response_model=WorkerDeploymentRead, responses={404: {"description": "No such deployment (`unknown_deployment`)"}})
+def get_worker_deployment(name: WorkerId, auth_res: Annotated[Principal, Depends(authorize_user)]):
+    '''One deployment of workers, as listed by `GET /workers/deployments`. Requires a platform administrator or support.'''
+    _require_admin_or_support(auth_res)
+    with Session(get_engine()) as session:
+        deployment = registry.get_deployment(session, name)
+    if deployment is None:
+        raise HTTPException(status_code=404, detail={"code": "unknown_deployment", "deployment": name, "message": f"No deployment {name}"})
+    return deployment
+
+
 @router.delete("/workers/deployments/{name}", response_model=DeploymentRemoved)
 def remove_worker_deployment(name: WorkerId, auth_res: Annotated[Principal, Depends(authorize_user)]):
     '''Remove a deployment of workers that is no longer deployed, after stopping its workers. Its ingestors and pipelines that no other deployment declares and no live worker offers are retired: requests and runs still waiting for them fail. Succeeds when there is no such deployment. Requires a platform administrator.'''

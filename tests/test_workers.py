@@ -137,6 +137,7 @@ def test_removing_a_deployment_retires_what_nothing_else_offers(client, db_engin
         client.delete(f"/workers/{pod}")
     auth_as(OTHER_ADMIN, platform_role=PlatformRole.SUPPORT)
     assert client.delete("/workers/deployments/retiring").status_code == 403
+    assert {c["name"] for c in client.get("/workers/deployments/retiring").json()["capabilities"]} == {"MrcIngestor", "H5Ingestor"}
     auth_as(ADMIN, platform_role=PlatformRole.ADMIN)
     removed = client.delete("/workers/deployments/retiring").json()
     assert removed == {"deployment": "retiring", "removed": True, "retired": [{"kind": "ingestion", "name": "H5Ingestor", "failed": 1}]}
@@ -144,6 +145,7 @@ def test_removing_a_deployment_retires_what_nothing_else_offers(client, db_engin
     assert [w["code"] for w in client.get(f"/ingestion_requests/{h5['id']}").json()["warnings"]] == ["retired"]
     assert client.get(f"/ingestion_requests/{mrc['id']}").json()["status"] == "requested"
     assert client.delete("/workers/deployments/retiring").json() == {"deployment": "retiring", "removed": False, "retired": []}
+    assert client.get("/workers/deployments/retiring").json()["detail"]["code"] == "unknown_deployment"
 
 
 def test_ingest_warnings_are_kept_on_the_request_and_logged(client, db_engine, admin, clock, caplog):

@@ -26,6 +26,7 @@
 ### Fixed
 
 - An upgrade refused for files without a store stops before any 4.2 migration, so 4.1.x can still run `files assign-store`.
+- Errors and docs for actions that need a recent sign-in ask for a browser sign-in, which any registered client such as nano-crucible provides, instead of a Hub session; the `hub_session_required` code is unchanged.
 
 ## [4.2.0] - 2026-12-01
 

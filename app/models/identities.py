@@ -32,7 +32,7 @@ class LinkCode(SQLModel):
     code: str = Field(min_length=1, max_length=128)
     code_verifier: str = Field(min_length=43, max_length=128)
     redirect_uri: str = Field(min_length=1, max_length=512)
-    session_token: str = Field(min_length=1, max_length=256, description="The access token of the Hub session confirming the link; it must belong to the person who started it.")
+    session_token: str = Field(min_length=1, max_length=256, description="The access token of the session confirming the link; it must belong to the person who started it.")
 
 
 class LinkPreviewRead(SQLModel):

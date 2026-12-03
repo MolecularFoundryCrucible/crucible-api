@@ -396,16 +396,16 @@ def require_recent_authentication(principal: Principal) -> None:
 
 def require_human_admin_safeguard(principal: Principal, target, *, makes_admin: bool = False) -> None:
     """Changes to a human administrator, or that make someone one, need a person at a browser: an
-    API key is refused, even the administrator's own, and a Hub session needs a recent sign-in."""
+    API key is refused, even the administrator's own, and a session needs a recent sign-in."""
     if target is None or target.is_service_account:
         return
     if target.platform_role != PlatformRole.ADMIN.value and not makes_admin:
         return
-    require_recent_session(principal, "Changing a human administrator needs a Hub session, not an API key")
+    require_recent_session(principal, "Changing a human administrator needs a browser sign-in, not an API key")
 
 
 def require_recent_session(principal: Principal, message: str) -> None:
-    """For actions that need a person at a browser: API keys get 403, and a Hub session needs a recent sign-in."""
+    """For actions that need a person at a browser: API keys get 403, and a session needs a recent sign-in."""
     if principal.credential != SESSION:
         raise HTTPException(status_code=403, detail={"code": "hub_session_required", "message": message})
     require_recent_authentication(principal)

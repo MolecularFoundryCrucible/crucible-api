@@ -75,7 +75,7 @@ Creating an API key, ending sessions, changing a user's sign-in methods, and cha
 
 | Caller | Response |
 |---|---|
-| An API key | 403 `hub_session_required` |
+| An API key | 403 `hub_session_required` (a browser sign-in through any registered client, such as the Hub or nano-crucible, is accepted; the code keeps its original name) |
 | A session from the device authorization flow | 403 `browser_sign_in_required` |
 | A session with an older authentication | 401 `insufficient_user_authentication`: redirect the user to `/oauth/authorize` with `max_age=0` |
 
@@ -85,7 +85,7 @@ An administrator's session acts with ordinary privileges unless a request carrie
 
 - `POST /account/apikeys` creates a named key and returns it once. Keys start with `crucible_`, expire after one year unless a shorter `expires_at` is given or `never_expires` is true (the key then works until revoked), and an account may hold up to ten active keys.
 - `GET /account/apikeys` lists keys by name and last four characters; `PATCH` renames one; `DELETE` revokes one.
-- Administrators list, create and revoke the keys of any account, person or service account, at `/users/{user_ref}/apikeys`. Creating one takes the same body and needs a Hub session with a recent sign-in; the sign-in history records the administrator as the actor. The account keeps its other keys, so a service account's key is replaced without downtime: create the new key, deploy it, then revoke the old one. A key cannot be retrieved after creation.
+- Administrators list, create and revoke the keys of any account, person or service account, at `/users/{user_ref}/apikeys`. Creating one takes the same body and needs a recent browser sign-in; the sign-in history records the administrator as the actor. The account keeps its other keys, so a service account's key is replaced without downtime: create the new key, deploy it, then revoke the old one. A key cannot be retrieved after creation.
 - A revoked key may remain valid for up to a minute on other server processes.
 
 ## Other account routes

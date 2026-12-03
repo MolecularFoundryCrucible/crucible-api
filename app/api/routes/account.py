@@ -141,14 +141,14 @@ def sync_account_projects(auth_res: Annotated[Principal, Depends(authorize_user)
     return ProjectSyncResult(orcid=orcid, **result)
 
 
-@router.get("/account/verify", response_model=ApiKeyVerify, responses={404: {"description": "A Hub session's account has no API key"}})
+@router.get("/account/verify", response_model=ApiKeyVerify, responses={404: {"description": "A session's account has no API key"}})
 def verify_account_apikey(
     auth_res: Annotated[Principal, Depends(authorize_user)],
     credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)],
 ):
     """
     Report an API key's validity and expiry. With an API key, describes that key (expired keys
-    are rejected with 401 before this runs). With a Hub session, describes the account's newest key,
+    are rejected with 401 before this runs). With a session, describes the account's newest key,
     with valid false once it has expired.
     """
     with Session(get_engine()) as session:

@@ -255,7 +255,7 @@ def sign_in_methods(session: Session, user: User) -> list[UserIdentity]:
 
 def unlink_identity(session: Session, user: User, identity_id: int, *, actor: User, keep_family_id: str | None = None, now: datetime | None = None) -> UserIdentity:
     """Remove one of the person's logins in the caller's transaction. Refuses their last way to sign
-    in, a password included, ends their other Hub sessions and cancels links still in progress."""
+    in, a password included, ends their other sessions and cancels links still in progress."""
     from app.tables import LocalCredential
 
     current = now_or(now)

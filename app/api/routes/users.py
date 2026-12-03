@@ -539,7 +539,7 @@ def create_user(auth_res: Annotated[Principal, Depends(authorize_user)], user_in
 
 @router.patch("/users/{user_ref}", response_model=UserRead, responses={409: {"description": "Username or email already held by another user: `{\"detail\": {\"code\": \"already_in_use\", \"fields\": [\"username\", \"email\"], \"message\": ...}}`, listing every conflicting field"}})
 def update_user(user_ref: UserRef, auth_res: Annotated[Principal, Depends(authorize_user)], user_update: UserUpdate):
-    '''Partially update a user record. Only fields provided in the request body are modified. Changing another human administrator needs a Hub session with a recent sign-in.'''
+    '''Partially update a user record. Only fields provided in the request body are modified. Changing another human administrator needs a recent browser sign-in.'''
     user_id = _canonical_user_id(user_ref)
     with Session(get_engine()) as session:
         user = session.exec(select(User).where(User.unique_id == user_id)).one_or_none()
@@ -669,9 +669,9 @@ def reject_user(user_ref: UserRef, auth_res: Annotated[Principal, Depends(author
         session.commit()
 
 
-@router.post("/users/{user_ref}/disable", response_model=UserRead, responses={401: {"description": "A Hub session needs a recent sign-in to change a human administrator"}, 409: {"description": "This is the last active human platform administrator"}})
+@router.post("/users/{user_ref}/disable", response_model=UserRead, responses={401: {"description": "A session needs a recent sign-in to change a human administrator"}, 409: {"description": "This is the last active human platform administrator"}})
 def disable_user(user_ref: UserRef, auth_res: Annotated[Principal, Depends(authorize_user)]):
-    """Switch an account off: every sign-in, API key and Hub session stops working on the next
+    """Switch an account off: every sign-in, API key and session stops working on the next
     request. Platform administrators only."""
     with Session(get_engine()) as session:
         user = _account_to_switch(session, user_ref, auth_res)
@@ -693,9 +693,9 @@ def disable_user(user_ref: UserRef, auth_res: Annotated[Principal, Depends(autho
         return _user_read(auth_res, user, key_status=_admin_key_status(session, auth_res, user), with_capabilities=True)
 
 
-@router.post("/users/{user_ref}/enable", response_model=UserRead, responses={401: {"description": "A Hub session needs a recent sign-in to change a human administrator"}})
+@router.post("/users/{user_ref}/enable", response_model=UserRead, responses={401: {"description": "A session needs a recent sign-in to change a human administrator"}})
 def enable_user(user_ref: UserRef, auth_res: Annotated[Principal, Depends(authorize_user)]):
-    """Switch an account back on. Hub sessions ended by disabling stay ended. Platform administrators only."""
+    """Switch an account back on. Sessions ended by disabling stay ended. Platform administrators only."""
     with Session(get_engine()) as session:
         user = _account_to_switch(session, user_ref, auth_res)
         if user.disabled_at is not None:
@@ -712,7 +712,7 @@ def delete_user_apikey(
     user_ref: UserRef,
     auth_res: Annotated[Principal, Depends(authorize_user)],
 ):
-    '''Revoke every API key held by the user. Platform administrators only; another human administrator's keys need a Hub session with a recent sign-in. 204 on success.'''
+    '''Revoke every API key held by the user. Platform administrators only; another human administrator's keys need a recent browser sign-in. 204 on success.'''
     user_id = _canonical_user_id(user_ref)
     require_platform_admin(auth_res)
 

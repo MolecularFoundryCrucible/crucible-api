@@ -105,7 +105,7 @@ def update_service_account_platform_role(
         user = resolve_service_account_reference(session, service_account_ref)
         if user.platform_role != body.platform_role:
             if body.platform_role == PlatformRole.ADMIN.value:
-                require_recent_session(auth_res, "Making a service account an administrator needs a Hub session, not an API key")
+                require_recent_session(auth_res, "Making a service account an administrator needs a browser sign-in, not an API key")
             user.platform_role = body.platform_role
             session.add(user)
             record_event(session, AuthEventType.ROLE_CHANGED, user=user, actor=caller_row(session, auth_res))
@@ -114,7 +114,7 @@ def update_service_account_platform_role(
         return _service_account_admin_detail(session, user)
 
 
-@router.post("/service_accounts", response_model=ServiceAccountRead, responses={401: {"description": "Hub sessions need a recent ORCID sign-in (`insufficient_user_authentication`)"}})
+@router.post("/service_accounts", response_model=ServiceAccountRead, responses={401: {"description": "A session needs a recent sign-in (`insufficient_user_authentication`)"}})
 def create_service_account(
     auth_res: Annotated[Principal, Depends(authorize_user)],
     body: ServiceAccountCreate,
@@ -178,7 +178,7 @@ def create_service_account(
     )
 
 
-@router.post("/service_accounts/{service_account_ref}/rotate_key", response_model=ServiceAccountRead, responses={401: {"description": "Hub sessions need a recent ORCID sign-in (`insufficient_user_authentication`)"}})
+@router.post("/service_accounts/{service_account_ref}/rotate_key", response_model=ServiceAccountRead, responses={401: {"description": "A session needs a recent sign-in (`insufficient_user_authentication`)"}})
 def rotate_service_account_key(
     auth_res: Annotated[Principal, Depends(authorize_user)],
     service_account_ref: ServiceAccountRef,

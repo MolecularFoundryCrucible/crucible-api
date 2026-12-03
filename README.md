@@ -68,7 +68,7 @@ Changes are submitted as pull requests against `main`. Add a changelog entry und
 | [nano-crucible](https://github.com/MolecularFoundryCrucible/nano-crucible) | Python client and CLI |
 | [crucible-selfhost](https://github.com/MolecularFoundryCrucible/crucible-selfhost) | Guides and example configurations for running your own Crucible |
 | [crucible-ingestion](https://github.com/MolecularFoundryCrucible/crucible-ingestion) | Ingestion of instrument data |
-| [crucible-ingestion-worker](https://github.com/MolecularFoundryCrucible/crucible-ingestion-worker) | RabbitMQ consumer that runs ingestion in the cloud |
+| [crucible-worker](https://github.com/MolecularFoundryCrucible/crucible-worker) | RabbitMQ consumers that run ingestion and postprocessing |
 | [crucible-upload-uis](https://github.com/MolecularFoundryCrucible/crucible-upload-uis) | Upload interfaces for instrument computers |
 
 ## License

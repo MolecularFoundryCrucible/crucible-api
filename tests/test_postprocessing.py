@@ -6,7 +6,8 @@ import pytest
 from sqlmodel import Session, select
 
 from app.services.workers.pipelines import NO_PARAMETERS, schema_hash
-from app.tables import AccessGroup, Dataset, DeletionRequest, PipelineRegistration, PostprocessingRun, Resource, ResourceACL, Sample, User
+from app.services.workers.retirement import RETIRED_RUN, retire_capability
+from app.tables import AccessGroup, Dataset, DeletionRequest, PipelineRegistration, PostprocessingRun, Resource, ResourceACL, Sample, User, WorkerDeployment
 from app.auth.permissions import PlatformRole, Role
 from tests.test_workers import clock  # noqa: F401
 
@@ -34,8 +35,15 @@ def datasets(db_engine):
 PIPELINE_NAMES = ("pipeline_a", "pipeline_c", "pipeline_b", "pipeline_d")
 
 
-def register_pipeline(session, name, schema=NO_PARAMETERS, seen=None):
-    session.merge(PipelineRegistration(name=name, description=f"{name} pipeline", parameters_schema=schema, schema_hash=schema_hash(schema), last_seen_at=seen or datetime.now(timezone.utc)))
+def register_pipeline(session, name, schema=NO_PARAMETERS):
+    """Declared by a deployment whose workers are not running."""
+    now = datetime.now(timezone.utc)
+    session.merge(PipelineRegistration(name=name, description=f"{name} pipeline", parameters_schema=schema, schema_hash=schema_hash(schema), last_seen_at=now))
+    session.flush()
+    deployment = session.get(WorkerDeployment, "pp-deploy") or WorkerDeployment(name="pp-deploy", kind="postprocessing", registered_by="pp-worker", declared_at=now, last_seen_at=now)
+    deployment.capabilities = [*(c for c in deployment.capabilities if c["name"] != name), {"name": name, "parameters_schema_hash": schema_hash(schema)}]
+    session.add(deployment)
+    session.flush()
 
 
 @pytest.fixture
@@ -73,16 +81,14 @@ def test_pipelines_are_those_workers_registered(client, datasets, db_engine, aut
         {"name": "Bad-Name"},
     ]).json()
     assert sorted((entry["name"], entry["field"]) for entry in registered["ignored"]) == [("Bad-Name", "name"), ("pipeline_b", "file_extensions"), ("pipeline_b", "parameters_schema")]
-    with Session(db_engine) as session:
-        register_pipeline(session, "pipeline_d", seen=datetime.now(timezone.utc) - timedelta(days=31))
-        session.commit()
     auth_as(STRANGER, groups=[])
     pipelines = {pipeline["name"]: pipeline for pipeline in client.get("/pipelines").json()}
-    assert {name: pipeline["live"] for name, pipeline in pipelines.items()} == {"pipeline_a": False, "pipeline_c": True, "pipeline_b": True}
-    assert (pipelines["pipeline_c"]["description"], pipelines["pipeline_c"]["parameters_schema"], pipelines["pipeline_c"]["live"]) == ("Pipeline C", SAMPLE_MAP, True)
+    assert {name: (pipeline["running"], pipeline["deployments"]) for name, pipeline in pipelines.items()} == {
+        "pipeline_a": (False, ["pp-deploy"]), "pipeline_b": (True, ["pp-deploy"]), "pipeline_c": (True, ["pp-deploy"]), "pipeline_d": (False, ["pp-deploy"])}
+    assert (pipelines["pipeline_c"]["description"], pipelines["pipeline_c"]["parameters_schema"]) == ("Pipeline C", SAMPLE_MAP)
     assert pipelines["pipeline_b"]["parameters_schema"] == NO_PARAMETERS
     as_member(auth_as, Role.CONTRIBUTOR)
-    assert client.post("/datasets/ds1/postprocess", json={"pipeline": "pipeline_d"}).json()["detail"]["code"] == "unknown_pipeline"
+    assert client.post("/datasets/ds1/postprocess", json={"pipeline": "pipeline_x"}).json()["detail"]["code"] == "unknown_pipeline"
 
 
 @pytest.fixture
@@ -140,15 +146,22 @@ def test_schemas_the_record_check_cannot_follow_are_refused(client, auth_as, sch
     assert ignored[0]["field"] == "parameters_schema" and reason in ignored[0]["reason"]
 
 
-def test_a_new_schema_takes_over_once_no_live_worker_offers_the_old_one(client, db_engine, auth_as, clock):
+def test_the_latest_schema_declared_wins_and_old_workers_heartbeats_do_not_switch_it_back(client, db_engine, auth_as, clock):
     register_worker(client, auth_as, [{"name": "pipeline_c"}], worker_id="old")
     register_worker(client, auth_as, [{"name": "pipeline_c", "parameters_schema": SAMPLE_MAP}], worker_id="new")
-    with Session(db_engine) as session:
-        assert session.get(PipelineRegistration, "pipeline_c").parameters_schema == NO_PARAMETERS
-    clock["value"] = timedelta(minutes=11)
-    register_worker(client, auth_as, [{"name": "pipeline_c", "parameters_schema": SAMPLE_MAP}], worker_id="new")
+    clock["value"] = timedelta(minutes=2)
+    register_worker(client, auth_as, [{"name": "pipeline_c"}], worker_id="old")
     with Session(db_engine) as session:
         assert session.get(PipelineRegistration, "pipeline_c").parameters_schema == SAMPLE_MAP
+
+
+def test_retiring_a_pipeline_fails_its_waiting_runs(client, datasets, auth_as, queue):
+    as_member(auth_as, Role.CONTRIBUTOR)
+    waiting = client.post("/datasets/ds1/postprocess", json={"pipeline": "pipeline_a"}).json()
+    assert [item.model_dump() for item in retire_capability(datasets, "postprocessing", "pipeline_a")] == [{"kind": "postprocessing", "name": "pipeline_a", "failed": 1}]
+    assert (runs(datasets)[0].status, runs(datasets)[0].error) == ("failed", RETIRED_RUN)
+    assert waiting["run_id"] == runs(datasets)[0].id
+    assert "pipeline_a" not in [pipeline["name"] for pipeline in client.get("/pipelines").json()]
 
 
 def test_a_run_warns_when_no_live_worker_offers_the_pipeline(client, datasets, auth_as, queue):
@@ -168,7 +181,7 @@ def test_contributor_queues_a_run(client, datasets, auth_as, queue):
     assert body | {"requested_at": None, "run_id": None, "published_at": None} == {
         "run_id": None, "dataset_mfid": "ds1", "pipeline": "pipeline_a", "parameters": {}, "status": "requested",
         "error": None, "requested_by": ME, "requested_at": None, "started_at": None, "finished_at": None, "published_at": None,
-        "parameters_schema_hash": schema_hash(NO_PARAMETERS), "warnings": [{"code": "no_live_worker", "message": "No live postprocessing worker offers pipeline_a; the run is queued and starts when one does"}],
+        "parameters_schema_hash": schema_hash(NO_PARAMETERS), "warnings": [{"code": "no_live_worker", "message": "No postprocessing worker offering pipeline_a is running; the run is queued and starts when one does"}],
     }
     queue.assert_called_once()
     assert queue.call_args.kwargs["routing_key"] == "pipeline-a"

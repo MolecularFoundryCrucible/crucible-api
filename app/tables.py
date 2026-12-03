@@ -454,12 +454,31 @@ class Worker(SQLModel, table=True):
 
     worker_id: str = Field(sa_column=Column(String, primary_key=True))
     kind: str
+    deployment: Optional[str] = Field(default=None, sa_column=Column(String, nullable=True, index=True))
+    scales_to_zero: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, server_default=false()))
     capabilities: list[str] = Field(default_factory=list, sa_column=Column(JSON().with_variant(JSONB(), "postgresql"), nullable=False))
     buckets: list[str] = Field(default_factory=list, sa_column=Column(JSON().with_variant(JSONB(), "postgresql"), nullable=False))
     worker_version: Optional[str] = None
     package_version: Optional[str] = None
     registered_by: str
     registered_at: datetime = Field(sa_type=DateTime(timezone=True))
+    last_seen_at: datetime = Field(sa_type=DateTime(timezone=True))
+
+
+class WorkerDeployment(SQLModel, table=True):
+    """What a deployment of workers declared when one of its workers last started or changed; kept, whether or
+    not a worker runs, until an administrator removes it."""
+    __tablename__ = "worker_deployments"
+
+    name: str = Field(sa_column=Column(String, primary_key=True))
+    kind: str
+    capabilities: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON().with_variant(JSONB(), "postgresql"), nullable=False))
+    buckets: list[str] = Field(default_factory=list, sa_column=Column(JSON().with_variant(JSONB(), "postgresql"), nullable=False))
+    scales_to_zero: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, server_default=false()))
+    worker_version: Optional[str] = None
+    package_version: Optional[str] = None
+    registered_by: str
+    declared_at: datetime = Field(sa_type=DateTime(timezone=True))
     last_seen_at: datetime = Field(sa_type=DateTime(timezone=True))
 
 
@@ -819,7 +838,8 @@ class PostprocessingRun(SQLModel, table=True):
 
 
 class PipelineRegistration(SQLModel, table=True):
-    """A pipeline as its workers last registered it; offered until PIPELINE_RETAIN in app.services.workers.pipelines after last_seen_at."""
+    """A pipeline's description and parameters schema as a worker last declared them; offered while a deployment
+    declares it or a live worker offers it (app.services.workers.catalog)."""
     __tablename__ = "pipelines"
 
     name: str = Field(sa_column=Column(String, primary_key=True))

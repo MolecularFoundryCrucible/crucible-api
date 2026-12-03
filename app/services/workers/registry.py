@@ -1,4 +1,5 @@
 """The registry every worker kind shares: registration, renewal, removal and listing."""
+import logging
 import re
 from datetime import timedelta
 from typing import Any
@@ -12,9 +13,11 @@ from app.auth.common import as_utc
 from app.config import get_settings
 from app.models.ingestion import INGESTION_CLASS_PATTERN
 from app.models.pipelines import PIPELINE_NAME_PATTERN
-from app.models.workers import EXTENSION_PATTERN, Capability, IgnoredEntry, WorkerRead, WorkerRegister, WorkerRegistered
+from app.models.workers import EXTENSION_PATTERN, Capability, IgnoredEntry, WorkerDeploymentRead, WorkerRead, WorkerRegister, WorkerRegistered
 from app.services.workers import live, pipelines
-from app.tables import Worker
+from app.tables import Worker, WorkerDeployment
+
+logger = logging.getLogger(__name__)
 
 HEARTBEAT = timedelta(minutes=2, seconds=30)
 WORKER_RETAIN = timedelta(days=1)
@@ -25,12 +28,15 @@ NAMES = {"ingestion": (INGESTION_CLASS_PATTERN, "ingestor"), "postprocessing": (
 
 
 def register(engine, principal, worker_id: str, body: WorkerRegister) -> WorkerRegistered:
-    """Create or renew a registration. A live worker id belongs to the account that registered it;
-    an expired one may be taken over. Registrations unseen for WORKER_RETAIN are removed."""
+    """Create or renew a registration. A live worker id belongs to the account that registered it; an expired
+    one may be taken over. Registrations unseen for WORKER_RETAIN are removed. A worker that is new, or that
+    declares something different from its last registration, replaces what its deployment declares; a
+    heartbeat that changes nothing does not, so the old workers of a rollout cannot switch it back."""
     kept, ignored, schemas = clean_capabilities(body.capabilities, body.kind)
     for capability in kept:
         if capability.name in schemas:
             capability.parameters_schema_hash = pipelines.schema_hash(schemas[capability.name])
+    declared = [capability.model_dump() for capability in kept]
     for attempt in range(2):
         with Session(engine) as session:
             current = live.now()
@@ -42,13 +48,18 @@ def register(engine, principal, worker_id: str, body: WorkerRegister) -> WorkerR
                 session.delete(row)
                 session.flush()
                 row = None
+            changed = row is None or (row.kind, row.capabilities, row.buckets, row.worker_version, row.package_version, row.deployment, row.scales_to_zero) != (
+                body.kind, declared, list(body.buckets), body.worker_version, body.package_version, body.deployment, body.scales_to_zero)
             if row is None:
                 row = Worker(worker_id=worker_id, kind=body.kind, registered_by=principal.user_id, registered_at=current, last_seen_at=current)
-            row.kind, row.capabilities, row.buckets = body.kind, [capability.model_dump() for capability in kept], list(body.buckets)
+            if body.deployment is not None:
+                _declare(session, principal, body, declared, current, changed)
+            row.kind, row.capabilities, row.buckets = body.kind, declared, list(body.buckets)
             row.worker_version, row.package_version, row.last_seen_at = body.worker_version, body.package_version, current
+            row.deployment, row.scales_to_zero = body.deployment, body.scales_to_zero
             session.add(row)
-            if body.kind == "postprocessing":
-                pipelines.record_pipelines(session, worker_id, kept, schemas, current)
+            if body.kind == "postprocessing" and changed:
+                pipelines.record_pipelines(session, kept, schemas, current)
             try:
                 session.commit()
             except IntegrityError:
@@ -59,7 +70,36 @@ def register(engine, principal, worker_id: str, body: WorkerRegister) -> WorkerR
             return WorkerRegistered(**_read(row).model_dump(), heartbeat_seconds=int(HEARTBEAT.total_seconds()), ignored=ignored)
 
 
+def _declare(session: Session, principal, body: WorkerRegister, declared: list[dict], current, changed: bool) -> None:
+    deployment = session.exec(select(WorkerDeployment).where(WorkerDeployment.name == body.deployment).with_for_update()).one_or_none()
+    if deployment is not None and deployment.kind != body.kind:
+        raise HTTPException(409, {"code": "deployment_kind_mismatch", "deployment": body.deployment, "message": f"Deployment {body.deployment} is of kind {deployment.kind}"})
+    if deployment is not None and changed and deployment.registered_by != principal.user_id and _running(session, deployment.name, exclude_account=principal.user_id):
+        raise HTTPException(409, {"code": "deployment_taken", "deployment": body.deployment, "message": "Another account's live worker belongs to this deployment"})
+    if deployment is None:
+        deployment = WorkerDeployment(name=body.deployment, kind=body.kind, registered_by=principal.user_id, declared_at=current, last_seen_at=current)
+        changed = True
+    if changed and not declared and deployment.capabilities:
+        logger.warning("worker_deployment_empty_declaration deployment=%s kept=%d", deployment.name, len(deployment.capabilities))
+    elif changed:
+        if deployment.capabilities and (dropped := sorted({c["name"] for c in deployment.capabilities} - {c["name"] for c in declared})):
+            logger.warning("worker_deployment_dropped deployment=%s capabilities=%s", deployment.name, ",".join(dropped))
+        deployment.capabilities, deployment.buckets, deployment.scales_to_zero = declared, list(body.buckets), body.scales_to_zero
+        deployment.worker_version, deployment.package_version = body.worker_version, body.package_version
+        deployment.registered_by, deployment.declared_at = principal.user_id, current
+    deployment.last_seen_at = current
+    session.add(deployment)
+
+
+def _running(session: Session, name: str, exclude_account: str | None = None) -> int:
+    query = select(Worker).where(Worker.deployment == name, Worker.last_seen_at > live.now() - live.TTL)
+    if exclude_account is not None:
+        query = query.where(Worker.registered_by != exclude_account)
+    return len(session.exec(query).all())
+
+
 def deregister(engine, worker_id: str) -> None:
+    """Remove one worker's registration; what its deployment declares stays."""
     with Session(engine) as session:
         session.execute(delete(Worker).where(Worker.worker_id == worker_id))
         session.commit()
@@ -73,6 +113,24 @@ def list_workers(session: Session, kind: str | None = None, alive: bool | None =
         cutoff = live.now() - live.TTL
         query = query.where(Worker.last_seen_at > cutoff if alive else Worker.last_seen_at <= cutoff)
     return [_read(row) for row in session.exec(query).all()]
+
+
+def list_deployments(session: Session, kind: str | None = None) -> list[WorkerDeploymentRead]:
+    query = select(WorkerDeployment).order_by(WorkerDeployment.name)
+    if kind is not None:
+        query = query.where(WorkerDeployment.kind == kind)
+    return [_deployment_read(session, row) for row in session.exec(query).all()]
+
+
+def get_deployment(session: Session, name: str) -> WorkerDeploymentRead | None:
+    row = session.get(WorkerDeployment, name)
+    return None if row is None else _deployment_read(session, row)
+
+
+def _deployment_read(session: Session, row: WorkerDeployment) -> WorkerDeploymentRead:
+    return WorkerDeploymentRead(name=row.name, kind=row.kind, capabilities=row.capabilities, buckets=row.buckets, store_ids=_store_ids(row.buckets),
+                                scales_to_zero=row.scales_to_zero, worker_version=row.worker_version, package_version=row.package_version,
+                                declared_at=row.declared_at, last_seen_at=row.last_seen_at, running=_running(session, row.name))
 
 
 def clean_capabilities(raw: list[dict[str, Any]], kind: str = "ingestion") -> tuple[list[Capability], list[IgnoredEntry], dict[str, dict]]:
@@ -127,6 +185,9 @@ def clean_capabilities(raw: list[dict[str, Any]], kind: str = "ingestion") -> tu
     return kept, ignored, schemas
 
 
+def _store_ids(buckets: list[str]) -> list[str]:
+    return sorted(store.id for store in get_settings().storage.stores if store.bucket in buckets)
+
+
 def _read(row: Worker) -> WorkerRead:
-    stores = sorted(store.id for store in get_settings().storage.stores if store.bucket in row.buckets)
-    return WorkerRead(worker_id=row.worker_id, kind=row.kind, capabilities=row.capabilities, buckets=row.buckets, store_ids=stores, worker_version=row.worker_version, package_version=row.package_version, registered_at=row.registered_at, last_seen_at=row.last_seen_at, expires_at=as_utc(row.last_seen_at) + live.TTL, live=live.is_live(row))
+    return WorkerRead(worker_id=row.worker_id, kind=row.kind, deployment=row.deployment, scales_to_zero=row.scales_to_zero, capabilities=row.capabilities, buckets=row.buckets, store_ids=_store_ids(row.buckets), worker_version=row.worker_version, package_version=row.package_version, registered_at=row.registered_at, last_seen_at=row.last_seen_at, expires_at=as_utc(row.last_seen_at) + live.TTL, live=live.is_live(row))

@@ -10,9 +10,10 @@ This page is for operators. Client-side usage is covered in [Authentication](sig
 | `CRUCIBLE_AUTH_PROVIDERS` | The identity providers users sign in with: [the provider list](#the-provider-list) |
 | `CRUCIBLE_AUTH_CLIENTS` | The client applications permitted to authenticate users: [the client list](#the-client-list) |
 | `CRUCIBLE_AUTH_PASSWORD_ENABLED` | Password authentication; disabled unless set. See [Passwords](#passwords). |
+| `CRUCIBLE_AUTH_TRUSTED_NETWORKS` | The networks from which methods limited to trusted networks may be used. See [Trusted networks](#trusted-networks). |
 | `CRUCIBLE_AUTH_IDENTITY_LOOKUP` | Resolves users by their recorded identities. Enabled on a new installation; an upgraded installation enables it after `python -m app.cli identity backfill`. Temporary: it will become permanently enabled. |
 | `CRUCIBLE_AUTH_EVENT_RETENTION_DAYS` | Retention period of the sign-in history, in days (365) |
-| `FORWARDED_ALLOW_IPS` | The proxies whose `X-Forwarded-For` header is trusted: addresses or ranges (`10.0.0.0/20`), comma separated, as seen by the API on the incoming connection. Attempt limits are counted per client address, so behind a proxy this must be set, or all requests share one address. The proxy must set the header to the client address rather than append to the value sent by the client; `*` is safe only when no host other than that proxy can reach the API. |
+| `FORWARDED_ALLOW_IPS` | The proxies whose `X-Forwarded-For` header is trusted: addresses or ranges (`10.0.0.0/20`), comma separated, as seen by the API on the incoming connection. Attempt limits are counted per client address, so behind a proxy this must be set, or all requests share one address. The proxy must set the header to the client address rather than append to the value sent by the client; `*` is safe only when no host other than that proxy can reach the API, and is refused with `CRUCIBLE_AUTH_TRUSTED_NETWORKS`. |
 
 Authentication is enabled when at least one client is registered, and requires at least one identity provider or password authentication. With no client registered, only API keys are accepted.
 
@@ -24,7 +25,7 @@ Authentication is enabled when at least one client is registered, and requires a
 
 ## The provider list
 
-`CRUCIBLE_AUTH_PROVIDERS` is a JSON list. Every field below is required, and an unknown field stops the server at startup. [`auth-providers.example.json`](https://github.com/MolecularFoundryCrucible/crucible-selfhost/blob/main/compose/auth-providers.example.json) is a complete example.
+`CRUCIBLE_AUTH_PROVIDERS` is a JSON list. Every field below is required except `networks`, and an unknown field stops the server at startup. [`auth-providers.example.json`](https://github.com/MolecularFoundryCrucible/crucible-selfhost/blob/main/compose/auth-providers.example.json) is a complete example.
 
 | Field | Description |
 |---|---|
@@ -35,6 +36,7 @@ Authentication is enabled when at least one client is registered, and requires a
 | `scopes` | Space-separated, including `openid` |
 | `token_endpoint_auth_method` | `client_secret_post` for ORCID; otherwise usually `client_secret_basic` |
 | `registration` | Handling of a new user: `closed` refuses them, `approval` creates an account pending administrator approval, `open` admits them |
+| `networks` | Where the provider may be used: `any` (the default) or `trusted`, only from [trusted networks](#trusted-networks) |
 
 An older list may still carry `"legacy_callback": false`, which is accepted and ignored; `true` stops the server, since `<API>/auth/hub/callback` no longer exists.
 
@@ -76,9 +78,20 @@ Intended for small installations; an institution should use its own identity pro
 - **Back up the pepper separately from the database.** A leaked database is unusable without it; losing it invalidates every password.
 - An administrator creates each user and issues a one-time link: `POST /users/{user_ref}/password-link`, or `python -m app.cli admin password-link USER`. Links are valid for `CRUCIBLE_AUTH_PASSWORD_LINK_HOURS` (24).
 - `CRUCIBLE_AUTH_PASSWORD_REGISTRATION=approval` allows users to request an account at `/oauth/register`. Each request awaits an administrator: `GET /users?pending=true`, then `POST /users/{user_ref}/approve` or `/reject`. Requests pending for 30 days are removed, and requests are refused while `CRUCIBLE_AUTH_MAX_PENDING_ACCOUNTS` accounts wait.
-- Passwords require 15 characters (`CRUCIBLE_AUTH_PASSWORD_MIN_LENGTH`), with no character class rules; common passwords and the user's own name or email are rejected.
+- Passwords require 8 characters (`CRUCIBLE_AUTH_PASSWORD_MIN_LENGTH`, at least 8), with no character class rules; common passwords and the user's own name or email are rejected. NIST SP 800-63B-4 asks 15 where the password is the only factor: set 15 to follow it.
+- `CRUCIBLE_AUTH_PASSWORD_NETWORKS=trusted` allows password sign-in only from [trusted networks](#trusted-networks); the default is `any`. Password links and account requests work from any network.
 - Failed attempts are throttled, then blocked, as listed under [Limits](#limits).
 - To rotate the pepper: supply a new pepper and identifier, list the old identifier in `CRUCIBLE_AUTH_PREVIOUS_PEPPER_IDS`, and keep its secret as `CRUCIBLE_AUTH_PREVIOUS_PEPPER_<ID>` until all users have signed in again.
+
+## Trusted networks
+
+A sign-in method can be limited to trusted networks, as Entra ID's trusted locations: for example passwords only from the lab's networks and VPN, ORCID from anywhere.
+
+- `CRUCIBLE_AUTH_TRUSTED_NETWORKS` lists the networks in CIDR notation, IPv4 or IPv6, comma separated, such as `192.0.2.0/24, 2001:db8::/32`. Use the addresses the API sees: public addresses when people reach it over the internet.
+- Limit passwords with `CRUCIBLE_AUTH_PASSWORD_NETWORKS=trusted`, and a provider with `"networks": "trusted"` in its entry. The server refuses to start when a method is limited and no network is listed.
+- From elsewhere, `GET /auth/methods` leaves the limited methods out, `/oauth/authorize` answers the client with `access_denied`, and the password form shows that passwords cannot be used here. API keys, existing sessions and password links are not affected: the check applies when a person signs in.
+- The check relies on the client address, so behind a proxy `FORWARDED_ALLOW_IPS` must list only the proxy, and no other host may reach the API directly; otherwise a client inside that range can send any `X-Forwarded-For` it likes. The server refuses to start with `FORWARDED_ALLOW_IPS=*`, but cannot tell whether a listed range holds other hosts.
+- A limited method still needs its credential and keeps its attempt limits; the network check never replaces them.
 
 ## Limits
 

@@ -235,7 +235,7 @@ def test_different_or_weak_passwords_keep_the_link(client, people, auth_as):
     _, form_token = open_link(client, issue(client).json()["url"])
     differ = submit(client, form_token, confirm=NEW + "!")
     assert differ.status_code == 422 and 'role="alert">Passwords do not match.' in differ.text
-    weak = submit(client, form_token, password="ada.lovelace@example.org"[:11])
+    weak = submit(client, form_token, password="short")
     assert weak.status_code == 422
     personal = submit(client, form_token, password="ada@example.org")
     assert personal.status_code == 422

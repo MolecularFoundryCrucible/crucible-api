@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Passwords need 8 characters by default, down from 15, and `CRUCIBLE_AUTH_PASSWORD_MIN_LENGTH` can be set from 8 (was 12); the common-password list now also refuses the 100,000 most common passwords of 8 to 11 characters.
+
+### Added
+
+- Sign-in methods can be limited to trusted networks: `CRUCIBLE_AUTH_TRUSTED_NETWORKS`, `CRUCIBLE_AUTH_PASSWORD_NETWORKS` and a provider's `networks` ([Authentication configuration](docs/sign_in_operations.md#trusted-networks)).
+
 ## [4.3.0] - 2026-12-02
 
 ### Upgrade notes

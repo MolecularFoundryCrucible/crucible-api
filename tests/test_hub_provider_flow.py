@@ -138,6 +138,16 @@ def test_methods_lists_each_provider_without_its_settings(client):
     ]
 
 
+def test_providers_limited_to_trusted_networks_are_offered_only_inside_them(client, configure, monkeypatch):
+    monkeypatch.setenv("CRUCIBLE_AUTH_TRUSTED_NETWORKS", "10.0.0.0/8")
+    configure(ORCID_ENTRY, LAB_ENTRY | {"networks": "trusted"})
+    inside, outside = (TestClient(client.app, base_url=API_URL, client=(address, 50000)) for address in ("10.1.2.3", "192.0.2.1"))
+    assert [method["key"] for method in inside.get("/auth/methods").json()] == ["orcid", "lab"]
+    assert [method["key"] for method in outside.get("/auth/methods").json()] == ["orcid"]
+    denied = outside.get("/oauth/authorize", params=LOGIN | {"provider": "lab"}, follow_redirects=False)
+    assert parse_qs(urlparse(denied.headers["location"]).query)["error"] == ["access_denied"]
+
+
 def test_methods_is_empty_without_the_hub(client, monkeypatch):
     monkeypatch.setenv("HUB_AUTH_ENABLED", "false")
     get_settings.cache_clear()

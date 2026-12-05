@@ -46,7 +46,7 @@ def test_default_parameters_are_above_floor(monkeypatch):
     monkeypatch.delenv("CRUCIBLE_AUTH_ARGON2_TIME_COST")
     config.get_settings.cache_clear()
     auth = get_settings().auth
-    assert (auth.argon2_memory_kib, auth.argon2_time_cost, auth.argon2_parallelism, auth.password_min_length) == (65536, 3, 1, 15)
+    assert (auth.argon2_memory_kib, auth.argon2_time_cost, auth.argon2_parallelism, auth.password_min_length) == (65536, 3, 1, 8)
 
 
 def test_composed_and_decomposed_forms_verify():
@@ -132,23 +132,23 @@ def test_verify_dummy_takes_comparable_time():
     assert 0.5 < dummy / real < 2 and 0.5 < missing / real < 2
 
 
-def test_15_code_points_accepted_14_refused_by_default():
-    assert check_new_password(UNCOMMON[:14], context=[]).code == "too_short"
+def test_8_code_points_accepted_7_refused_by_default():
+    assert check_new_password(UNCOMMON[:7], context=[]).code == "too_short"
+    assert check_new_password(UNCOMMON[:8], context=[]) is None
+
+
+def test_minimum_can_be_raised_but_not_below_8(monkeypatch):
+    settings(monkeypatch, password_min_length=15)
     assert check_new_password(UNCOMMON[:15], context=[]) is None
-
-
-def test_minimum_can_be_lowered_to_12_and_no_further(monkeypatch):
-    settings(monkeypatch, password_min_length=12)
-    assert check_new_password(UNCOMMON[:12], context=[]) is None
-    assert check_new_password(UNCOMMON[:11], context=[]).code == "too_short"
-    settings(monkeypatch, password_min_length=11)
+    assert check_new_password(UNCOMMON[:14], context=[]).code == "too_short"
+    settings(monkeypatch, password_min_length=7)
     with pytest.raises(ConfigurationError):
         get_settings()
 
 
 def test_emoji_count_as_one_each():
-    assert check_new_password("\U0001f600" * 14, context=[]).code == "too_short"
-    assert check_new_password("\U0001f600" * 15, context=[]) is None
+    assert check_new_password("\U0001f600" * 7, context=[]).code == "too_short"
+    assert check_new_password("\U0001f600" * 8, context=[]) is None
 
 
 def test_256_accepted_257_refused():
@@ -164,7 +164,8 @@ def test_blocklist_whole_match_case_insensitive_with_reason():
 
 def test_blocklist_is_loaded_from_the_shipped_file():
     assert len(passwords.blocked_passwords()) > 20000
-    assert all(len(word) >= 12 for word in passwords.blocked_passwords())
+    assert all(len(word) >= 8 for word in passwords.blocked_passwords())
+    assert "password1" in passwords.blocked_passwords()
 
 
 CONTEXT = ["ada.lovelace.engine", "ada.lovelace@example.org", "Augusta Ada King-Noel", None]

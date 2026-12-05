@@ -7,7 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, IPvAnyNetwork, SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict, SettingsError
 
 from app.storage.registry import StoreConfig
@@ -239,8 +239,8 @@ class ApiSettings(SettingsGroup):
 
 
 class OidcProvider(BaseModel):
-    """One entry of CRUCIBLE_AUTH_PROVIDERS. Every field is required, so a deployment states what it
-    runs. The client secret stays out of this list, in OIDC_{KEY}_CLIENT_SECRET."""
+    """One entry of CRUCIBLE_AUTH_PROVIDERS. Every field but networks is required, so a deployment states
+    what it runs. The client secret stays out of this list, in OIDC_{KEY}_CLIENT_SECRET."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
 
@@ -251,6 +251,7 @@ class OidcProvider(BaseModel):
     scopes: str
     token_endpoint_auth_method: Literal["client_secret_basic", "client_secret_post"]
     registration: Literal["closed", "approval", "open"]
+    networks: Literal["any", "trusted"] = Field("any", description="Where this provider may be used to sign in: any network, or only CRUCIBLE_AUTH_TRUSTED_NETWORKS.")
     legacy_callback: bool = Field(default=False, exclude=True)
 
     @field_validator("issuer")
@@ -339,7 +340,9 @@ class AuthSettings(SettingsGroup):
     identity_lookup: bool = False
     event_retention_days: int = Field(365, ge=1, description="Days the sign-in history is kept before the cleanup job removes it.")
     password_enabled: bool = False
-    password_min_length: int = Field(15, ge=12, le=64, description="NIST SP 800-63B-4 asks 15 for single-factor passwords; 12 is the lowest allowed, for deployments that accept that trade-off.")
+    password_min_length: int = Field(8, ge=8, le=64, description="NIST SP 800-63B-4 sets 8 as the floor and asks 15 where the password is the only factor; raise it to 15 for that.")
+    password_networks: Literal["any", "trusted"] = Field("any", description="Where password sign-in may be used: any network, or only CRUCIBLE_AUTH_TRUSTED_NETWORKS.")
+    trusted_networks: list[IPvAnyNetwork] = Field(default_factory=list, description="Address ranges in CIDR notation, IPv4 or IPv6 and comma separated, from which sign-in methods limited to trusted networks may be used, as Entra ID's trusted locations.")
     argon2_memory_kib: int = Field(65536, ge=7168)
     argon2_time_cost: int = Field(3, ge=1)
     argon2_parallelism: int = Field(1, ge=1, le=16)
@@ -376,7 +379,7 @@ class AuthSettings(SettingsGroup):
             raise ValueError("lists more than one ORCID provider")
         return value
 
-    @field_validator("previous_pepper_ids", mode="before")
+    @field_validator("previous_pepper_ids", "trusted_networks", mode="before")
     @classmethod
     def comma_separated(cls, value):
         return [item.strip() for item in value.split(",") if item.strip()] if isinstance(value, str) else value
@@ -394,6 +397,16 @@ class AuthSettings(SettingsGroup):
             raise ValueError("CRUCIBLE_AUTH_ARGON2_MEMORY_KIB and CRUCIBLE_AUTH_ARGON2_TIME_COST are below OWASP's Argon2id floor (for example 19456 KiB with 2 iterations)")
         if self.pepper_id is not None and self.pepper_id in self.previous_pepper_ids:
             raise ValueError("CRUCIBLE_AUTH_PEPPER_ID is also listed in CRUCIBLE_AUTH_PREVIOUS_PEPPER_IDS")
+        return self
+
+    @model_validator(mode="after")
+    def trusted_networks_can_be_relied_on(self) -> "AuthSettings":
+        limited = (["password"] if self.password_networks == "trusted" else []) + [provider.key for provider in self.providers if provider.networks == "trusted"]
+        if limited and not self.trusted_networks:
+            raise ValueError(f"{', '.join(limited)} may only be used from trusted networks, but CRUCIBLE_AUTH_TRUSTED_NETWORKS is empty")
+        forwarded = optional_env("FORWARDED_ALLOW_IPS") or ""
+        if self.trusted_networks and "*" in [item.strip() for item in forwarded.split(",")]:
+            raise ValueError("CRUCIBLE_AUTH_TRUSTED_NETWORKS needs FORWARDED_ALLOW_IPS to list the proxies: with *, any client can choose the address it is seen from")
         return self
 
     @property

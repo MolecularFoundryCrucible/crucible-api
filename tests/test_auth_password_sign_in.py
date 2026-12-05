@@ -286,6 +286,32 @@ def test_required_user_mismatch_gets_login_required(client, db_engine):
     assert result["error"] == "login_required" and "code" not in result
 
 
+def test_passwords_limited_to_trusted_networks_work_only_from_them(client, db_engine, monkeypatch):
+    monkeypatch.setenv("CRUCIBLE_AUTH_TRUSTED_NETWORKS", "10.0.0.0/8, 2001:db8::/32")
+    monkeypatch.setenv("CRUCIBLE_AUTH_PASSWORD_NETWORKS", "trusted")
+    config.get_settings.cache_clear()
+    person(db_engine)
+    inside, outside = (TestClient(client.app, base_url=API_URL, client=(address, 50000)) for address in ("10.1.2.3", "192.0.2.1"))
+    denied = outside.get("/oauth/authorize", params={"response_type": "code", "client_id": "crucible-hub", "redirect_uri": CALLBACK, "state": "client-state-123456789", "code_challenge": CHALLENGE, "code_challenge_method": "S256"}, follow_redirects=False)
+    assert parse_qs(urlparse(denied.headers["location"]).query)["error"] == ["access_denied"]
+    state = start(inside)
+    outside.cookies = inside.cookies
+    assert submit(outside, state).status_code == 403
+    assert answer(submit(inside, state))["code"]
+
+
+def test_trusted_networks_refuse_startup_when_they_could_not_be_relied_on(settings, monkeypatch):
+    monkeypatch.setenv("CRUCIBLE_AUTH_PASSWORD_NETWORKS", "trusted")
+    config.get_settings.cache_clear()
+    with pytest.raises(config.ConfigurationError, match="CRUCIBLE_AUTH_TRUSTED_NETWORKS"):
+        config.get_settings()
+    monkeypatch.setenv("CRUCIBLE_AUTH_TRUSTED_NETWORKS", "10.0.0.0/8")
+    monkeypatch.setenv("FORWARDED_ALLOW_IPS", "*")
+    config.get_settings.cache_clear()
+    with pytest.raises(config.ConfigurationError, match="FORWARDED_ALLOW_IPS"):
+        config.get_settings()
+
+
 def test_passwords_with_plain_http_public_address_refuse_startup(settings, monkeypatch):
     monkeypatch.setenv("HUB_AUTH_PUBLIC_API_URL", "http://crucible.example.org")
     config.get_settings.cache_clear()

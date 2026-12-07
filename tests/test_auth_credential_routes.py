@@ -138,7 +138,7 @@ def test_changing_needs_the_current_password_and_ends_the_other_sessions(client,
 
 
 def test_the_password_rules_apply(client, people):
-    for new, reason in (("too short", "too_short"), ("ada@example.org", "personal")):
+    for new, reason in (("short", "too_short"), ("ada@example.org", "personal")):
         answer = change(client, sign_in(people, ADA), current_password=OLD, new_password=new)
         assert field_error(answer) == (["body", "new_password"], "password_rejected") and answer.json()["detail"][0]["ctx"]["reason"] == reason
 

@@ -2,8 +2,11 @@
 
 Source: SecLists (MIT license), Passwords/Common-Credentials/Pwdb_top-1000000.txt at a pinned
 commit, itself Pwdb-Public's top million (MIT license), ranked from about a billion leaked
-credentials. Both licenses are copied into the file's header, as they require. Kept to entries of 12 code points or more (CRUCIBLE_AUTH_PASSWORD_MIN_LENGTH can go down to
-12), NFC-normalized and casefolded, plus predictable long phrases. Rerun after changing the commit:
+credentials. Both licenses are copied into the file's header, as they require. Kept, NFC-normalized
+and casefolded: every entry of 12 code points or more, and entries of 8 to 11 (the shortest
+CRUCIBLE_AUTH_PASSWORD_MIN_LENGTH allows) among the 100,000 most common, the size of the NCSC's list,
+plus predictable long phrases. The whole million at 8 or more would hold about 46 MiB in each server
+process. Rerun after changing the commit:
 
     uv run python -m scripts.build_password_blocklist
 """
@@ -18,7 +21,9 @@ LICENSES = (
     f"https://raw.githubusercontent.com/danielmiessler/SecLists/{COMMIT}/LICENSE",
     f"https://raw.githubusercontent.com/ignis-sec/Pwdb-Public/{ORIGIN_COMMIT}/LICENSE",
 )
-SHORTEST = 12
+SHORTEST = 8
+LONG = 12
+SHORT_RANKS = 100_000
 PHRASES = (
     "correct horse battery staple", "correcthorsebatterystaple", "passwordpassword", "password password",
     "123456789012", "1234567890123456", "qwertyuiopasdfghjkl", "letmeinletmein", "iloveyouiloveyou",
@@ -38,13 +43,13 @@ def fetch(url: str) -> str:
 
 def main() -> None:
     lines = fetch(SOURCE).splitlines()
-    words = {normalized(line) for line in lines} | {normalized(phrase) for phrase in PHRASES}
+    words = {normalized(line) for rank, line in enumerate(lines) if rank < SHORT_RANKS or len(normalized(line)) >= LONG} | {normalized(phrase) for phrase in PHRASES}
     kept = sorted(word for word in words if len(word) >= SHORTEST and word.isprintable() and "�" not in word)
     header = [
         "# Common passwords refused by Crucible, built by scripts/build_password_blocklist.py.",
         f"# Source: SecLists, MIT license, {SOURCE}",
         f"# Which is Pwdb-Public's top million, MIT license, https://github.com/ignis-sec/Pwdb-Public/tree/{ORIGIN_COMMIT}",
-        f"# Kept: {SHORTEST} or more code points, NFC-normalized and casefolded, plus predictable phrases.",
+        f"# Kept: {LONG} or more code points, and {SHORTEST} to {LONG - 1} among the {SHORT_RANKS:,} most common, NFC-normalized and casefolded, plus predictable phrases.",
     ]
     for url in LICENSES:
         header += ["#", f"# {url}"] + [f"# {line}".rstrip() for line in fetch(url).strip().splitlines()]

@@ -155,8 +155,8 @@ def test_a_real_browser_sets_a_password_through_a_link(servers, browser_name):
             page.on("console", lambda message: violations.append(message.text) if "Content Security Policy" in message.text or "CSP" in message.text else None)
             page.goto(f"{api_url}/oauth/password-link?token={token}")
             assert page.url == f"{api_url}/oauth/password-link"
-            assert page.inner_text("#password-rule") == "At least 15 characters" and page.is_hidden("#confirm-rule")
-            page.fill('input[name="password"]', "too short")
+            assert page.inner_text("#password-rule") == "At least 8 characters" and page.is_hidden("#confirm-rule")
+            page.fill('input[name="password"]', "short")
             assert "met" not in page.get_attribute("#password-rule", "class").split()
             page.fill('input[name="password"]', new)
             assert "met" in page.get_attribute("#password-rule", "class").split()

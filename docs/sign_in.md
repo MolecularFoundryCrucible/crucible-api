@@ -4,7 +4,7 @@ This page is for developers of client applications. Server configuration is cove
 
 ## Components
 
-- **A user** has one account and one or more linked identities: an ORCID iD, an institutional account, a password. The available sign-in methods depend on the deployment; `GET /auth/methods` lists them.
+- **A user** has one account and one or more linked identities: an ORCID iD, an institutional account, a password. The available sign-in methods depend on the deployment and, for methods limited to trusted networks, on where the user is; `GET /auth/methods` lists those usable from the caller's network.
 - **A client** is an application registered to authenticate users: the Hub, the nano-crucible command-line interface, Crucible Lens. The operator registers each one. A client running on a server holds a secret (`confidential`); a client running on a user's computer or phone holds none (`public`).
 - **A session** is one authentication through one client. It issues the client an access token and a refresh token.
 - **An API key** is a long-lived credential that a user creates for scripts and instruments. Service accounts authenticate with keys only.
@@ -62,7 +62,7 @@ When authentication fails after a valid authorization request, the browser retur
 
 | `error` | Meaning |
 |---|---|
-| `access_denied` | The user declined, or the identity is not linked to an account |
+| `access_denied` | The user declined, the identity is not linked to an account, or the method cannot be used from the user's network |
 | `login_required` | A user other than `required_user` signed in |
 | `temporarily_unavailable` | The identity provider is unreachable; retry later |
 | `server_error` | The identity provider's response failed verification |

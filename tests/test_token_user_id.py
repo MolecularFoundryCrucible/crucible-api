@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 
 import pytest
 from fastapi.security import HTTPAuthorizationCredentials
+from sqlalchemy import update
 from sqlmodel import Session, SQLModel, select
 
 from app.auth import authentication
@@ -11,7 +12,7 @@ from app.tables import ApiKey, AccessToken, LoginCode, RefreshToken, TokenFamily
 from app.auth.tokens import access_token_family, issue_tokens, refresh_tokens, revoke_all_tokens
 
 ORCID = "0000-0002-1825-0097"
-MFID = "0tmnyhfztdwc1000w2kspzsnh9"
+SOMEONE_ELSE = "0tmnyhfztdwc1000w2kspzsnh9"
 
 pytestmark = pytest.mark.usefixtures("hub_client_registered")
 
@@ -29,11 +30,17 @@ def person_with_key_and_hub_session(db_engine, use_engine):
         user_id = user.id
         key = create_key(session, user)[1]
     pair = issue_tokens(db_engine, user_id, "crucible-hub")
+    return user_id, key, pair
+
+
+def name_someone_else_on_the_hub_sessions(db_engine):
+    """Leave the legacy user_unique_id column stale: it names another person, user_id the real one."""
     with Session(db_engine) as session, session.begin():
-        session.get(User, user_id).unique_id = MFID
+        session.add(User(unique_id=SOMEONE_ELSE, first_name="Grace", last_name="Hopper", email=None, username="grace"))
+        session.flush()
+        session.exec(update(TokenFamily).values(user_unique_id=SOMEONE_ELSE))
     with authentication._auth_cache_lock:
         authentication._auth_cache.clear()
-    return user_id, key, pair
 
 
 def authorize(token):
@@ -47,17 +54,19 @@ def test_new_keys_and_hub_sessions_name_the_person_by_internal_id(db_engine, per
         assert [(f.user_id, f.user_unique_id) for f in session.exec(select(TokenFamily)).all()] == [(user_id, ORCID)]
 
 
-def test_key_and_hub_session_still_work_after_unique_id_changes(db_engine, person_with_key_and_hub_session):
+def test_key_and_hub_session_follow_the_internal_id_over_a_stale_unique_id(db_engine, person_with_key_and_hub_session):
     user_id, key, pair = person_with_key_and_hub_session
-    assert (authorize(key).user_id, authorize(key).internal_user_id) == (MFID, user_id)
-    assert authorize(pair.access_token).user_id == MFID
-    assert refresh_tokens(db_engine, pair.refresh_token, "crucible-hub").user_unique_id == MFID
+    name_someone_else_on_the_hub_sessions(db_engine)
+    assert (authorize(key).user_id, authorize(key).internal_user_id) == (ORCID, user_id)
+    assert authorize(pair.access_token).user_id == ORCID
+    assert refresh_tokens(db_engine, pair.refresh_token, "crucible-hub").user_unique_id == ORCID
     with Session(db_engine) as session:
         assert status_of(newest_key(session, user_id)) == "active"
 
 
-def test_revoking_hub_sessions_by_internal_id_after_unique_id_changes(db_engine, person_with_key_and_hub_session):
+def test_revoking_hub_sessions_by_internal_id_with_a_stale_unique_id(db_engine, person_with_key_and_hub_session):
     user_id, _, pair = person_with_key_and_hub_session
+    name_someone_else_on_the_hub_sessions(db_engine)
     with Session(db_engine) as session, session.begin():
         revoke_all_tokens(session, user_id, now=datetime.now(timezone.utc))
     with Session(db_engine) as session:

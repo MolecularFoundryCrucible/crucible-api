@@ -10,7 +10,7 @@ from sqlmodel import and_, Session, select
 
 from app.services.resources.related_records import dataset_responses, sample_responses
 from app.services.resources.access import record_roles
-from app.api.dependencies import get_engine, get_trgm_search_threshold
+from app.api.dependencies import get_engine
 from app.api.path_params import ChildSampleMfid, ParentSampleMfid, SampleMfid
 from app.utils.general import get_utc_datetime
 from app.tables import (
@@ -36,12 +36,7 @@ from app.services.resources.projects import (
     resolve_project_identifiers,
     resolve_project_mfids_to_references,
 )
-from app.utils.search_utils import (
-    apply_trigram_search,
-    configure_trigram_search,
-    normalize_search_query,
-    trigram_rank,
-)
+from app.utils.search_utils import NAME_SEARCHES, name_search
 from app.services.resources.access import is_public, public_grant_exists, create_standard_acls, set_public
 from app.services.resources.rows import record_resource, assert_mfid_available, touch_resource_modification_time
 from app.services.resources.pending_deletion import assert_parent_accepts_assignment, deletion_filter_for
@@ -579,18 +574,11 @@ def search_samples(
     project_scope = params.project_scope
     limit = params.limit
     effective_project_scope: ProjectScope = project_scope or "assigned"
-    normalized_q, tokens = normalize_search_query(q)
 
     with Session(get_engine()) as session:
-        configure_trigram_search(session, get_trgm_search_threshold())
         filter_project_mfid = resolve_project_filter_mfid(
             session, project_id, project_mfid)
-        query = apply_trigram_search(
-            _sample_base_query(auth_res),
-            tokens,
-            fields=(Sample.sample_name,),
-            prefix_fields=(Sample.sample_name,),
-        )
+        query = _sample_base_query(auth_res)
         if filter_project_mfid is not None:
             query = query.where(project_scope_filter(
                 session,
@@ -603,11 +591,7 @@ def search_samples(
             query = query.where(resource_affiliation_filter(auth_res, Sample, params.affiliation))
         if owners := requested_owners(params):
             query = query.where(owned_by_any(session, Sample.owner_user_id, owners))
-        query = query.order_by(
-            trigram_rank(normalized_q, (Sample.sample_name,)).desc(),
-            Sample.unique_id.desc(),
-        ).limit(limit)
-        results = session.exec(query).all()
+        results = session.exec(name_search(session, query, NAME_SEARCHES["sample"], q, limit)).all()
         owners = owners_of(session, (row[0] for row in results))
         roles = record_roles(session, auth_res, [row[0].unique_id for row in results])
         items = [SampleResponse.model_validate({

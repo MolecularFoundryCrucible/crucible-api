@@ -4,7 +4,7 @@ from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Requ
 from sqlalchemy import false, func, or_
 from sqlmodel import Session, select
 
-from app.api.dependencies import get_engine, get_trgm_search_threshold
+from app.api.dependencies import get_engine
 from app.api.path_params import ProjectRef, UserRef
 from app.tables import (
     AccessGroup, Project, Resource, ResourceSettings, ScientificMetadataBinary, User, UserAccessGroupLink,
@@ -18,12 +18,7 @@ from app.auth.authentication import authorize_user, load_principal
 from app.auth.authorization import caller_row, access_selector_filter, project_member_filter, project_owner_affiliation_filter, require_grant, require_permission, resolve_access_principal
 from app.auth.permissions import (
     AccessGroupType, Permission, PlatformRole, Principal, Role, has_global_permission)
-from app.utils.search_utils import (
-    apply_trigram_search,
-    configure_trigram_search,
-    normalize_search_query,
-    trigram_rank,
-)
+from app.utils.search_utils import NAME_SEARCHES, name_search
 from app.services.resources.rows import record_resource, touch_resource_modification_time
 from app.services.resources.pending_deletion import deletion_filter_for
 from app.services.resources.access import sql_create_resource_acl
@@ -290,27 +285,13 @@ def search_projects(
     match quality. Maximum 50 results. Items have the GET /projects shape without
     scientific metadata and members, which stay member-only.
     '''
-    normalized_q, tokens = normalize_search_query(params.q)
     with Session(get_engine()) as session:
-        configure_trigram_search(session, get_trgm_search_threshold())
-        fields = (Project.project_id, Project.title)
-        query = apply_trigram_search(
-            select(Project),
-            tokens,
-            fields=fields,
-            prefix_fields=(Project.project_id,),
-        )
-        query = query.where(deletion_filter_for(Project))
+        query = select(Project).where(deletion_filter_for(Project))
         if params.affiliation:
             query = query.where(project_owner_affiliation_filter(auth_res, Project))
         if params.owner_ref:
             query = query.where(_owned_by_any(session, params.owner_ref))
-        query = query.order_by(
-            trigram_rank(normalized_q, fields).desc(),
-            Project.unique_id.desc(),
-        ).limit(params.limit)
-
-        results = session.exec(query).all()
+        results = session.exec(name_search(session, query, NAME_SEARCHES["project"], params.q, params.limit)).all()
         leads = project_leads(session, results)
         items = []
         for project in results:

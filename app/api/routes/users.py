@@ -10,7 +10,7 @@ from sqlalchemy import and_, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from app.api.dependencies import get_engine, get_trgm_search_threshold
+from app.api.dependencies import get_engine
 from app.api.path_params import DatasetMfid, UserRef
 from app.utils.general import is_orcid, is_valid_mfid
 from app.tables import (
@@ -25,11 +25,9 @@ from app.utils.cursor_utils import (
 from app.auth.permissions import AccessGroupType, Permission, effective_role, has_global_permission, PlatformRole, Principal, Role
 from app.utils.search_utils import (
     MAX_SEARCH_QUERY_LENGTH,
+    NAME_SEARCHES,
     SEARCH_QUERY_LIMIT_DESCRIPTION,
-    apply_trigram_search,
-    configure_trigram_search,
-    normalize_search_query,
-    trigram_rank,
+    name_search,
 )
 from app.services.resources.pending_deletion import assert_not_pending_deletion, deletion_filter_for
 from app.services.resources.queries import select_active
@@ -372,7 +370,7 @@ def resolve_users(
 def search_users(
     auth_res: Annotated[Principal, Depends(authorize_user)],
     q: str = Query(
-        min_length=3,
+        min_length=1,
         max_length=MAX_SEARCH_QUERY_LENGTH,
         description=(
             "Search term matched against username, first name, and last name. "
@@ -388,27 +386,13 @@ def search_users(
     '''
     Search users by username, first name, or last name, ordered by match quality.
     Returns public profiles only (no email) in the shared paginated envelope.
-    Minimum query length: 3 characters. Maximum results: 50.
+    Maximum results: 50.
     '''
-    normalized_q, tokens = normalize_search_query(q)
     with Session(get_engine()) as session:
-        configure_trigram_search(session, get_trgm_search_threshold())
-        fields = (User.first_name, User.last_name, User.username)
-        query = apply_trigram_search(
-            select(User).where(User.pending_at == None),  # noqa: E711
-            tokens,
-            fields=fields,
-            prefix_fields=fields,
-        )
+        query = select(User).where(User.pending_at == None)  # noqa: E711
         if is_service_account is not None:
             query = query.where(User.is_service_account == is_service_account)
-        results = session.exec(
-            query.order_by(
-                trigram_rank(normalized_q, fields).desc(),
-                User.unique_id.desc(),
-            )
-            .limit(limit)
-        ).all()
+        results = session.exec(name_search(session, query, NAME_SEARCHES["user"], q, limit)).all()
     return PaginatedResponse(limit=limit, items=results)
 
 

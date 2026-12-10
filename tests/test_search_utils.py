@@ -5,6 +5,7 @@ from sqlmodel import select
 
 from app.tables import Dataset
 from app.utils.search_utils import (
+    NAME_SEARCHES,
     apply_trigram_search,
     configure_trigram_search,
     normalize_search_query,
@@ -19,10 +20,9 @@ def test_normalize_search_query_collapses_whitespace_and_case():
     )
 
 
-@pytest.mark.parametrize("query", ["   ", " a "])
-def test_normalize_search_query_rejects_short_normalized_input(query):
+def test_normalize_search_query_rejects_blank_input():
     with pytest.raises(HTTPException) as error:
-        normalize_search_query(query)
+        normalize_search_query("   ")
 
     assert error.value.status_code == 422
 
@@ -83,3 +83,16 @@ def test_configure_trigram_search_binds_the_threshold():
 def test_configure_trigram_search_rejects_invalid_threshold(threshold):
     with pytest.raises(ValueError):
         configure_trigram_search(None, threshold)
+
+
+def test_every_name_search_field_has_a_trigram_index():
+    for search in NAME_SEARCHES.values():
+        for field in {*search.fields, *search.prefix_fields}:
+            trigram_indexed = {
+                column.name
+                for index in field.expression.table.indexes
+                if index.dialect_options["postgresql"]["using"] == "gin"
+                and "gin_trgm_ops" in index.dialect_options["postgresql"]["ops"].values()
+                for column in index.columns
+            }
+            assert field.key in trigram_indexed, f"{field} has no trigram index"

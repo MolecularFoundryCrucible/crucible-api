@@ -43,7 +43,7 @@ def _service_account_admin_detail(
 @router.get("/service_accounts", response_model=PaginatedResponse[ServiceAccountAdminRead])
 def list_service_accounts(
     auth_res: Annotated[Principal, Depends(authorize_user)],
-    q: Optional[str] = Query(default=None, min_length=3, max_length=200),
+    q: Optional[str] = Query(default=None, min_length=1, max_length=200),
     limit: int = Query(default=100, ge=1, le=1000),
     offset: int = Query(default=0, ge=0),
 ):
@@ -52,10 +52,10 @@ def list_service_accounts(
     query = select(User).where(User.is_service_account == True)
     if q is not None:
         normalized = " ".join(q.lower().split())
-        if len(normalized) < 3:
+        if not normalized:
             raise HTTPException(
                 status_code=422,
-                detail="Search query must contain at least 3 non-whitespace characters",
+                detail="Search query must contain a non-whitespace character",
             )
         for token in normalized.split():
             query = query.where(or_(

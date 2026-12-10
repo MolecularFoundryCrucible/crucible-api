@@ -1,6 +1,5 @@
 from datetime import datetime, timezone
 import pytest
-import sqlalchemy
 from sqlmodel import Session, select
 
 from app.tables import ApiKey, Project, User
@@ -209,15 +208,9 @@ def test_capabilities_are_present_on_broad_listing(client, db_engine, auth_as):
         assert item["platform_role"] in {"none", "contributor", "admin"}
 
 
-def test_capabilities_are_null_on_search_and_resolve(client, db_engine, auth_as, monkeypatch):
+def test_capabilities_are_null_on_search_and_resolve(client, db_engine, auth_as):
     _seed(db_engine)
     auth_as(ADMIN, platform_role=PlatformRole.ADMIN)
-    monkeypatch.setattr("app.api.routes.users.configure_trigram_search", lambda session, threshold: None)
-    monkeypatch.setattr("app.api.routes.users.apply_trigram_search", lambda query, tokens, fields, prefix_fields=(): query)
-    monkeypatch.setattr(
-        "app.api.routes.users.trigram_rank",
-        lambda query, fields: sqlalchemy.literal(1),
-    )
 
     search = client.get("/users/search", params={"q": "alice"})
     assert search.status_code == 200, search.text
@@ -232,6 +225,22 @@ def test_capabilities_are_null_on_search_and_resolve(client, db_engine, auth_as,
         assert _capabilities(item) is None
 
 
+def test_search_finds_two_letter_surnames(client, db_engine, auth_as):
+    _seed(db_engine)
+    with Session(db_engine) as session:
+        session.add_all([
+            User(unique_id="0000-0009-0000-0001", first_name="Mei", last_name="Wu", username="mei_w"),
+            User(unique_id="0000-0009-0000-0002", first_name="Ada", last_name="Wulfson", username="ada_w"),
+        ])
+        session.commit()
+    auth_as(PERSON)
+
+    found = client.get("/users/search", params={"q": "wu"})
+    assert found.status_code == 200, found.text
+    assert [item["last_name"] for item in found.json()["items"]] == ["Wu", "Wulfson"]
+    assert client.get("/users/search", params={"q": "w"}).status_code == 200
+
+
 def test_account_routes_leave_user_capabilities_null(client, db_engine, auth_as):
     _seed(db_engine)
     auth_as(PERSON)
@@ -242,15 +251,9 @@ def test_account_routes_leave_user_capabilities_null(client, db_engine, auth_as)
     assert info.json()["user_info"]["platform_role"] == "none"
 
 
-def test_no_capabilities_key_on_any_user_response(client, db_engine, auth_as, monkeypatch):
+def test_no_capabilities_key_on_any_user_response(client, db_engine, auth_as):
     _seed(db_engine)
     auth_as(ADMIN, platform_role=PlatformRole.ADMIN)
-    monkeypatch.setattr("app.api.routes.users.configure_trigram_search", lambda session, threshold: None)
-    monkeypatch.setattr("app.api.routes.users.apply_trigram_search", lambda query, tokens, fields, prefix_fields=(): query)
-    monkeypatch.setattr(
-        "app.api.routes.users.trigram_rank",
-        lambda query, fields: sqlalchemy.literal(1),
-    )
 
     responses = (
         client.get("/users"),

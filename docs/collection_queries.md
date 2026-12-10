@@ -64,7 +64,7 @@ Responses use the envelope `{total, limit, offset, items, next_cursor}`. A null 
 | Offset only | `GET /files`, `GET /ingestion_requests`, `GET /postprocessing_runs`, `GET /service_accounts`, `GET /projects/{project_ref}/users`, `GET /datasets/{child_dataset_mfid}/parents`, `GET /datasets/{parent_dataset_mfid}/children`, `GET /samples/{child_sample_mfid}/parents`, `GET /samples/{parent_sample_mfid}/children` | 100, 1000 |
 | One page, no continuation | `GET /datasets/search`, `GET /samples/search`, `GET /projects/search`, `GET /instruments/search`, `GET /users/search`, `GET /resources/metadata/search` | 20, 50 |
 
-Search routes require `q` of at least 3 characters.
+Search routes require `q` with at least one non-whitespace character.
 
 Cursors are opaque and signed. A cursor is bound to the authenticated principal, the collection, the sort, the direction and the result filters; changing any of them returns 422. `limit`, the representation parameters and `include_total` may change between pages. Every page reapplies authorization. When both `cursor` and `offset` are sent, `cursor` takes precedence. Offset pagination on `/datasets` and `/samples` is deprecated. In the default order, dataset and sample routes also accept a bare MFID as a cursor, retained for older clients.
 

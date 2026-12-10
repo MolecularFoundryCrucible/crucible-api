@@ -4,7 +4,7 @@ from fastapi import APIRouter, BackgroundTasks, Body, Depends, Header, HTTPExcep
 from sqlalchemy import func, join
 from sqlmodel import Session, select
 
-from app.api.dependencies import get_engine, get_trgm_search_threshold
+from app.api.dependencies import get_engine
 from app.api.path_params import InstrumentRef, ServiceAccountRef, UserRef
 from app.utils.general import get_utc_datetime
 from app.models.access import EntryCapabilities
@@ -31,12 +31,7 @@ from app.services.resources.pagination import (
     ResourcePaginationSpec, execute_resource_page, prepare_resource_pagination)
 from app.services.resources.instruments import assert_instrument_id_available, get_instrument_or_404
 from app.auth.permissions import AccessGroupType, GroupMembership, Permission, Principal, Role, has_permission
-from app.utils.search_utils import (
-    apply_trigram_search,
-    configure_trigram_search,
-    normalize_search_query,
-    trigram_rank,
-)
+from app.utils.search_utils import NAME_SEARCHES, name_search
 from app.services.resources.rows import record_resource, touch_resource_modification_time
 from app.utils.sql_utils import add_or_update
 from app.services.resources.pending_deletion import assert_not_pending_deletion, deletion_filter_for
@@ -229,9 +224,7 @@ def search_instruments(
     Returns results ordered by match quality. Maximum 50 results.
     Use owner_ref, repeatable, for an exact owner match.
     '''
-    normalized_q, tokens = normalize_search_query(params.q)
     with Session(get_engine()) as session:
-        configure_trigram_search(session, get_trgm_search_threshold())
         base = (
             select(Instrument, Resource)
             .join(Resource, Resource.mfid == Instrument.unique_id, isouter=True)
@@ -243,22 +236,7 @@ def search_instruments(
             base = base.where(_instrument_affiliation_filter(auth_res, params.affiliation))
         if owners := requested_owners(params):
             base = base.where(owned_by_any(session, Instrument.owner_user_id, owners))
-        fields = (
-            Instrument.instrument_name,
-            Instrument.instrument_type,
-            Instrument.manufacturer,
-        )
-        base = apply_trigram_search(
-            base,
-            tokens,
-            fields=fields,
-            prefix_fields=(Instrument.instrument_name,),
-        )
-        statement = base.order_by(
-            trigram_rank(normalized_q, fields).desc(),
-            Instrument.unique_id.desc(),
-        ).limit(params.limit)
-        rows = session.exec(statement).all()
+        rows = session.exec(name_search(session, base, NAME_SEARCHES["instrument"], params.q, params.limit)).all()
         owners = owners_of(session, (inst for inst, _ in rows))
         items = [
             _instrument_response(inst, ri, owner=owners.get(inst.owner_user_id), include_owner=params.include_owner)

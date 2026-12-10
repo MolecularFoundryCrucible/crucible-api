@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.testclient import TestClient
 from sqlalchemy import update
-from sqlmodel import Session, SQLModel, select
+from sqlmodel import Session, select
 
 from app.config import get_secret
 from app import config
@@ -20,7 +20,7 @@ from app.api.routes import oauth as oauth_routes
 from app.auth.devices import USER_CODE_ALPHABET, normalized_user_code
 from app.auth.passwords import store_password
 from app.tables import (
-    DeviceAuthorization, AccessToken, LoginCode, LoginTransaction, RefreshToken, TokenFamily, LocalCredential, LoginThrottle, User,
+    DeviceAuthorization, TokenFamily, User,
 )
 
 API_URL = "http://localhost:7777"
@@ -43,7 +43,6 @@ def client(db_engine, monkeypatch):
     for module in (routes, device_routes):
         monkeypatch.setattr(module, "get_api_root_path", lambda: "")
     config.get_settings.cache_clear()
-    SQLModel.metadata.create_all(db_engine, tables=[model.__table__ for model in (LoginTransaction, LoginCode, TokenFamily, RefreshToken, AccessToken, LocalCredential, LoginThrottle, DeviceAuthorization)])
     with Session(db_engine) as session:
         user = User(unique_id="0tmnyhfztdwc1000w2kspzsnh0", username="ada.lovelace", first_name="Ada", last_name="Lovelace")
         session.add(user)

@@ -3,12 +3,12 @@ from datetime import datetime, timezone
 import pytest
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import update
-from sqlmodel import Session, SQLModel, select
+from sqlmodel import Session, select
 
 from app.auth import authentication
 from app.auth.api_keys import newest_key, status_of
 from app.auth.api_keys import create_key
-from app.tables import ApiKey, AccessToken, LoginCode, RefreshToken, TokenFamily, User
+from app.tables import ApiKey, TokenFamily, User
 from app.auth.tokens import access_token_family, issue_tokens, refresh_tokens, revoke_all_tokens
 
 ORCID = "0000-0002-1825-0097"
@@ -19,7 +19,6 @@ pytestmark = pytest.mark.usefixtures("hub_client_registered")
 
 @pytest.fixture
 def person_with_key_and_hub_session(db_engine, use_engine):
-    SQLModel.metadata.create_all(db_engine, tables=[model.__table__ for model in (LoginCode, TokenFamily, RefreshToken, AccessToken)])
     use_engine(db_engine)
     with authentication._auth_cache_lock:
         authentication._auth_cache.clear()

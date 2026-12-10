@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlmodel import Session, SQLModel, select
+from sqlmodel import Session, select
 
 from app import config
 from app.api.dependencies import get_engine
@@ -18,7 +18,7 @@ from app.api.routes import browser_sign_in as routes
 from app.api.routes import oauth as oauth_routes
 from app.auth.passwords import store_password
 from app.tables import (
-    AuthEvent, AccessToken, LoginCode, LoginTransaction, RefreshToken, TokenFamily, LocalCredential, LoginThrottle, User,
+    AuthEvent, LoginTransaction, LocalCredential, User,
 )
 
 API_URL = "http://localhost:7777"
@@ -47,7 +47,6 @@ def settings(monkeypatch):
 
 @pytest.fixture
 def client(db_engine, settings):
-    SQLModel.metadata.create_all(db_engine, tables=[model.__table__ for model in (LoginTransaction, LoginCode, TokenFamily, RefreshToken, AccessToken, LocalCredential, LoginThrottle)])
     from fastapi.exceptions import RequestValidationError
 
     from app.api import main

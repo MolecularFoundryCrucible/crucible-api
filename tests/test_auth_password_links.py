@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, SQLModel, select
+from sqlmodel import Session, select
 
 from app import config
 from app.api.main import app
@@ -20,7 +20,7 @@ from app.auth.passwords import store_password
 from app.auth.throttle import attempt_password
 from app.cli import admin as admin_cli
 from app.tables import (
-    AuthEvent, DeviceAuthorization, AccessToken, LoginCode, LoginTransaction, RefreshToken, TokenFamily, LocalCredential, LoginThrottle,
+    AuthEvent, DeviceAuthorization, LoginCode, TokenFamily, LocalCredential,
     PasswordToken, User,
 )
 from app.auth import authentication
@@ -43,9 +43,6 @@ def people(db_engine, hub_client_registered, orcid_provider_settings, monkeypatc
         monkeypatch.setenv(name, value)
     orcid_provider_settings()
     monkeypatch.setattr(routes, "get_api_root_path", lambda: "")
-    SQLModel.metadata.create_all(db_engine, tables=[model.__table__ for model in (
-        LocalCredential, LoginThrottle, PasswordToken, TokenFamily, RefreshToken, AccessToken, LoginCode, LoginTransaction, DeviceAuthorization,
-    )])
     with Session(db_engine) as session:
         session.add(User(unique_id=ADA, username="ada.lovelace", first_name="Ada", last_name="Lovelace", email="ada@example.org"))
         session.add(User(unique_id=BOSS, username="boss", first_name="Grace", last_name="Hopper", platform_role="admin"))

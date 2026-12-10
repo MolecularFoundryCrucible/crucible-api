@@ -111,14 +111,7 @@ def test_one_person_cannot_hold_two_orcids_in_the_database(db_engine):
             session.flush()
 
 
-@pytest.fixture
-def hub_tables(db_engine):
-    from app.tables import LoginCode, LoginTransaction
-
-    SQLModel.metadata.create_all(db_engine, tables=[LoginCode.__table__, LoginTransaction.__table__])
-
-
-def test_hub_sign_in_writes_the_identity_row_for_new_and_existing_users(db_engine, hub_tables):
+def test_hub_sign_in_writes_the_identity_row_for_new_and_existing_users(db_engine):
     from datetime import datetime, timedelta, timezone
 
     from app.tables import LoginTransaction
@@ -135,7 +128,7 @@ def test_hub_sign_in_writes_the_identity_row_for_new_and_existing_users(db_engin
     assert identities(db_engine) == [(ISSUER, ORCID), (ISSUER, OTHER_ORCID)]
 
 
-def test_hub_sign_in_uses_the_hub_issuer(db_engine, hub_tables, monkeypatch, orcid_provider_settings):
+def test_hub_sign_in_uses_the_hub_issuer(db_engine, monkeypatch, orcid_provider_settings):
     from datetime import datetime, timedelta, timezone
 
     from app.tables import LoginTransaction

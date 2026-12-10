@@ -5,14 +5,12 @@ relationship_type describes the child relative to the parent, so a link
 links created before typing existed, and callers who do not care, leave it
 unset.
 """
-from sqlmodel import Session, SQLModel, select
+from sqlmodel import Session, select
 
 from app.tables import (
     AccessGroup,
     Dataset,
-    DatasetKeywordLink,
     DatasetLink,
-    Keyword,
     Project,
     Resource,
     ResourceACL,
@@ -279,7 +277,6 @@ def test_unknown_filter_value_is_rejected(client, db_engine, auth_as):
 
 
 def test_keyword_routes_return_the_keyword_and_its_count_only(client, db_engine, auth_as):
-    SQLModel.metadata.create_all(db_engine, tables=[Keyword.__table__, DatasetKeywordLink.__table__])
     _, group_id = _setup(db_engine)
     _authorize(auth_as, group_id)
 

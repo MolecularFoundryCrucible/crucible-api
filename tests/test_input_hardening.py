@@ -1,8 +1,8 @@
 import pytest
-from sqlmodel import Session, SQLModel
+from sqlmodel import Session
 
 from app.utils.general import is_orcid, is_valid_mfid
-from app.tables import Keyword, User
+from app.tables import User
 from app.auth.permissions import PlatformRole
 
 ME = "0000-0002-1825-0097"
@@ -15,7 +15,6 @@ def test_identifier_checks_refuse_a_trailing_newline(check, value):
 
 @pytest.mark.parametrize("path", ["/keywords", "/keywords/xrd"])
 def test_keywords_need_sign_in(client, db_engine, auth_as, path):
-    SQLModel.metadata.create_all(db_engine, tables=[Keyword.__table__])
     assert client.get(path).status_code in (401, 403)
     auth_as(ME)
     assert client.get(path).status_code == 200

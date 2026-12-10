@@ -6,10 +6,10 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlparse
 
 import pytest
-from sqlmodel import Session, SQLModel, select
+from sqlmodel import Session, select
 
 from app.api.main import app
-from app.tables import AuthEvent, AccessToken, LoginCode, LoginTransaction, RefreshToken, TokenFamily, User, UserIdentity
+from app.tables import AuthEvent, LoginTransaction, TokenFamily, User, UserIdentity
 from app.auth.authentication import authenticate_user
 from app.auth.tokens import issue_tokens
 from tests.test_auth_providers import remote  # noqa: F401
@@ -38,7 +38,6 @@ def world(remote, client, db_engine, monkeypatch):  # noqa: F811
     get_settings.cache_clear()
     monkeypatch.setattr(hub_routes, "get_api_root_path", lambda: "")
     app.dependency_overrides.pop(authenticate_user, None)
-    SQLModel.metadata.create_all(db_engine, tables=[model.__table__ for model in (LoginTransaction, LoginCode, TokenFamily, RefreshToken, AccessToken)])
     with Session(db_engine) as session:
         for unique_id, orcid in ((ADA, ADA_ORCID), (BOB, BOB_ORCID)):
             user = User(unique_id=unique_id, username=unique_id[-4:], first_name="A", last_name="B", email=None)

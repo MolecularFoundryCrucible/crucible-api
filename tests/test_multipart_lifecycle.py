@@ -594,9 +594,7 @@ def test_reference_client_resumes_after_lost_part_response(flow, tmp_path, monke
 @pytest.mark.parametrize("credential_kind", ["api_key", "oauth"])
 def test_real_authentication_supports_both_credentials(use_engine, flow, monkeypatch, credential_kind):
     from uuid import uuid4
-    from sqlmodel import SQLModel
     from app.auth.api_keys import store_key
-    from app.tables import TokenFamily, RefreshToken, AccessToken
     from app.auth import authentication
     from app.auth.tokens import issue_tokens, refresh_tokens, revoke_tokens
     from app.api.main import app
@@ -610,7 +608,6 @@ def test_real_authentication_supports_both_credentials(use_engine, flow, monkeyp
             store_key(session, internal_id(session, "owner"), credential)
             session.commit()
     else:
-        SQLModel.metadata.create_all(engine, tables=[TokenFamily.__table__, RefreshToken.__table__, AccessToken.__table__])
         pair = issue_tokens(engine, internal_id(engine, "owner"), "crucible-hub")
         credential = pair.access_token
     headers = {"Authorization": f"Bearer {credential}"}

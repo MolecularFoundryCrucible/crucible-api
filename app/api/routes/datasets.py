@@ -91,7 +91,7 @@ from app.models.query_params import requested_owners
 from app.services.users import owned_by_any, owner_fields, owner_unique_id, owners_of, resolve_create_owner
 from app.services.resources.rows import record_resource, assert_mfid_available, touch_resource_modification_time
 from app.services.resources.access import is_public, public_grant_exists, sql_create_resource_acl, create_standard_acls, set_public
-from app.utils.sql_utils import add_or_update, offset_page
+from app.utils.sql_utils import add_or_update, dialect_insert, offset_page
 from app.services.resources.pending_deletion import assert_not_pending_deletion, assert_parent_accepts_assignment, deletion_filter_for
 from app.services.resources.queries import select_active, generate_kw_query, dataset_or_404, file_named
 from app.services.resources.records import write_record, dataset_record
@@ -817,32 +817,36 @@ def link_dataset_parent_child(parent_dataset_id: ParentDatasetMfid, child_datase
 
         require_link_create_permissions(session, auth_res, parent, child)
 
-        link = session.exec(
-            select(DatasetLink).where(
-                DatasetLink.parent_dataset_id == parent.id,
-                DatasetLink.child_dataset_id == child.id,
-            )
-        ).one_or_none()
+        def existing():
+            return session.exec(
+                select(DatasetLink).where(
+                    DatasetLink.parent_dataset_id == parent.id,
+                    DatasetLink.child_dataset_id == child.id,
+                )
+            ).one_or_none()
+
+        link = existing()
+        if link is None:
+            reject_lineage_cycle(session, DatasetLink.parent_dataset_id, DatasetLink.child_dataset_id, parent.id, child.id)
+            created = session.execute(
+                dialect_insert(session)(DatasetLink).values(parent_dataset_id=parent.id, child_dataset_id=child.id, relationship_type=relationship_type)
+                .on_conflict_do_nothing().returning(DatasetLink.child_dataset_id)
+            ).first()
+            if created is None:
+                link = existing()
         if link is not None:
             if relationship_type is None or link.relationship_type == relationship_type:
                 return DatasetLinkRead(parent_dataset_mfid=parent_dataset_id, child_dataset_mfid=child_dataset_id, relationship_type=link.relationship_type)
             require_permission(session, auth_res, parent_dataset_id, Permission.EDIT)
             require_permission(session, auth_res, child_dataset_id, Permission.EDIT)
             link.relationship_type = relationship_type
-        else:
-            reject_lineage_cycle(session, DatasetLink.parent_dataset_id, DatasetLink.child_dataset_id, parent.id, child.id)
-            link = DatasetLink(
-                parent_dataset_id=parent.id,
-                child_dataset_id=child.id,
-                relationship_type=relationship_type,
-            )
-        session.add(link)
+            session.add(link)
 
         touch_resource_modification_time(session, parent_dataset_id)
         touch_resource_modification_time(session, child_dataset_id)
 
         session.commit()
-        return DatasetLinkRead(parent_dataset_mfid=parent_dataset_id, child_dataset_mfid=child_dataset_id, relationship_type=link.relationship_type)
+        return DatasetLinkRead(parent_dataset_mfid=parent_dataset_id, child_dataset_mfid=child_dataset_id, relationship_type=relationship_type)
 
 
 @router.delete("/datasets/{parent_dataset_mfid}/children/{child_dataset_mfid}", response_model=MessageResponse)
@@ -1366,23 +1370,21 @@ def add_keyword(auth_res: Annotated[Principal, Depends(authorize_user)], dsid: D
               .where(permission_filter(auth_res, Dataset, Permission.CREATE)))
 
     with Session(get_engine()) as session:
-        kw_obj = add_or_update(session, Keyword, where=(Keyword.keyword == keyword), keyword=keyword)
-
         ds = session.exec(ds_cmd).one_or_none()
 
         if ds is None:
             raise HTTPException(status_code=404, detail="Dataset not found")
 
-        added = kw_obj not in ds.keywords
-        if added:
-            ds.keywords.append(kw_obj)
+        insert = dialect_insert(session)
+        session.execute(insert(Keyword).values(keyword=keyword).on_conflict_do_nothing(index_elements=["keyword"]))
+        kw_obj = session.exec(select(Keyword).where(Keyword.keyword == keyword)).one()
+        added = session.execute(insert(DatasetKeywordLink).values(keyword_id=kw_obj.id, dataset_id=ds.id).on_conflict_do_nothing().returning(DatasetKeywordLink.dataset_id)).first() is not None
 
         count = session.exec(select(func.count(DatasetKeywordLink.dataset_id))\
                             .where(DatasetKeywordLink.keyword_id == kw_obj.id)).one()
 
         kw_obj.num_datasets = count
         session.add(kw_obj)
-        session.add(ds)
         if added:
             touch_resource_modification_time(session, dsid)
         session.commit()
@@ -1417,16 +1419,12 @@ def link_dataset_sample(auth_res: Annotated[Principal, Depends(authorize_user)],
 
         require_link_create_permissions(session, auth_res, ds, samp)
 
-        link = session.exec(
-            select(DatasetSampleLink).where(
-                DatasetSampleLink.sample_id == samp.id,
-                DatasetSampleLink.dataset_id == ds.id,
-            )
-        ).one_or_none()
-        if link is not None:
+        inserted = session.execute(
+            dialect_insert(session)(DatasetSampleLink).values(sample_id=samp.id, dataset_id=ds.id)
+            .on_conflict_do_nothing().returning(DatasetSampleLink.dataset_id)
+        ).first()
+        if inserted is None:
             return _dataset_sample_link_response(ds, samp)
-
-        session.add(DatasetSampleLink(sample_id=samp.id, dataset_id=ds.id))
 
         touch_resource_modification_time(session, dsid)
         touch_resource_modification_time(session, sample_id)

@@ -11,6 +11,10 @@
 
 - Sign-in methods can be limited to trusted networks: `CRUCIBLE_AUTH_TRUSTED_NETWORKS`, `CRUCIBLE_AUTH_PASSWORD_NETWORKS` and a provider's `networks` ([Authentication configuration](docs/sign_in_operations.md#trusted-networks)).
 
+### Fixed
+
+- Two simultaneous requests adding the same new keyword, dataset-sample link or parent-child link both succeed; one failed with 500.
+
 ## [4.3.0] - 2026-12-02
 
 ### Upgrade notes

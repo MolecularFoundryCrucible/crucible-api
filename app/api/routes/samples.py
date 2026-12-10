@@ -45,7 +45,7 @@ from app.services.resources.access import is_public, public_grant_exists, create
 from app.services.resources.rows import record_resource, assert_mfid_available, touch_resource_modification_time
 from app.services.resources.pending_deletion import assert_parent_accepts_assignment, deletion_filter_for
 from app.services.resources.queries import select_active
-from app.utils.sql_utils import offset_page
+from app.utils.sql_utils import dialect_insert, offset_page
 
 from app.services.resources.records import write_record, sample_record
 from app.models.query_params import requested_owners
@@ -98,32 +98,36 @@ def link_sample_parent_child(parent_sample_id: ParentSampleMfid, child_sample_id
 
         require_link_create_permissions(session, auth_res, parent_sample, child_sample)
 
-        link = session.exec(
-            select(SampleLink).where(
-                SampleLink.parent_sample_id == parent_sample.id,
-                SampleLink.sample_id == child_sample.id,
-            )
-        ).one_or_none()
+        def existing():
+            return session.exec(
+                select(SampleLink).where(
+                    SampleLink.parent_sample_id == parent_sample.id,
+                    SampleLink.sample_id == child_sample.id,
+                )
+            ).one_or_none()
+
+        link = existing()
+        if link is None:
+            reject_lineage_cycle(session, SampleLink.parent_sample_id, SampleLink.sample_id, parent_sample.id, child_sample.id)
+            created = session.execute(
+                dialect_insert(session)(SampleLink).values(parent_sample_id=parent_sample.id, sample_id=child_sample.id, relationship_type=relationship_type)
+                .on_conflict_do_nothing().returning(SampleLink.sample_id)
+            ).first()
+            if created is None:
+                link = existing()
         if link is not None:
             if relationship_type is None or link.relationship_type == relationship_type:
                 return SampleLinkRead(parent_sample_mfid=parent_sample_id, child_sample_mfid=child_sample_id, relationship_type=link.relationship_type)
             require_permission(session, auth_res, parent_sample_id, Permission.EDIT)
             require_permission(session, auth_res, child_sample_id, Permission.EDIT)
             link.relationship_type = relationship_type
-        else:
-            reject_lineage_cycle(session, SampleLink.parent_sample_id, SampleLink.sample_id, parent_sample.id, child_sample.id)
-            link = SampleLink(
-                parent_sample_id=parent_sample.id,
-                sample_id=child_sample.id,
-                relationship_type=relationship_type,
-            )
-        session.add(link)
+            session.add(link)
 
         touch_resource_modification_time(session, parent_sample_id)
         touch_resource_modification_time(session, child_sample_id)
 
         session.commit()
-        return SampleLinkRead(parent_sample_mfid=parent_sample_id, child_sample_mfid=child_sample_id, relationship_type=link.relationship_type)
+        return SampleLinkRead(parent_sample_mfid=parent_sample_id, child_sample_mfid=child_sample_id, relationship_type=relationship_type)
 
 
 @router.delete("/samples/{parent_sample_mfid}/children/{child_sample_mfid}", response_model=MessageResponse)

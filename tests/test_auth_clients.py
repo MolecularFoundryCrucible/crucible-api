@@ -53,9 +53,9 @@ def basic(client_id, secret):
 
 
 def signed_in(engine, client):
-    login = load_login_config()
-    state, browser_secret, _ = create_login(engine, login, client["client_id"], client["redirect_uris"][0], "client-state-123456789", CHALLENGE, now=NOW)
-    code, _ = create_handoff_code(engine, consume_login(engine, state, browser_secret, now=NOW), ORCID, "0000-0000-0000-0001", "Test", "Human", now=NOW)
+    login, now = load_login_config(), datetime.now(timezone.utc)
+    state, browser_secret, _ = create_login(engine, login, client["client_id"], client["redirect_uris"][0], "client-state-123456789", CHALLENGE, now=now)
+    code, _ = create_handoff_code(engine, consume_login(engine, state, browser_secret, now=now), ORCID, "0000-0000-0000-0001", "Test", "Human", now=now)
     return code
 
 

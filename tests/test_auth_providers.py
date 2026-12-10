@@ -321,7 +321,7 @@ async def test_response_without_an_id_token_is_refused(remote, monkeypatch):
     (True, None),
     ("1700000000", None),
     (1700000000, datetime.fromtimestamp(1700000000, timezone.utc)),
-    (int(time.time()) + 3600, None),
+    pytest.param(int(time.time()) + 3600, None, id="an-hour-ahead"),
 ])
 def test_authentication_time(value, expected):
     assert providers.authentication_time(value) == expected

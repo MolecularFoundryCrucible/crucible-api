@@ -101,6 +101,51 @@ jobs:
       - run: uv sync --locked
       - run: uv run pytest -q
 
+  pytest-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.1-pg17
+        env:
+          POSTGRES_PASSWORD: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+          --shm-size=1g
+    env:
+      API_PUBLIC_URL: https://127.0.0.1:7777
+      API_PATH: testapi
+      CRUCIBLE_SECRET_KEY: ci-only-secret-key-of-32-characters
+      PGDB_PW: ci-only
+      DB_USERNAME: ci
+      DB_SERVER: localhost
+      DB_DATABASE: ci
+      RABBITMQ_DEFAULT_PW: ci-only
+      CRUCIBLE_TEST_DB: postgres
+      CRUCIBLE_TEST_PG_URL: postgresql+psycopg2://postgres:ci@localhost:5432/crucible_pg_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.16"
+          enable-cache: true
+      - name: Create the test database
+        env:
+          PGPASSWORD: ci
+        run: |
+          psql -h localhost -U postgres -c "CREATE DATABASE crucible_pg_test"
+          psql -h localhost -U postgres -d crucible_pg_test -c "CREATE EXTENSION vector" -c "CREATE EXTENSION pg_trgm"
+      - run: uv sync --locked
+      - run: uv run pytest -q -n auto -rs
+
   browsers:
     needs: changes
     if: needs.changes.outputs.browsers == 'true'

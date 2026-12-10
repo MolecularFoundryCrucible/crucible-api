@@ -101,9 +101,28 @@ def use_engine(monkeypatch):
     dependencies.get_engine.cache_clear()
 
 
+@pytest.fixture(scope="session")
+def _pg_template(worker_id):
+    from tests.pg_fixture import template_database
+
+    admin, url, name = template_database(worker_id)
+    yield admin, url, name
+    with admin.connect() as connection:
+        connection.execute(text(f'DROP DATABASE "{name}" WITH (FORCE)'))
+    admin.dispose()
+
+
 @pytest.fixture
-def db_engine(use_engine):
-    """Fresh in-memory SQLite DB per test, returned by get_engine()."""
+def db_engine(request, use_engine):
+    """A fresh database per test, returned by get_engine(): a copy of a migrated PostgreSQL template
+    when CRUCIBLE_TEST_DB=postgres, else in-memory SQLite."""
+    if os.getenv("CRUCIBLE_TEST_DB") == "postgres":
+        from tests.pg_fixture import clone_database
+
+        with clone_database(*request.getfixturevalue("_pg_template")) as engine:
+            use_engine(engine)
+            yield engine
+        return
     engine = create_engine(
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
     )

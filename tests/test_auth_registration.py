@@ -38,7 +38,7 @@ def people(engine):
 
 def events(engine):
     with Session(engine) as session:
-        return session.exec(select(AuthEvent.event)).all()
+        return session.exec(select(AuthEvent.event).order_by(AuthEvent.id)).all()
 
 
 def test_closed_refuses_someone_new_and_creates_nothing(db_engine):

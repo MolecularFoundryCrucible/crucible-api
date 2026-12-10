@@ -64,6 +64,7 @@ from app.services.resources.pagination import (
 )
 from app.services.thumbnails import InvalidThumbnailImage, ThumbnailTooLarge, normalize_thumbnail
 from app.auth.authentication import authorize_user
+from app.auth.identity import retry_after_concurrent_first_write
 from app.auth.authorization import permission_filter, project_scope_filter, require_permission, resource_affiliation_filter
 from app.auth.permissions import (
     AccessGroupType, Permission, Principal, Role, has_global_permission)
@@ -807,42 +808,45 @@ def link_dataset_parent_child(parent_dataset_id: ParentDatasetMfid, child_datase
     '''
 
     reject_self_link(parent_dataset_id, child_dataset_id)
-    with Session(get_engine()) as session:
-        parent = session.exec(select(Dataset).where(Dataset.unique_id == parent_dataset_id)).first()
-        if not parent:
-            raise HTTPException(status_code=404, detail="Parent dataset not found")
-        child = session.exec(select(Dataset).where(Dataset.unique_id == child_dataset_id)).first()
-        if not child:
-            raise HTTPException(status_code=404, detail="Child dataset not found")
+    def write():
+        with Session(get_engine()) as session:
+            parent = session.exec(select(Dataset).where(Dataset.unique_id == parent_dataset_id)).first()
+            if not parent:
+                raise HTTPException(status_code=404, detail="Parent dataset not found")
+            child = session.exec(select(Dataset).where(Dataset.unique_id == child_dataset_id)).first()
+            if not child:
+                raise HTTPException(status_code=404, detail="Child dataset not found")
 
-        require_link_create_permissions(session, auth_res, parent, child)
+            require_link_create_permissions(session, auth_res, parent, child)
 
-        link = session.exec(
-            select(DatasetLink).where(
-                DatasetLink.parent_dataset_id == parent.id,
-                DatasetLink.child_dataset_id == child.id,
-            )
-        ).one_or_none()
-        if link is not None:
-            if relationship_type is None or link.relationship_type == relationship_type:
-                return DatasetLinkRead(parent_dataset_mfid=parent_dataset_id, child_dataset_mfid=child_dataset_id, relationship_type=link.relationship_type)
-            require_permission(session, auth_res, parent_dataset_id, Permission.EDIT)
-            require_permission(session, auth_res, child_dataset_id, Permission.EDIT)
-            link.relationship_type = relationship_type
-        else:
-            reject_lineage_cycle(session, DatasetLink.parent_dataset_id, DatasetLink.child_dataset_id, parent.id, child.id)
-            link = DatasetLink(
-                parent_dataset_id=parent.id,
-                child_dataset_id=child.id,
-                relationship_type=relationship_type,
-            )
-        session.add(link)
+            link = session.exec(
+                select(DatasetLink).where(
+                    DatasetLink.parent_dataset_id == parent.id,
+                    DatasetLink.child_dataset_id == child.id,
+                )
+            ).one_or_none()
+            if link is not None:
+                if relationship_type is None or link.relationship_type == relationship_type:
+                    return DatasetLinkRead(parent_dataset_mfid=parent_dataset_id, child_dataset_mfid=child_dataset_id, relationship_type=link.relationship_type)
+                require_permission(session, auth_res, parent_dataset_id, Permission.EDIT)
+                require_permission(session, auth_res, child_dataset_id, Permission.EDIT)
+                link.relationship_type = relationship_type
+            else:
+                reject_lineage_cycle(session, DatasetLink.parent_dataset_id, DatasetLink.child_dataset_id, parent.id, child.id)
+                link = DatasetLink(
+                    parent_dataset_id=parent.id,
+                    child_dataset_id=child.id,
+                    relationship_type=relationship_type,
+                )
+            session.add(link)
 
-        touch_resource_modification_time(session, parent_dataset_id)
-        touch_resource_modification_time(session, child_dataset_id)
+            touch_resource_modification_time(session, parent_dataset_id)
+            touch_resource_modification_time(session, child_dataset_id)
 
-        session.commit()
-        return DatasetLinkRead(parent_dataset_mfid=parent_dataset_id, child_dataset_mfid=child_dataset_id, relationship_type=link.relationship_type)
+            session.commit()
+            return DatasetLinkRead(parent_dataset_mfid=parent_dataset_id, child_dataset_mfid=child_dataset_id, relationship_type=link.relationship_type)
+
+    return retry_after_concurrent_first_write(write)
 
 
 @router.delete("/datasets/{parent_dataset_mfid}/children/{child_dataset_mfid}", response_model=MessageResponse)
@@ -1365,29 +1369,32 @@ def add_keyword(auth_res: Annotated[Principal, Depends(authorize_user)], dsid: D
               .where(Dataset.unique_id == dsid)
               .where(permission_filter(auth_res, Dataset, Permission.CREATE)))
 
-    with Session(get_engine()) as session:
-        kw_obj = add_or_update(session, Keyword, where=(Keyword.keyword == keyword), keyword=keyword)
+    def write():
+        with Session(get_engine()) as session:
+            kw_obj = add_or_update(session, Keyword, where=(Keyword.keyword == keyword), keyword=keyword)
 
-        ds = session.exec(ds_cmd).one_or_none()
+            ds = session.exec(ds_cmd).one_or_none()
 
-        if ds is None:
-            raise HTTPException(status_code=404, detail="Dataset not found")
+            if ds is None:
+                raise HTTPException(status_code=404, detail="Dataset not found")
 
-        added = kw_obj not in ds.keywords
-        if added:
-            ds.keywords.append(kw_obj)
+            added = kw_obj not in ds.keywords
+            if added:
+                ds.keywords.append(kw_obj)
 
-        count = session.exec(select(func.count(DatasetKeywordLink.dataset_id))\
-                            .where(DatasetKeywordLink.keyword_id == kw_obj.id)).one()
+            count = session.exec(select(func.count(DatasetKeywordLink.dataset_id))\
+                                .where(DatasetKeywordLink.keyword_id == kw_obj.id)).one()
 
-        kw_obj.num_datasets = count
-        session.add(kw_obj)
-        session.add(ds)
-        if added:
-            touch_resource_modification_time(session, dsid)
-        session.commit()
-        session.refresh(kw_obj)
-        return(kw_obj)
+            kw_obj.num_datasets = count
+            session.add(kw_obj)
+            session.add(ds)
+            if added:
+                touch_resource_modification_time(session, dsid)
+            session.commit()
+            session.refresh(kw_obj)
+            return(kw_obj)
+
+    return retry_after_concurrent_first_write(write)
 
 
 def _dataset_sample_link_response(ds: Dataset, samp: Sample) -> DatasetSampleLinkResponse:
@@ -1409,28 +1416,31 @@ def link_dataset_sample(auth_res: Annotated[Principal, Depends(authorize_user)],
     Cross-project links retain the editor requirement on both resources.
     '''
 
-    with Session(get_engine()) as session:
-        ds = dataset_or_404(session, dsid)
-        samp = session.exec(select(Sample).where(Sample.unique_id == sample_id)).one_or_none()
-        if samp is None:
-            raise HTTPException(status_code=404, detail="Sample not found")
+    def write():
+        with Session(get_engine()) as session:
+            ds = dataset_or_404(session, dsid)
+            samp = session.exec(select(Sample).where(Sample.unique_id == sample_id)).one_or_none()
+            if samp is None:
+                raise HTTPException(status_code=404, detail="Sample not found")
 
-        require_link_create_permissions(session, auth_res, ds, samp)
+            require_link_create_permissions(session, auth_res, ds, samp)
 
-        link = session.exec(
-            select(DatasetSampleLink).where(
-                DatasetSampleLink.sample_id == samp.id,
-                DatasetSampleLink.dataset_id == ds.id,
-            )
-        ).one_or_none()
-        if link is not None:
+            link = session.exec(
+                select(DatasetSampleLink).where(
+                    DatasetSampleLink.sample_id == samp.id,
+                    DatasetSampleLink.dataset_id == ds.id,
+                )
+            ).one_or_none()
+            if link is not None:
+                return _dataset_sample_link_response(ds, samp)
+
+            session.add(DatasetSampleLink(sample_id=samp.id, dataset_id=ds.id))
+
+            touch_resource_modification_time(session, dsid)
+            touch_resource_modification_time(session, sample_id)
+            session.commit()
             return _dataset_sample_link_response(ds, samp)
 
-        session.add(DatasetSampleLink(sample_id=samp.id, dataset_id=ds.id))
-
-        touch_resource_modification_time(session, dsid)
-        touch_resource_modification_time(session, sample_id)
-        session.commit()
-        return _dataset_sample_link_response(ds, samp)
+    return retry_after_concurrent_first_write(write)
 
 

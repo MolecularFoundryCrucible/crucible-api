@@ -1,4 +1,5 @@
 import os
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
@@ -110,9 +111,11 @@ def test_deletion_request_and_new_dataset_cannot_both_succeed(use_engine, pg_eng
         project_mfid = project.unique_id
     use_engine(pg_engine)
     original = resources_routes.deletion_summary
+    deletion_holds_lock = threading.Event()
 
     def slow_summary(*args, **kwargs):
         summary = original(*args, **kwargs)
+        deletion_holds_lock.set()
         time.sleep(0.5)
         return summary
     monkeypatch.setattr(resources_routes, "deletion_summary", slow_summary)
@@ -123,7 +126,7 @@ def test_deletion_request_and_new_dataset_cannot_both_succeed(use_engine, pg_eng
         return client.post(f"/resources/{project_mfid}/delete", params={"reason": "x"}).status_code
 
     def create_dataset():
-        time.sleep(0.15)
+        deletion_holds_lock.wait(5)
         response = client.post("/datasets", json={"dataset_name": "late", "project_mfid": project_mfid})
         return response.status_code, response.json().get("detail")
 
@@ -172,3 +175,40 @@ def test_metadata_search_member_affiliation_narrows_only_datasets_and_samples(us
 
     assert found(None) == sorted(records)
     assert found([ResourceAffiliation.MEMBER]) == ["ds-mine", "ds-public-mine", "inst-public"]
+
+
+@pytest.mark.parametrize("route", ["keyword", "dataset sample", "dataset child", "sample child"])
+def test_simultaneous_first_keyword_or_link_both_succeed(use_engine, pg_engine, monkeypatch, auth_as, route):
+    from fastapi.testclient import TestClient
+    from app.api.main import app
+    from app.api.routes import datasets as dataset_routes, samples as sample_routes
+    from app.tables import Dataset, DatasetKeywordLink, DatasetLink, DatasetSampleLink, Sample, SampleLink
+    with Session(pg_engine) as session:
+        records = [Dataset(dataset_name="parent"), Dataset(dataset_name="child"), Sample(sample_name="parent"), Sample(sample_name="child")]
+        session.add_all(records)
+        session.flush()
+        session.add_all([Resource(mfid=record.unique_id, resource_type="dataset" if isinstance(record, Dataset) else "sample") for record in records])
+        session.commit()
+        dataset, child_dataset, sample, child_sample = (record.unique_id for record in records)
+    path, table = {
+        "keyword": (f"/datasets/{dataset}/keywords?keyword=perovskite", DatasetKeywordLink),
+        "dataset sample": (f"/datasets/{dataset}/samples/{sample}", DatasetSampleLink),
+        "dataset child": (f"/datasets/{dataset}/children/{child_dataset}", DatasetLink),
+        "sample child": (f"/samples/{sample}/children/{child_sample}", SampleLink),
+    }[route]
+    use_engine(pg_engine)
+    for module in (dataset_routes, sample_routes):
+        def slow_touch(session, mfid, original=module.touch_resource_modification_time):
+            time.sleep(0.3)
+            return original(session, mfid)
+        monkeypatch.setattr(module, "touch_resource_modification_time", slow_touch)
+    auth_as("admin", platform_role=PlatformRole.ADMIN)
+    client = TestClient(app)
+
+    with ThreadPoolExecutor(2) as pool:
+        statuses = [future.result() for future in [pool.submit(lambda: client.post(path).status_code) for _ in range(2)]]
+
+    with Session(pg_engine) as session:
+        assert len(session.exec(select(table)).all()) == 1
+        assert len(session.exec(select(Keyword)).all()) == (1 if route == "keyword" else 0)
+    assert statuses == [200, 200]

@@ -25,6 +25,7 @@ from app.models.projects import ProjectReferenceRead, ProjectScope
 from app.models.samples import SampleCreate, SampleResponse, SampleUpdate
 
 from app.auth.authentication import authorize_user
+from app.auth.identity import retry_after_concurrent_first_write
 from app.auth.authorization import permission_filter, project_scope_filter, require_permission, resource_affiliation_filter
 from app.services.resources.links import reject_lineage_cycle, reject_self_link, require_link_create_permissions
 from app.auth.permissions import Principal, Permission, Role, has_global_permission
@@ -88,42 +89,45 @@ def link_sample_parent_child(parent_sample_id: ParentSampleMfid, child_sample_id
     '''
 
     reject_self_link(parent_sample_id, child_sample_id)
-    with Session(get_engine()) as session:
-        parent_sample = session.exec(select(Sample).where(Sample.unique_id == parent_sample_id)).first()
-        if not parent_sample:
-            raise HTTPException(status_code=404, detail="Parent sample not found")
-        child_sample = session.exec(select(Sample).where(Sample.unique_id == child_sample_id)).first()
-        if not child_sample:
-            raise HTTPException(status_code=404, detail="Child sample not found")
+    def write():
+        with Session(get_engine()) as session:
+            parent_sample = session.exec(select(Sample).where(Sample.unique_id == parent_sample_id)).first()
+            if not parent_sample:
+                raise HTTPException(status_code=404, detail="Parent sample not found")
+            child_sample = session.exec(select(Sample).where(Sample.unique_id == child_sample_id)).first()
+            if not child_sample:
+                raise HTTPException(status_code=404, detail="Child sample not found")
 
-        require_link_create_permissions(session, auth_res, parent_sample, child_sample)
+            require_link_create_permissions(session, auth_res, parent_sample, child_sample)
 
-        link = session.exec(
-            select(SampleLink).where(
-                SampleLink.parent_sample_id == parent_sample.id,
-                SampleLink.sample_id == child_sample.id,
-            )
-        ).one_or_none()
-        if link is not None:
-            if relationship_type is None or link.relationship_type == relationship_type:
-                return SampleLinkRead(parent_sample_mfid=parent_sample_id, child_sample_mfid=child_sample_id, relationship_type=link.relationship_type)
-            require_permission(session, auth_res, parent_sample_id, Permission.EDIT)
-            require_permission(session, auth_res, child_sample_id, Permission.EDIT)
-            link.relationship_type = relationship_type
-        else:
-            reject_lineage_cycle(session, SampleLink.parent_sample_id, SampleLink.sample_id, parent_sample.id, child_sample.id)
-            link = SampleLink(
-                parent_sample_id=parent_sample.id,
-                sample_id=child_sample.id,
-                relationship_type=relationship_type,
-            )
-        session.add(link)
+            link = session.exec(
+                select(SampleLink).where(
+                    SampleLink.parent_sample_id == parent_sample.id,
+                    SampleLink.sample_id == child_sample.id,
+                )
+            ).one_or_none()
+            if link is not None:
+                if relationship_type is None or link.relationship_type == relationship_type:
+                    return SampleLinkRead(parent_sample_mfid=parent_sample_id, child_sample_mfid=child_sample_id, relationship_type=link.relationship_type)
+                require_permission(session, auth_res, parent_sample_id, Permission.EDIT)
+                require_permission(session, auth_res, child_sample_id, Permission.EDIT)
+                link.relationship_type = relationship_type
+            else:
+                reject_lineage_cycle(session, SampleLink.parent_sample_id, SampleLink.sample_id, parent_sample.id, child_sample.id)
+                link = SampleLink(
+                    parent_sample_id=parent_sample.id,
+                    sample_id=child_sample.id,
+                    relationship_type=relationship_type,
+                )
+            session.add(link)
 
-        touch_resource_modification_time(session, parent_sample_id)
-        touch_resource_modification_time(session, child_sample_id)
+            touch_resource_modification_time(session, parent_sample_id)
+            touch_resource_modification_time(session, child_sample_id)
 
-        session.commit()
-        return SampleLinkRead(parent_sample_mfid=parent_sample_id, child_sample_mfid=child_sample_id, relationship_type=link.relationship_type)
+            session.commit()
+            return SampleLinkRead(parent_sample_mfid=parent_sample_id, child_sample_mfid=child_sample_id, relationship_type=link.relationship_type)
+
+    return retry_after_concurrent_first_write(write)
 
 
 @router.delete("/samples/{parent_sample_mfid}/children/{child_sample_mfid}", response_model=MessageResponse)

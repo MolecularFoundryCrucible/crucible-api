@@ -27,7 +27,7 @@ A migration runs before the new code and while the old code still serves.
 
 ## 4. Check and record
 
-- Run the PostgreSQL-backed tests (skill `run-checks`). Test the behavior the change enables, not the migration itself: no test for a single revision or a dropped table.
+- Run the tests (skill `run-checks`). `tests/test_schema_matches_models.py` fails on new or fixed drift between the models and the migrations: fix the model or the migration, and update `KNOWN_DRIFT` there, removing an entry when you fix its drift and adding one only with a reason. Test the behavior the change enables, not the migration itself: no test for a single revision or a dropped table.
 - Add a line under `Unreleased` in `CHANGELOG.md` naming the revision: "Needs migration `<revision>`."
 - If operators must do something, add the step to the upgrade guide in `docs/upgrading/`.
 

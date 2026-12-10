@@ -83,23 +83,23 @@ def test_concurrent_runs_wait_for_each_other(empty_db):
 def test_application_user_with_extensions_created_by_an_administrator(empty_db):
     role = "crucible_app_" + uuid4().hex[:8]
     admin = empty_db.execution_options(isolation_level="AUTOCOMMIT")
-    with admin.connect() as connection:
-        connection.execute(text(f"CREATE ROLE {role} LOGIN PASSWORD 'app'"))
-        connection.execute(text(f'ALTER DATABASE "{empty_db.url.database}" OWNER TO {role}'))
-    with empty_db.begin() as connection:
-        connection.execute(text("CREATE EXTENSION vector"))
-        connection.execute(text("CREATE EXTENSION pg_trgm"))
-    app_engine = create_engine(empty_db.url.set(username=role, password="app"))
+    app_engine = None
     try:
+        with admin.connect() as connection:
+            connection.execute(text(f"CREATE ROLE {role} LOGIN PASSWORD 'app'"))
+            connection.execute(text(f'ALTER DATABASE "{empty_db.url.database}" OWNER TO {role}'))
+        with empty_db.begin() as connection:
+            connection.execute(text("CREATE EXTENSION vector"))
+            connection.execute(text("CREATE EXTENSION pg_trgm"))
+        app_engine = create_engine(empty_db.url.set(username=role, password="app"))
         assert db.upgrade_database(app_engine) == "initialized"
     finally:
-        app_engine.dispose()
+        if app_engine is not None:
+            app_engine.dispose()
         with admin.connect() as connection:
-            connection.execute(text(f'ALTER DATABASE "{empty_db.url.database}" OWNER TO postgres'))
-        with admin.connect() as connection:
+            connection.execute(text(f'ALTER DATABASE "{empty_db.url.database}" OWNER TO {empty_db.url.username}'))
             connection.execute(text(f"DROP OWNED BY {role}"))
-        with admin.connect() as connection:
-            connection.execute(text(f"DROP ROLE {role}"))
+            connection.execute(text(f"DROP ROLE IF EXISTS {role}"))
 
 
 def test_command_line_upgrades_the_configured_database(empty_db, use_engine, capsys):

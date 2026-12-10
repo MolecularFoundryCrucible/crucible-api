@@ -1,13 +1,12 @@
 """Shared PostgreSQL scaffolding for the tests.
 
 Not a conftest: imported by conftest for `db_engine` and by the modules that build their own engines.
-Every session needs CRUCIBLE_TEST_PG_URL naming a database with the vector and pg_trgm extensions on a
-pgvector server, and fails at start without one:
+Every session needs CRUCIBLE_TEST_PG_URL naming a database on a pgvector server, as a role allowed to
+create databases and extensions (the migrations create vector and pg_trgm), and fails at start without one:
 
     docker run -d --rm --name crucible-pg-test --shm-size=1g -e POSTGRES_PASSWORD=test -p 55432:5432 \\
         pgvector/pgvector:0.8.1-pg17 -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=300
     docker exec crucible-pg-test psql -U postgres -c "CREATE DATABASE crucible_pg_test"
-    docker exec crucible-pg-test psql -U postgres -d crucible_pg_test -c "CREATE EXTENSION vector" -c "CREATE EXTENSION pg_trgm"
 
     CRUCIBLE_TEST_PG_URL=postgresql+psycopg2://postgres:test@127.0.0.1:55432/crucible_pg_test \\
         uv run pytest -q -n auto
@@ -33,9 +32,10 @@ LEAD, MEMBER, STAFF, PLATFORM_ADMIN, SA = (
 @contextmanager
 def throwaway_database():
     """An engine on a new, empty database on the CRUCIBLE_TEST_PG_URL server, dropped afterwards."""
-    admin = create_engine(PG_URL, isolation_level="AUTOCOMMIT")
+    admin = create_engine(make_url(PG_URL).set(database="postgres"), isolation_level="AUTOCOMMIT", poolclass=StaticPool)
     name = "crucible_test_" + uuid4().hex[:12]
     with admin.connect() as connection:
+        connection.execute(text("SELECT pg_advisory_lock(hashtext(:name))"), {"name": name})
         connection.execute(text(f'CREATE DATABASE "{name}"'))
     engine = create_engine(make_url(PG_URL).set(database=name))
     try:
@@ -44,13 +44,14 @@ def throwaway_database():
         engine.dispose()
         with admin.connect() as connection:
             connection.execute(text(f'DROP DATABASE "{name}" WITH (FORCE)'))
+            connection.execute(text("SELECT pg_advisory_unlock(hashtext(:name))"), {"name": name})
         admin.dispose()
 
 
 # Each database a session creates is held by a session-level advisory lock on its name, taken on the
 # admin connection before CREATE DATABASE: a live template or an unused clone has no connection of its
 # own, and the lock tells another session's start-up cleanup to leave it alone.
-_LEFTOVER = r"^crucible_(t_[0-9a-f]{16}|tpl_\w+_[0-9a-f]{6})$"
+_LEFTOVER = r"^crucible_(t_[0-9a-f]{16}|test_[0-9a-f]{12}|tpl_\w+_[0-9a-f]{6})$"
 
 
 def template_database(worker_id):

@@ -82,7 +82,7 @@ def use_engine(monkeypatch):
 
 
 def pytest_configure(config):
-    if hasattr(config, "workerinput"):
+    if hasattr(config, "workerinput") or config.option.help or config.option.collectonly:
         return
     problem = "CRUCIBLE_TEST_PG_URL is not set"
     if PG_URL:
@@ -101,7 +101,6 @@ Start one and create the test database:
     docker run -d --rm --name crucible-pg-test --shm-size=1g -e POSTGRES_PASSWORD=test -p 55432:5432 \\
         pgvector/pgvector:0.8.1-pg17 -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=300
     docker exec crucible-pg-test psql -U postgres -c "CREATE DATABASE crucible_pg_test"
-    docker exec crucible-pg-test psql -U postgres -d crucible_pg_test -c "CREATE EXTENSION vector" -c "CREATE EXTENSION pg_trgm"
 
 then set CRUCIBLE_TEST_PG_URL=postgresql+psycopg2://postgres:test@127.0.0.1:55432/crucible_pg_test""")
 
@@ -155,7 +154,7 @@ def fresh_settings(monkeypatch):
     test starts from an empty settings cache, no secrets already fetched, and no engine."""
     from app import config, storage
     from app.api import dependencies
-    from app.auth import providers
+    from app.auth import authentication, providers
     from app.storage import gcs
 
     caches = (config.get_settings, dependencies.get_engine, storage.get_store, gcs.server_credentials, gcs.server_client, gcs.store_credentials, gcs.store_client)
@@ -164,6 +163,7 @@ def fresh_settings(monkeypatch):
     for cached in caches:
         cached.cache_clear()
     providers.forget_clients()
+    monkeypatch.setattr(authentication, "_PUBLIC_GROUP_ID", authentication._UNSET)
     yield
     for cached in caches:
         cached.cache_clear()

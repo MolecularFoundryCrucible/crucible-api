@@ -9,13 +9,12 @@ Report only checks you ran, with their output. Pick the smallest set that covers
 
 ## 1. Tests
 
-The tests run on PostgreSQL 17 with pgvector. A session stops at start when `CRUCIBLE_TEST_PG_URL` is unset or its server is unreachable. Start a server once and create the test database:
+The tests run on PostgreSQL 17 with pgvector, on a server whose test role may create extensions (a superuser, as `postgres` in the container). A session stops at start when `CRUCIBLE_TEST_PG_URL` is unset or its server is unreachable. Start a server once and create the test database (the migrations create the extensions):
 
 ```bash
 docker run -d --rm --name crucible-pg-test --shm-size=1g -e POSTGRES_PASSWORD=test -p 55432:5432 \
   pgvector/pgvector:0.8.1-pg17 -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=300
 docker exec crucible-pg-test psql -U postgres -c "CREATE DATABASE crucible_pg_test"
-docker exec crucible-pg-test psql -U postgres -d crucible_pg_test -c "CREATE EXTENSION vector" -c "CREATE EXTENSION pg_trgm"
 
 export CRUCIBLE_TEST_PG_URL=postgresql+psycopg2://postgres:test@127.0.0.1:55432/crucible_pg_test
 ```

@@ -93,7 +93,6 @@ jobs:
           PGPASSWORD: ci
         run: |
           psql -h localhost -U postgres -c "CREATE DATABASE crucible_pg_test"
-          psql -h localhost -U postgres -d crucible_pg_test -c "CREATE EXTENSION vector" -c "CREATE EXTENSION pg_trgm"
       - run: uv sync --locked
       - run: uv run pytest -q -n auto -rs
 
@@ -133,7 +132,6 @@ jobs:
           PGPASSWORD: ci
         run: |
           psql -h localhost -U postgres -c "CREATE DATABASE crucible_pg_test"
-          psql -h localhost -U postgres -d crucible_pg_test -c "CREATE EXTENSION vector" -c "CREATE EXTENSION pg_trgm"
       - run: uv sync --locked
       - run: uv run playwright install --with-deps chromium firefox
       - run: uv run pytest -q -rs tests/test_auth_password_browser.py
@@ -180,7 +178,6 @@ jobs:
           PGPASSWORD: ci
         run: |
           psql -h localhost -U postgres -c "CREATE DATABASE crucible_pg_test"
-          psql -h localhost -U postgres -d crucible_pg_test -c "CREATE EXTENSION vector" -c "CREATE EXTENSION pg_trgm"
       - name: Start SeaweedFS and Versity S3 Gateway
         run: |
           docker run -d --name seaweedfs -p 8333:8333 \
@@ -258,7 +255,6 @@ jobs:
           PGPASSWORD: ci
         run: |
           psql -h localhost -U postgres -c "CREATE DATABASE crucible_pg_test"
-          psql -h localhost -U postgres -d crucible_pg_test -c "CREATE EXTENSION vector" -c "CREATE EXTENSION pg_trgm"
       - name: Start two Dex servers, so the same subject exists at two issuers
         run: |
           sed 's#5556#5557#g' tests/fixtures/dex.yaml > "$RUNNER_TEMP/dex-second.yaml"

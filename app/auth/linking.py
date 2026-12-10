@@ -17,7 +17,7 @@ from app.models.identities import IdentityRead
 from app.auth.login_transactions import LoginConfig, LoginRefused, InvalidLoginRequest, check_login_request
 from app.auth.tokens import InvalidGrant, access_token_family, revoke_all_tokens
 from authlib.oauth2.rfc7636 import create_s256_code_challenge
-from app.auth.common import as_utc, now_or, sha256_hex
+from app.auth.common import now_or, sha256_hex
 
 LINK_LIFETIME = timedelta(minutes=10)
 START_LIFETIME = timedelta(seconds=120)
@@ -115,7 +115,7 @@ def open_link(engine, start: str, *, now: datetime | None = None) -> tuple[Login
         transaction = session.exec(select(LoginTransaction).where(LoginTransaction.start_hash == sha256_hex(start)).with_for_update()).one_or_none()
         if transaction is None or transaction.purpose != "link" or transaction.browser_secret_hash is not None:
             raise InvalidLoginRequest
-        if transaction.consumed_at is not None or current >= as_utc(transaction.expires_at) or current >= as_utc(transaction.created_at) + START_LIFETIME:
+        if transaction.consumed_at is not None or current >= transaction.expires_at or current >= transaction.created_at + START_LIFETIME:
             raise InvalidLoginRequest
         transaction.state_hash = sha256_hex(state)
         transaction.browser_secret_hash = sha256_hex(browser_secret)
@@ -133,7 +133,7 @@ def create_link_code(engine, transaction: LoginTransaction, provider: OidcProvid
     """After the provider callback: a single-use code naming the login, for the Hub to preview and
     confirm. Refuses a login whose provider did not ask the person to sign in again."""
     current = now_or(now)
-    if auth_time is None or auth_time < as_utc(transaction.created_at) - AUTH_TIME_LEEWAY:
+    if auth_time is None or auth_time < transaction.created_at - AUTH_TIME_LEEWAY:
         raise LoginRefused("login_required")
     code = secrets.token_urlsafe(48)
     with Session(engine) as session, session.begin():
@@ -177,7 +177,7 @@ def _link_grant(session: Session, code: str, verifier: str, client_id: str, call
         raise InvalidGrant
     query = select(LoginCode).where(LoginCode.code_hash == sha256_hex(code))
     grant = session.exec(query.with_for_update() if lock else query).one_or_none()
-    if grant is None or grant.purpose != "link" or grant.consumed_at is not None or current >= as_utc(grant.expires_at):
+    if grant is None or grant.purpose != "link" or grant.consumed_at is not None or current >= grant.expires_at:
         raise InvalidGrant
     if grant.client_id != client_id or grant.callback_uri != callback_uri or not secrets.compare_digest(grant.code_challenge, create_s256_code_challenge(verifier)):
         raise InvalidGrant
@@ -186,7 +186,7 @@ def _link_grant(session: Session, code: str, verifier: str, client_id: str, call
         raise InvalidGrant
     from app.auth.authorization import STEP_UP_MAX_AGE
 
-    if family.auth_time is None or current - as_utc(family.auth_time) > timedelta(seconds=STEP_UP_MAX_AGE):
+    if family.auth_time is None or current - family.auth_time > timedelta(seconds=STEP_UP_MAX_AGE):
         raise LinkSessionStale
     return grant, session.get(User, grant.user_id)
 

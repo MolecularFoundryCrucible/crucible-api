@@ -60,14 +60,10 @@ class AssociatedFile(SQLModel, table=True):
         CheckConstraint(
             "store_id IS NOT NULL OR filename !~ E'[\\x01-\\x1F\\x7F]'",
             name="ck_associatedfile_catalog_filename_controls",
-        ).ddl_if(dialect="postgresql"),
-        CheckConstraint(
-            "store_id IS NOT NULL OR filename NOT GLOB '*[' || char(1) || '-' || char(31) || char(127) || ']*'",
-            name="ck_associatedfile_catalog_filename_controls_sqlite",
-        ).ddl_if(dialect="sqlite"),
+        ),
         Index(
             "uq_associatedfile_catalog_dataset_filename", "dataset_id", "filename", unique=True,
-            postgresql_where=text("store_id IS NULL"), sqlite_where=text("store_id IS NULL"),
+            postgresql_where=text("store_id IS NULL"),
         ),
         CheckConstraint("storage_backend <> 'gcs' OR store_id IS NOT NULL", name="ck_associatedfile_stored_has_store"),
     )
@@ -219,7 +215,6 @@ class ResourceACL(SQLModel, table=True):
             "mfid",
             unique=True,
             postgresql_where=text("permission = 'owner'"),
-            sqlite_where=text("permission = 'owner'"),
         ),
     )
 
@@ -231,8 +226,7 @@ class ResourceACL(SQLModel, table=True):
     write: bool = Field(index=True)
     # What the group was granted on this resource -- distinct from a user's
     # standing within the group (UserAccessGroupLink.role). Postgres enum
-    # resource_role, shared with that column; declared as str so
-    # SQLite-backed tests can still create the table. Converted with
+    # resource_role, shared with that column; declared as str. Converted with
     # Role.from_db on read. read/write stay until phase 5 — see
     # docs/permissions.md.
     permission: str
@@ -247,7 +241,6 @@ class UserAccessGroupLink(SQLModel, table=True):
             "accessgroup_id",
             unique=True,
             postgresql_where=text("role = 'owner'"),
-            sqlite_where=text("role = 'owner'"),
         ),
     )
 
@@ -284,7 +277,7 @@ class AccessGroup(SQLModel, table=True):
 class User(SQLModel, table=True):
     __table_args__ = (
         Index("ux_user_email_lower", func.lower(text("email")), unique=True, postgresql_where=text("email IS NOT NULL")),
-        Index("ix_user_username", "username", unique=True, postgresql_where=text("username IS NOT NULL"), sqlite_where=text("username IS NOT NULL")),
+        Index("ix_user_username", "username", unique=True, postgresql_where=text("username IS NOT NULL")),
     )
     id: Optional[int] = Field(default=None, primary_key=True)
     first_name: str
@@ -333,10 +326,10 @@ class UserIdentity(SQLModel, table=True):
     __tablename__ = "user_identity"
     __table_args__ = (
         UniqueConstraint("issuer", "subject", name="uq_user_identity_issuer_subject"),
-        Index("ux_user_identity_one_orcid", "user_id", unique=True, postgresql_where=text(_IS_ORCID_ISSUER), sqlite_where=text(_IS_ORCID_ISSUER)),
+        Index("ux_user_identity_one_orcid", "user_id", unique=True, postgresql_where=text(_IS_ORCID_ISSUER)),
     )
 
-    id: Optional[int] = Field(default=None, sa_column=Column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True))
+    id: Optional[int] = Field(default=None, sa_column=Column(BigInteger(), primary_key=True))
     user_id: int = Field(sa_column=Column(Integer, ForeignKey("user.id", ondelete="CASCADE"), nullable=False, index=True))
     issuer: str = Field(sa_column=Column(Text, nullable=False))
     subject: str = Field(sa_column=Column(String(255), nullable=False))
@@ -368,7 +361,7 @@ class PasswordToken(SQLModel, table=True):
     __tablename__ = "password_token"
     __table_args__ = (
         Index("uq_password_token_live_user", "user_id", unique=True,
-              postgresql_where=text("consumed_at IS NULL AND voided_at IS NULL"), sqlite_where=text("consumed_at IS NULL AND voided_at IS NULL")),
+              postgresql_where=text("consumed_at IS NULL AND voided_at IS NULL")),
         Index("ix_password_token_expires_at", "expires_at"),
         CheckConstraint("purpose IN ('setup', 'reset')", name="ck_password_token_purpose"),
     )
@@ -401,7 +394,7 @@ class AuthEvent(SQLModel, table=True):
         Index("ix_auth_event_user_id_at", "user_id", "at"),
     )
 
-    id: Optional[int] = Field(default=None, sa_column=Column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True))
+    id: Optional[int] = Field(default=None, sa_column=Column(BigInteger(), primary_key=True))
     at: datetime = Field(default_factory=get_utc_datetime, sa_type=DateTime(timezone=True))
     event: str = Field(max_length=32)
     user_id: Optional[int] = Field(default=None, sa_column=Column(Integer, ForeignKey("user.id", ondelete="SET NULL")))
@@ -691,7 +684,6 @@ class DeletionRequest(SQLModel, table=True):
             "resource_id",
             unique=True,
             postgresql_where=text("status IN ('pending', 'approved')"),
-            sqlite_where=text("status IN ('pending', 'approved')"),
         ),
     )
 
@@ -723,7 +715,6 @@ class AccessGroupJoinRequest(SQLModel, table=True):
             "requester_id",
             unique=True,
             postgresql_where=text("status = 'pending'"),
-            sqlite_where=text("status = 'pending'"),
         ),
         Index("ix_agjr_group_status_time", "accessgroup_id", "status", "request_time"),
         CheckConstraint("status IN ('pending', 'approved', 'rejected', 'withdrawn')", name="ck_agjr_status"),
@@ -769,7 +760,7 @@ class DeletionAuditLog(SQLModel, table=True):
 class Instrument(SQLModel, table=True):
     __table_args__ = (
         Index("ux_instrument_instrument_id_lower", func.lower(text("instrument_id")), unique=True),
-        Index("ix_instrument_instrument_id", "instrument_id", unique=True, postgresql_where=text("instrument_id IS NOT NULL"), sqlite_where=text("instrument_id IS NOT NULL")),
+        Index("ix_instrument_instrument_id", "instrument_id", unique=True, postgresql_where=text("instrument_id IS NOT NULL")),
     )
 
     id: int = Field(default=None, primary_key=True)
@@ -814,7 +805,7 @@ class PostprocessingRun(SQLModel, table=True):
     __table_args__ = (
         Index("ix_postprocessingrun_dataset_requested", "dataset_mfid", "requested_at"),
         Index("uq_postprocessingrun_idempotency", "requested_by", "dataset_mfid", "idempotency_key", unique=True,
-              postgresql_where=text("idempotency_key IS NOT NULL"), sqlite_where=text("idempotency_key IS NOT NULL")),
+              postgresql_where=text("idempotency_key IS NOT NULL")),
         CheckConstraint("status IN ('requested', 'running', 'completed', 'failed')", name="ck_postprocessingrun_status"),
         Index("ix_postprocessingrun_unpublished", "id", postgresql_where=text("published_at IS NULL AND status = 'requested'")),
     )
@@ -861,8 +852,8 @@ class FileVersion(SQLModel, table=True):
     __tablename__ = "file_versions"
     __table_args__ = (
         CheckConstraint(f"reason IN ({', '.join(repr(reason) for reason in FILE_VERSION_REASONS)})", name="ck_file_versions_reason"),
-        Index("ix_file_versions_due", "delete_after", postgresql_where=text(FILE_VERSION_WAITING), sqlite_where=text(FILE_VERSION_WAITING)),
-        Index("uq_file_versions_waiting_path", "storage_path", "store_id", unique=True, postgresql_where=text(FILE_VERSION_WAITING), sqlite_where=text(FILE_VERSION_WAITING)),
+        Index("ix_file_versions_due", "delete_after", postgresql_where=text(FILE_VERSION_WAITING)),
+        Index("uq_file_versions_waiting_path", "storage_path", "store_id", unique=True, postgresql_where=text(FILE_VERSION_WAITING)),
     )
     id: Optional[int] = Field(default=None, primary_key=True)
     file_mfid: str = Field(index=True)

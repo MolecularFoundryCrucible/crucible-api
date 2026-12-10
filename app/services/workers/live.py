@@ -3,7 +3,6 @@ from datetime import datetime, timedelta, timezone
 
 from sqlmodel import Session, select
 
-from app.auth.common import as_utc
 from app.tables import Worker
 
 TTL = timedelta(minutes=10)
@@ -14,7 +13,7 @@ def now() -> datetime:
 
 
 def is_live(row: Worker) -> bool:
-    return as_utc(row.last_seen_at) > now() - TTL
+    return row.last_seen_at > now() - TTL
 
 
 def live_rows(session: Session, kind: str) -> list[Worker]:

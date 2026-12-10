@@ -4,7 +4,6 @@ from datetime import datetime
 from sqlmodel import Session
 
 from app.api.routes.projects import read_project
-from app.auth.common import as_utc
 from app.tables import Project, Resource, User
 from app.models.query_params import ProjectDetailQuery
 from app.auth.permissions import Principal
@@ -39,7 +38,7 @@ def test_project_response_loads_resource_by_project_mfid(db_engine):
         stored = session.get(Resource, project_mfid)
         stored.modification_time = datetime.fromisoformat("2026-08-31T13:00:00+00:00")
         session.commit()
-        creation_time, modification_time = as_utc(stored.creation_time), as_utc(stored.modification_time)
+        creation_time, modification_time = stored.creation_time, stored.modification_time
         assert creation_time < modification_time
 
     result = read_project(

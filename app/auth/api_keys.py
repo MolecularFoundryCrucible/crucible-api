@@ -7,7 +7,7 @@ from sqlalchemy import or_, update
 from sqlmodel import Session, select
 
 from app.tables import ApiKey, User
-from app.auth.common import as_utc, now_or
+from app.auth.common import now_or
 
 KEY_LIFETIME = timedelta(days=365)
 KEY_PREFIX = "crucible_"
@@ -35,7 +35,7 @@ def store_key(session: Session, user_id: int, key: str, *, created_at: datetime 
 def status_of(row: ApiKey, now: datetime | None = None) -> str:
     if row.revoked_at is not None:
         return "revoked"
-    expires = as_utc(row.expires_at)
+    expires = row.expires_at
     return "expired" if expires is not None and expires <= now_or(now) else "active"
 
 
@@ -60,9 +60,9 @@ def newest_keys(session: Session, user_ids, now: datetime | None = None) -> dict
     candidates = session.exec(select(ApiKey).where(ApiKey.user_id.in_(ids), ApiKey.revoked_at == None)).all()  # noqa: E711
     best: dict[int, ApiKey] = {}
     for row in candidates:
-        rank = (status_of(row, current) == "active", as_utc(row.created_at), row.id or 0)
+        rank = (status_of(row, current) == "active", row.created_at, row.id or 0)
         held = best.get(row.user_id)
-        if held is None or rank > (status_of(held, current) == "active", as_utc(held.created_at), held.id or 0):
+        if held is None or rank > (status_of(held, current) == "active", held.created_at, held.id or 0):
             best[row.user_id] = row
     return best
 
@@ -115,7 +115,7 @@ def key_status(key: ApiKey | None):
 
     if key is None:
         return None
-    created, expires = as_utc(key.created_at), as_utc(key.expires_at)
+    created, expires = key.created_at, key.expires_at
     return ServiceAccountKeyStatus(
         valid=status_of(key) == "active",
         created_at=created,

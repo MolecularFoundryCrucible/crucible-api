@@ -16,7 +16,7 @@ from sqlmodel import Session, select
 
 from app.config import get_secret
 from app.tables import DeviceAuthorization
-from app.auth.common import as_utc, now_or
+from app.auth.common import now_or
 
 USER_CODE_ALPHABET = "BCDFGHJKLMNPQRSTVWXZ"
 USER_CODE_LENGTH = 8
@@ -80,18 +80,18 @@ def pending_device(engine, user_code: str | None, *, now: datetime | None = None
     current = now_or(now)
     with Session(engine) as session:
         row = session.exec(select(DeviceAuthorization).where(DeviceAuthorization.user_code_hash == user_code_hash(code))).one_or_none()
-        if row is None or row.approved_at is not None or row.denied_at is not None or row.consumed_at is not None or current >= as_utc(row.expires_at):
+        if row is None or row.approved_at is not None or row.denied_at is not None or row.consumed_at is not None or current >= row.expires_at:
             return None
-        return PendingDevice(row.device_code_hash, row.client_id, as_utc(row.created_at), f"{code[:4]}-{code[4:]}")
+        return PendingDevice(row.device_code_hash, row.client_id, row.created_at, f"{code[:4]}-{code[4:]}")
 
 
 def device_by_hash(engine, device_hash: str, *, now: datetime | None = None) -> PendingDevice | None:
     current = now_or(now)
     with Session(engine) as session:
         row = session.get(DeviceAuthorization, device_hash)
-        if row is None or row.approved_at is not None or row.denied_at is not None or row.consumed_at is not None or current >= as_utc(row.expires_at):
+        if row is None or row.approved_at is not None or row.denied_at is not None or row.consumed_at is not None or current >= row.expires_at:
             return None
-        return PendingDevice(row.device_code_hash, row.client_id, as_utc(row.created_at), "", row.requested_from)
+        return PendingDevice(row.device_code_hash, row.client_id, row.created_at, "", row.requested_from)
 
 
 def _waiting(device_hash: str, current: datetime) -> tuple:

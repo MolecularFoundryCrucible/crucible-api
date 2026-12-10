@@ -13,7 +13,7 @@ from app.config import ConfigurationError, OidcProvider, get_settings, optional_
 from app.tables import LoginCode, LoginTransaction
 from app.auth.tokens import TokenPair, InvalidGrant, issue_tokens_in_session
 from authlib.oauth2.rfc7636 import create_s256_code_challenge
-from app.auth.common import as_utc, now_or, sha256_hex
+from app.auth.common import now_or, sha256_hex
 
 
 LOGIN_LIFETIME = timedelta(minutes=10)
@@ -127,7 +127,7 @@ def consume_login(engine, state: str, browser_secret: str | None, *, now: dateti
     current = now_or(now)
     with Session(engine) as session, session.begin():
         transaction = session.exec(select(LoginTransaction).where(LoginTransaction.state_hash == sha256_hex(state)).with_for_update()).one_or_none()
-        if transaction is None or transaction.consumed_at is not None or current >= as_utc(transaction.expires_at):
+        if transaction is None or transaction.consumed_at is not None or current >= transaction.expires_at:
             raise InvalidLoginRequest
         if transaction.browser_secret_hash is None or not secrets.compare_digest(transaction.browser_secret_hash, sha256_hex(browser_secret)):
             raise InvalidLoginRequest
@@ -184,7 +184,7 @@ def peek_login(engine, state: str, browser_secret: str | None, *, now: datetime 
     current = now_or(now)
     with Session(engine) as session:
         transaction = session.exec(select(LoginTransaction).where(LoginTransaction.state_hash == sha256_hex(state))).one_or_none()
-        if transaction is None or transaction.consumed_at is not None or current >= as_utc(transaction.expires_at) or transaction.provider_key != LOCAL_PROVIDER:
+        if transaction is None or transaction.consumed_at is not None or current >= transaction.expires_at or transaction.provider_key != LOCAL_PROVIDER:
             raise InvalidLoginRequest
         if transaction.browser_secret_hash is None or not secrets.compare_digest(transaction.browser_secret_hash, sha256_hex(browser_secret)):
             raise InvalidLoginRequest
@@ -202,7 +202,7 @@ def create_local_code(engine, state: str, browser_secret: str, user_id: int, *, 
     code = secrets.token_urlsafe(48)
     with Session(engine) as session, session.begin():
         transaction = session.exec(select(LoginTransaction).where(LoginTransaction.state_hash == sha256_hex(state)).with_for_update()).one_or_none()
-        if transaction is None or transaction.consumed_at is not None or current >= as_utc(transaction.expires_at) or transaction.provider_key != LOCAL_PROVIDER:
+        if transaction is None or transaction.consumed_at is not None or current >= transaction.expires_at or transaction.provider_key != LOCAL_PROVIDER:
             raise InvalidLoginRequest
         if transaction.browser_secret_hash is None or not secrets.compare_digest(transaction.browser_secret_hash, sha256_hex(browser_secret)):
             raise InvalidLoginRequest
@@ -239,7 +239,7 @@ def _use_sign_in_code(session: Session, code: str, verifier: str, client_id: str
     if not code or len(code) > 128 or not 43 <= len(verifier) <= 128 or not verifier.isascii():
         raise InvalidGrant
     grant = session.exec(select(LoginCode).where(LoginCode.code_hash == sha256_hex(code)).with_for_update()).one_or_none()
-    if grant is None or grant.purpose != "sign_in" or grant.consumed_at is not None or current >= as_utc(grant.expires_at):
+    if grant is None or grant.purpose != "sign_in" or grant.consumed_at is not None or current >= grant.expires_at:
         raise InvalidGrant
     if grant.client_id != client_id or grant.callback_uri != callback_uri or not secrets.compare_digest(grant.code_challenge, create_s256_code_challenge(verifier)):
         raise InvalidGrant
@@ -254,11 +254,11 @@ def redeem_approval_code(engine, code: str, verifier: str, client_id: str, callb
     current = now_or(now)
     with Session(engine) as session, session.begin():
         grant = _use_sign_in_code(session, code, verifier, client_id, callback_uri, current)
-        return grant.user_id, as_utc(grant.auth_time)
+        return grant.user_id, grant.auth_time
 
 
 def exchange_handoff_code(engine, code: str, verifier: str, client_id: str, callback_uri: str, *, now: datetime | None = None) -> TokenPair:
     current = now_or(now)
     with Session(engine) as session, session.begin():
         grant = _use_sign_in_code(session, code, verifier, client_id, callback_uri, current)
-        return issue_tokens_in_session(session, grant.user_id, client_id, now=current, auth_time=as_utc(grant.auth_time))
+        return issue_tokens_in_session(session, grant.user_id, client_id, now=current, auth_time=grant.auth_time)

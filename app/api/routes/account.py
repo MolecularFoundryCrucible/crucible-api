@@ -39,7 +39,7 @@ from app.auth.api_keys import find_api_key, key_status, newest_key
 from app.auth.identity import linked_orcid
 from app.services.proposals import ProposalServiceUnavailable, assign_discovered_projects, lookup_proposals
 from app.services.users import assert_profile_fields_available, assert_username_kept_for_password, assert_self_chosen_username_allowed, commit_user
-from app.auth.common import as_utc
+
 
 router = APIRouter(tags=["account"])
 
@@ -256,7 +256,7 @@ def record_recent_resource(auth_res: Annotated[Principal, Depends(authorize_user
         row = session.get(UserRecentResource, (user_id, body.resource_mfid))
         if row is None:
             session.add(UserRecentResource(user_id=user_id, resource_mfid=body.resource_mfid, viewed_at=now))
-        elif as_utc(row.viewed_at) <= now - RECENT_THROTTLE:
+        elif row.viewed_at <= now - RECENT_THROTTLE:
             row.viewed_at = now
             session.add(row)
         else:
@@ -298,7 +298,7 @@ def list_recent_resources(auth_res: Annotated[Principal, Depends(authorize_user)
             .limit(limit)
         )
         return [
-            RecentResourceRead(resource_mfid=mfid, resource_type=kind, name=label, project_id=project_id, identifier=identifier, viewed_at=as_utc(viewed_at))
+            RecentResourceRead(resource_mfid=mfid, resource_type=kind, name=label, project_id=project_id, identifier=identifier, viewed_at=viewed_at)
             for mfid, kind, label, project_id, identifier, viewed_at in session.exec(statement).all()
         ]
 

@@ -2,7 +2,6 @@
 import urllib.parse
 
 from sqlalchemy import and_, false, func, or_
-from sqlalchemy.dialects import postgresql, sqlite
 from sqlmodel import create_engine, select
 
 from app.config import get_secret, get_settings, load_env_file
@@ -27,11 +26,6 @@ def setup_engine(env_file=None):
         hide_parameters=True,
     )
     return(engine)
-
-
-def dialect_insert(session):
-    """The INSERT construct of the session's dialect, which has on_conflict_do_nothing and on_conflict_do_update."""
-    return postgresql.insert if session.get_bind().dialect.name == "postgresql" else sqlite.insert
 
 
 def only_update(session, cls, where, **kwargs):

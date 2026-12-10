@@ -9,7 +9,6 @@ from sqlalchemy import delete
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from app.auth.common import as_utc
 from app.config import get_settings
 from app.models.ingestion import INGESTION_CLASS_PATTERN
 from app.models.pipelines import PIPELINE_NAME_PATTERN
@@ -190,4 +189,4 @@ def _store_ids(buckets: list[str]) -> list[str]:
 
 
 def _read(row: Worker) -> WorkerRead:
-    return WorkerRead(worker_id=row.worker_id, kind=row.kind, deployment=row.deployment, scales_to_zero=row.scales_to_zero, capabilities=row.capabilities, buckets=row.buckets, store_ids=_store_ids(row.buckets), worker_version=row.worker_version, package_version=row.package_version, registered_at=row.registered_at, last_seen_at=row.last_seen_at, expires_at=as_utc(row.last_seen_at) + live.TTL, live=live.is_live(row))
+    return WorkerRead(worker_id=row.worker_id, kind=row.kind, deployment=row.deployment, scales_to_zero=row.scales_to_zero, capabilities=row.capabilities, buckets=row.buckets, store_ids=_store_ids(row.buckets), worker_version=row.worker_version, package_version=row.package_version, registered_at=row.registered_at, last_seen_at=row.last_seen_at, expires_at=row.last_seen_at + live.TTL, live=live.is_live(row))

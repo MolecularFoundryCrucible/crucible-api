@@ -4,6 +4,7 @@ from datetime import datetime
 from sqlmodel import Session
 
 from app.api.routes.projects import read_project
+from app.models.timestamps import serialize_utc_datetime
 from app.tables import Project, Resource, User
 from app.models.query_params import ProjectDetailQuery
 from app.auth.permissions import Principal
@@ -50,5 +51,5 @@ def test_project_response_loads_resource_by_project_mfid(db_engine):
 
     assert (result.creation_time, result.modification_time) == (creation_time, modification_time)
     serialized = result.model_dump(mode="json")
-    assert serialized["creation_time"] == creation_time.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-    assert serialized["modification_time"] == modification_time.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    assert serialized["creation_time"] == serialize_utc_datetime(creation_time)
+    assert serialized["modification_time"] == serialize_utc_datetime(modification_time)

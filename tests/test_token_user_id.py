@@ -53,7 +53,7 @@ def test_new_keys_and_hub_sessions_name_the_person_by_internal_id(db_engine, per
         assert [(f.user_id, f.user_unique_id) for f in session.exec(select(TokenFamily)).all()] == [(user_id, ORCID)]
 
 
-def test_key_and_hub_session_follow_the_internal_id_over_a_stale_unique_id(db_engine, person_with_key_and_hub_session):
+def test_key_and_hub_session_resolve_the_person_despite_a_stale_hub_unique_id(db_engine, person_with_key_and_hub_session):
     user_id, key, pair = person_with_key_and_hub_session
     name_someone_else_on_the_hub_sessions(db_engine)
     assert (authorize(key).user_id, authorize(key).internal_user_id) == (ORCID, user_id)

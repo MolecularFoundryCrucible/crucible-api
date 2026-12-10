@@ -6,9 +6,8 @@ The two disagree completely:
     enum:         viewer < contributor < editor < admin < owner
     alphabetical: admin  < contributor < editor < owner < viewer
 
-The model declares the column as str for SQLite's sake, so nothing in Python
-enforces this — only Postgres does. SQLite cannot check it, which is why these
-tests need a real server.
+The model declares the column as str, so nothing in Python enforces this -- only
+Postgres does, which is why these tests need a real server.
 """
 import pytest
 from sqlalchemy import select as sa_select, text

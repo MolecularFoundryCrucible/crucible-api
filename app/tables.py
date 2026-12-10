@@ -226,7 +226,7 @@ class ResourceACL(SQLModel, table=True):
     write: bool = Field(index=True)
     # What the group was granted on this resource -- distinct from a user's
     # standing within the group (UserAccessGroupLink.role). Postgres enum
-    # resource_role, shared with that column; declared as str. Converted with
+    # resource_role, shared with that column. Converted with
     # Role.from_db on read. read/write stay until phase 5 — see
     # docs/permissions.md.
     permission: str

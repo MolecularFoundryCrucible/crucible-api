@@ -87,16 +87,6 @@ def test_issue_refresh_and_access_expiry(engine):
     assert access_user(engine, second.access_token, now=NOW + timedelta(minutes=15)) == first.user_unique_id
 
 
-def test_issue_and_refresh_with_foreign_keys_enforced(db_engine):
-    engine = db_engine
-    with Session(engine) as session:
-        session.add(User(first_name="Test", last_name="Human", unique_id="0000-0000-0000-0001"))
-        session.commit()
-    first = issue_tokens(engine, internal_id(engine, "0000-0000-0000-0001"), "crucible-hub", now=NOW)
-    second = refresh_tokens(engine, first.refresh_token, "crucible-hub", now=NOW + timedelta(minutes=1))
-    assert access_user(engine, second.access_token, now=NOW + timedelta(minutes=1)) == first.user_unique_id
-
-
 def test_a_just_spent_token_works_again_for_thirty_seconds(engine):
     first = issue_tokens(engine, internal_id(engine, "0000-0000-0000-0001"), "crucible-hub", now=NOW)
     second = refresh_tokens(engine, first.refresh_token, "crucible-hub", now=NOW + timedelta(minutes=1))

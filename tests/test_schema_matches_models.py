@@ -2,8 +2,6 @@ from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from sqlmodel import SQLModel
 
-import app.tables  # noqa: F401
-
 
 def _flatten(diffs):
     for diff in diffs:

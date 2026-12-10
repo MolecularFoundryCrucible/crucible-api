@@ -69,6 +69,7 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+          --tmpfs /var/lib/postgresql/data
           --shm-size=1g
     env:
       API_PUBLIC_URL: https://127.0.0.1:7777
@@ -113,6 +114,7 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+          --tmpfs /var/lib/postgresql/data
     env:
       API_PUBLIC_URL: https://127.0.0.1:7777
       API_PATH: testapi
@@ -153,6 +155,7 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+          --tmpfs /var/lib/postgresql/data
     env:
       API_PUBLIC_URL: https://127.0.0.1:7777
       API_PATH: testapi
@@ -230,6 +233,7 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+          --tmpfs /var/lib/postgresql/data
     env:
       API_PUBLIC_URL: https://127.0.0.1:7777
       API_PATH: testapi

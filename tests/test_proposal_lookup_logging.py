@@ -29,6 +29,17 @@ def test_failures_are_logged_without_the_key(monkeypatch, caplog, error, expecte
     assert f"MF proposal lookup failed for 0000-0001: {expected}" in caplog.text
 
 
+def test_a_body_that_is_not_json_is_logged_by_type_and_size(monkeypatch, caplog):
+    response = requests.Response()
+    response.status_code, response._content, response.url = 200, b"", URL
+    monkeypatch.setattr(proposals, "get_secret", lambda *args: KEY)
+    monkeypatch.setattr(proposals.requests, "get", MagicMock(return_value=response))
+    with caplog.at_level(logging.DEBUG):
+        assert proposals.find_mf_user_proposals("0000-0001") == []
+    assert KEY not in caplog.text
+    assert "MF proposal lookup for 0000-0001 returned no JSON: content type none, 0 bytes" in caplog.text
+
+
 def test_request_urls_are_not_logged_at_debug():
     assert logging.getLogger("urllib3.connectionpool").getEffectiveLevel() >= logging.WARNING
 

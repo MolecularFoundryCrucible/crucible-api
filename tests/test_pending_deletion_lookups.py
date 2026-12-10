@@ -32,7 +32,7 @@ def records(client, db_engine, auth_as):
                 session.add(DatasetSampleLink(sample_id=by_mfid[sample], dataset_id=by_mfid[dataset]))
         for dataset in ("ds", "ds-pending"):
             session.add(AssociatedFile(mfid=f"f-{dataset}", dataset_id=by_mfid[dataset], filename="a.h5", size=1, sha256_hash="a" * 64, storage_backend="globus", storage_path="globus://a.h5"))
-            session.add(IngestionRequest(dataset_mfid=dataset, file_mfid=f"f-{dataset}", status="requested"))
+            session.add(IngestionRequest(dataset_mfid=dataset, file_mfid=f"f-{dataset}", file_to_upload="globus://a.h5", status="requested"))
             session.add(PostprocessingRun(dataset_mfid=dataset, pipeline="pipeline_b", requested_at=datetime.now(timezone.utc)))
         for mfid in ("ds-pending", "sm-pending"):
             session.add(DeletionRequest(resource_id=mfid, resource_type="dataset" if mfid.startswith("ds") else "sample", requester_id=ME, status="pending"))

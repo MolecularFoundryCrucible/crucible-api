@@ -39,7 +39,7 @@ def _setup_ingestion_request(db_engine, *, public=False, permission=None, suffix
                 permission=permission.db_value,
             ))
 
-        request = IngestionRequest(dataset_mfid=dataset.unique_id, status="requested")
+        request = IngestionRequest(dataset_mfid=dataset.unique_id, file_to_upload="bucket/data.tif", status="requested")
         session.add(request)
         session.commit()
         session.refresh(request)
@@ -84,6 +84,7 @@ def _setup_file_ingestion_request(db_engine):
         file_request = IngestionRequest(
             dataset_mfid=dataset.unique_id,
             file_mfid=associated.mfid,
+            file_to_upload="bucket/data.tif",
             status="requested",
         )
         session.add(file_request)
@@ -205,7 +206,7 @@ def test_patch_records_the_outcome_and_ignores_other_fields(client, db_engine, a
     assert answer.status_code == 200, answer.text
     body = answer.json()
     assert (body["status"], body["time_completed"], body["ingestion_githash"]) == ("completed", "2026-11-09T10:00:00.000000Z", "abc123")
-    assert (body["file_to_upload"], body["ingestion_class"], body["time_created"]) == (None, None, None)
+    assert (body["file_to_upload"], body["ingestion_class"], body["time_created"]) == ("bucket/data.tif", None, None)
     assert client.patch(f"/ingestion_requests/{request_id}", json={"dataset_mfid": "elsewhere"}).status_code == 400
     assert client.patch(f"/ingestion_requests/{request_id}", json={"status": "x" * 65}).status_code == 422
 

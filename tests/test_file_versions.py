@@ -443,7 +443,7 @@ def test_a_restored_ingestion_request_whose_id_was_reused_gets_a_new_one(flow):
     other = published_file(flow, "other.bin")
     assert client.delete(f"/files/{file['mfid']}").status_code == 200
     with Session(engine) as session:
-        session.add(IngestionRequest(id=request["id"], dataset_mfid="ds", file_mfid=other["mfid"], status="requested"))
+        session.add(IngestionRequest(id=request["id"], dataset_mfid="ds", file_mfid=other["mfid"], file_to_upload="dedicated/ds/other.bin", status="requested"))
         session.commit()
     restore_deleted(engine, storage, "ds", file["mfid"], service.now())
     [kept, restored] = ingestion_requests(engine)

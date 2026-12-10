@@ -1,6 +1,5 @@
 """Deleting empty projects and instruments, and the pending state that
 surrounds the request."""
-from sqlalchemy.sql import literal
 from sqlmodel import Session, select
 
 from app.tables import (
@@ -442,9 +441,7 @@ class TestPendingState:
         created = _create_deletion_request(client, mfid)
         return mfid, created["id"]
 
-    def test_pending_project_hidden_from_list_search_and_exact_lookup(
-        self, client, db_engine, auth_as, monkeypatch
-    ):
+    def test_pending_project_hidden_from_list_search_and_exact_lookup(self, client, db_engine, auth_as):
         project_mfid, request_id = self._pending_project(client, db_engine, auth_as)
         auth_as("pending-owner-1", groups=[])
 
@@ -454,19 +451,6 @@ class TestPendingState:
         assert pending_detail.json()["deletion_request"]["status"] == "pending"
         assert pending_detail.json()["deletion_request"]["resource_id"] == project_mfid
         assert pending_detail.json()["deletion_request"]["resource_mfid"] == project_mfid
-
-        from sqlalchemy import func, or_
-
-        from app.api.routes import projects as projects_routes
-
-        def project_search(query, tokens, fields, prefix_fields=()):
-            return query.where(or_(
-                *(func.lower(field).contains(token) for token in tokens for field in fields)
-            ))
-
-        monkeypatch.setattr(projects_routes, "configure_trigram_search", lambda s, t: None)
-        monkeypatch.setattr(projects_routes, "apply_trigram_search", project_search)
-        monkeypatch.setattr(projects_routes, "trigram_rank", lambda q, fields: literal(1))
 
         search = client.get("/projects/search", params={"q": "proj_pending"}).json()
         assert search["items"] == []
@@ -483,9 +467,7 @@ class TestPendingState:
         search = client.get("/projects/search", params={"q": "proj_pending"}).json()
         assert [item["project_id"] for item in search["items"]] == ["proj_pending_1"]
 
-    def test_pending_instrument_hidden_from_list_search_and_exact_lookup(
-        self, client, db_engine, auth_as, monkeypatch
-    ):
+    def test_pending_instrument_hidden_from_list_search_and_exact_lookup(self, client, db_engine, auth_as):
         mfid, request_id = self._pending_instrument(client, db_engine, auth_as)
         auth_as("instr-admin", groups=[])
 
@@ -494,19 +476,6 @@ class TestPendingState:
         canonical = client.get(f"/instruments/{mfid}")
         assert canonical.status_code == 200
         assert canonical.json()["deletion_request"]["status"] == "pending"
-
-        from sqlalchemy import func, or_
-
-        from app.api.routes import instruments as instruments_routes
-
-        def instrument_search(query, tokens, fields, prefix_fields=()):
-            return query.where(or_(
-                *(func.lower(field).contains(token) for token in tokens for field in fields)
-            ))
-
-        monkeypatch.setattr(instruments_routes, "configure_trigram_search", lambda s, t: None)
-        monkeypatch.setattr(instruments_routes, "apply_trigram_search", instrument_search)
-        monkeypatch.setattr(instruments_routes, "trigram_rank", lambda q, fields: literal(1))
 
         search = client.get("/instruments/search", params={"q": "XRD deletion"}).json()
         assert search["items"] == []

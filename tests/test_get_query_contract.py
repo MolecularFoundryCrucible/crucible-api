@@ -1,12 +1,7 @@
 from datetime import datetime
 
-from sqlalchemy import func, literal, or_, update
+from sqlalchemy import update
 from sqlmodel import Session
-
-import app.api.routes.datasets as datasets_routes
-import app.api.routes.instruments as instruments_routes
-import app.api.routes.projects as projects_routes
-import app.api.routes.samples as samples_routes
 
 from app.tables import (
     AccessGroup,
@@ -167,19 +162,9 @@ def test_unknown_collection_and_search_parameters_are_rejected(client, db_engine
         assert response.status_code == 422, (path, response.text)
 
 
-def test_affiliation_owner_filters_search_endpoints(client, db_engine, auth_as, monkeypatch):
+def test_affiliation_owner_filters_search_endpoints(client, db_engine, auth_as):
     group_id = _seed_owned_resources(db_engine)
     auth_as(ALICE, groups=[(ALICE, group_id, Role.OWNER)])
-
-    def apply_search(query, tokens, fields, prefix_fields=()):
-        for token in tokens:
-            query = query.where(or_(*(func.lower(field).contains(token) for field in fields)))
-        return query
-
-    for module in (datasets_routes, samples_routes, instruments_routes, projects_routes):
-        monkeypatch.setattr(module, "configure_trigram_search", lambda session, threshold: None)
-        monkeypatch.setattr(module, "apply_trigram_search", apply_search)
-        monkeypatch.setattr(module, "trigram_rank", lambda query, fields: literal(1))
 
     expected = {
         "/datasets/search": ("search", ["dataset-alice"]),

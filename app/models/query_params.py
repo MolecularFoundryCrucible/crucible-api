@@ -1017,7 +1017,7 @@ class UserListQuery(BaseModel):
 
 class SearchQuery(StrictQueryModel):
     q: str = Field(
-        min_length=3,
+        min_length=1,
         max_length=200,
         description="Search text. Whitespace is normalized and at most 10 terms are accepted.",
     )

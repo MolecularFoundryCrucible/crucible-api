@@ -23,12 +23,12 @@ from datetime import datetime, timedelta, timezone
 
 from itsdangerous import BadData, URLSafeTimedSerializer
 from sqlalchemy import case, delete, or_, update
-from sqlalchemy.dialects import postgresql, sqlite
 from sqlmodel import Session, select
 
 from app.config import get_secret, get_settings
 from app.tables import LocalCredential, LoginThrottle
 from app.auth.common import as_utc
+from app.utils.sql_utils import dialect_insert
 
 UNKNOWN_FREE_FAILURES = 4
 UNKNOWN_LIMIT = 90
@@ -120,13 +120,9 @@ def read_device_cookie(value: str | None, user_id: int) -> DeviceCookie | None:
         return None
 
 
-def _insert(session: Session):
-    return postgresql.insert if session.get_bind().dialect.name == "postgresql" else sqlite.insert
-
-
 def _count_address(session: Session, digest: str, now: datetime) -> bool:
     """Count a failure for the address unless it is delayed; False when it is."""
-    stmt = _insert(session)(LoginThrottle).values(address_hash=digest, consecutive_failures=1, last_failure_at=now)
+    stmt = dialect_insert(session)(LoginThrottle).values(address_hash=digest, consecutive_failures=1, last_failure_at=now)
     stmt = stmt.on_conflict_do_update(
         index_elements=["address_hash"],
         set_={

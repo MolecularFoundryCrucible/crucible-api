@@ -28,13 +28,6 @@ def _normalize(diff):
 
 
 KNOWN_DRIFT = {
-    ("add_fk", "ingestionrequest", "dataset_mfid"),
-    ("add_fk", "ingestionrequest", "file_mfid"),
-    ("add_index", "project", "ix_project_project_lead_orcid"),
-    ("add_index", "sample", "ix_sample_sample_name"),
-    ("add_index", "sample", "ix_sample_sample_type"),
-    ("modify_nullable", "associatedfile", "mfid"),
-    ("modify_nullable", "project", "project_lead_orcid"),
     ("remove_column", "dataset", "instrument_id"),
     ("remove_column", "dataset", "instrument_name"),
     ("remove_column", "dataset", "project_id"),

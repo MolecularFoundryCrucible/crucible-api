@@ -12,6 +12,15 @@ from app.config import ORCID_ISSUERS
 from app.utils.general import get_utc_datetime, get_utc_isoformat
 
 
+# PostgreSQL's own default names, so constraints the database named itself match their declarations.
+SQLModel.metadata.naming_convention = {
+    "ix": "ix_%(column_0_label)s",
+    "uq": "%(table_name)s_%(column_0_name)s_key",
+    "fk": "%(table_name)s_%(column_0_name)s_fkey",
+    "pk": "%(table_name)s_pkey",
+}
+
+
 def get_mfid_value():
     x = mfid()[0]
     return(x)
@@ -40,8 +49,10 @@ class DatasetKeywordLink(SQLModel, table=True):
     )
 
 class Keyword(SQLModel, table=True):
+    __table_args__ = (UniqueConstraint("keyword", name="uniquekeys"),)
+
     id: Optional[int] = Field(default=None, primary_key=True)
-    keyword: str = Field(unique = True)
+    keyword: str
     datasets: List["Dataset"] = Relationship(back_populates="keywords", link_model=DatasetKeywordLink)
     num_datasets: Optional[int]
 
@@ -139,8 +150,8 @@ class SampleLink(SQLModel, table=True):
 class Sample(SQLModel, table = True):
     id: Optional[int] = Field(default = None, primary_key = True)
     unique_id: str = Field(default_factory= get_mfid_value, index = True, unique = True)
-    sample_name: str = Field(index = True, default = None) 
-    sample_type: Optional[str] = Field(index = True, default = None)
+    sample_name: str = Field(default = None) 
+    sample_type: Optional[str] = Field(default = None)
     owner_orcid: Optional[str] = Field(default=None, index=True)
     owner_user_id: Optional[int] = Field(default=None, index=True, foreign_key="user.id")
     timestamp: Optional[str] = Field(default_factory=get_utc_isoformat)
@@ -544,13 +555,16 @@ class AccessToken(SQLModel, table=True):
 
 class LoginTransaction(SQLModel, table=True):
     __tablename__ = "hublogintransaction"
-    __table_args__ = (Index("ix_hublogintransaction_expiry", "expires_at", "state_hash"),)
+    __table_args__ = (
+        Index("ix_hublogintransaction_expiry", "expires_at", "state_hash"),
+        UniqueConstraint("start_hash", name="uq_hublogintransaction_start_hash"),
+    )
 
     state_hash: str = Field(primary_key=True, max_length=64)
     browser_secret_hash: Optional[str] = Field(default=None, max_length=64)
     purpose: str = Field(default="sign_in", sa_column=Column(String(16), nullable=False, server_default="sign_in"))
     user_id: Optional[int] = Field(default=None, foreign_key="user.id", index=True)
-    start_hash: Optional[str] = Field(default=None, max_length=64, unique=True)
+    start_hash: Optional[str] = Field(default=None, max_length=64)
     client_id: str
     callback_uri: str
     hub_state: str
@@ -597,7 +611,7 @@ class Project(SQLModel, table=True):
     organization: str
     status: Optional[str]
     title: Optional[str]
-    project_lead_orcid: str = Field(foreign_key="user.orcid", index=True)
+    project_lead_orcid: Optional[str] = Field(default=None, foreign_key="user.orcid")
     lead_user_id: Optional[int] = Field(default=None, foreign_key="user.id", index=True)
     project_lead_email: Optional[str] = None  # stored for old-API backward compat; not exposed in new response schemas
     last_activity_at: Optional[datetime] = Field(default=None, sa_column=Column(DateTime(timezone=True), index=True))

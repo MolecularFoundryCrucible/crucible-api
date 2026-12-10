@@ -1,6 +1,3 @@
-import os
-
-import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import text
@@ -8,10 +5,9 @@ from sqlmodel import Session, select
 
 from app.cli import db
 from app.services.instrument_members import grant_problems, repair_grants
+from tests.pg_fixture import throwaway_database
 from app.tables import AccessGroup, Dataset, Instrument, Resource, ResourceACL, User, UserAccessGroupLink
 
-PG_URL = os.getenv("CRUCIBLE_TEST_PG_URL")
-pytestmark = pytest.mark.skipif(not PG_URL, reason="requires isolated test PostgreSQL")
 
 
 def _alembic(engine, action, revision):
@@ -69,8 +65,6 @@ MEMBERS = """SELECT g.group_name, u.orcid, link.role::text FROM useraccessgroupl
 
 
 def test_repair_converts_rows_written_by_the_previous_release_after_the_migration():
-    from tests.pg_fixture import throwaway_database
-
     with throwaway_database() as engine:
         db._apply_baseline(engine)
         _alembic(engine, command.upgrade, "c41d7e9a52b6")

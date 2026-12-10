@@ -4,6 +4,7 @@ from datetime import datetime
 from sqlmodel import Session
 
 from app.api.routes.projects import read_project
+from app.models.timestamps import serialize_utc_datetime
 from app.tables import Project, Resource, User
 from app.models.query_params import ProjectDetailQuery
 from app.auth.permissions import Principal
@@ -18,6 +19,7 @@ def test_project_response_loads_resource_by_project_mfid(db_engine):
             email="owner@example.org",
             unique_id=owner_id,
         ))
+        session.flush()
         project = Project(
             project_id="resource-identity",
             organization="LBNL",
@@ -31,9 +33,14 @@ def test_project_response_loads_resource_by_project_mfid(db_engine):
             mfid=project_mfid,
             resource_type="project",
             creation_time=datetime.fromisoformat("2026-08-31T12:00:00+00:00"),
-            modification_time=datetime.fromisoformat("2026-08-31T13:00:00+00:00"),
+            modification_time=datetime.fromisoformat("2026-08-31T12:00:00+00:00"),
         ))
         session.commit()
+        stored = session.get(Resource, project_mfid)
+        stored.modification_time = datetime.fromisoformat("2026-08-31T13:00:00+00:00")
+        session.commit()
+        creation_time, modification_time = stored.creation_time, stored.modification_time
+        assert creation_time < modification_time
 
     result = read_project(
         project_ref=project_mfid,
@@ -42,8 +49,7 @@ def test_project_response_loads_resource_by_project_mfid(db_engine):
         params=ProjectDetailQuery(),
     )
 
-    assert result.creation_time == datetime.fromisoformat("2026-08-31T12:00:00+00:00")
-    assert result.modification_time == datetime.fromisoformat("2026-08-31T13:00:00+00:00")
+    assert (result.creation_time, result.modification_time) == (creation_time, modification_time)
     serialized = result.model_dump(mode="json")
-    assert serialized["creation_time"] == "2026-08-31T12:00:00.000000Z"
-    assert serialized["modification_time"] == "2026-08-31T13:00:00.000000Z"
+    assert serialized["creation_time"] == serialize_utc_datetime(creation_time)
+    assert serialized["modification_time"] == serialize_utc_datetime(modification_time)

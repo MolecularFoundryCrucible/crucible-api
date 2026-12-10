@@ -1,7 +1,7 @@
 import pytest
 from sqlmodel import Session, select
 
-from app.tables import AccessGroup, Dataset, DatasetLink, Project, Resource, ResourceACL, Sample, SampleLink
+from app.tables import AccessGroup, Dataset, DatasetLink, Project, Resource, ResourceACL, Sample, SampleLink, User
 from app.auth.permissions import Role
 
 USER = "lineage-user"
@@ -18,6 +18,8 @@ def lineage(request, client, db_engine, auth_as):
     with Session(db_engine) as session:
         group = AccessGroup(group_name="lineage-editors")
         hidden_group = AccessGroup(group_name="lineage-hidden")
+        session.add(User(first_name="Lineage", last_name="User", unique_id=USER))
+        session.flush()
         project = Project(project_id="lineage-project", organization="LBNL", project_lead_orcid=USER)
         session.add_all([group, hidden_group, project])
         session.commit()

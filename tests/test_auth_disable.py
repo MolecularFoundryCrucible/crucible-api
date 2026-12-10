@@ -3,11 +3,11 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
-from sqlmodel import Session, SQLModel, select
+from sqlmodel import Session, select
 
 from app.auth.sign_in import DISABLED, SignInRefused, resolve_sign_in
 from app.tables import (
-    AuthEvent, AccessToken, LoginCode, LoginTransaction, RefreshToken, TokenFamily, User, UserIdentity,
+    AuthEvent, LoginCode, LoginTransaction, TokenFamily, User, UserIdentity,
 )
 from app.auth import authentication
 from app.auth.api_keys import create_key
@@ -29,7 +29,6 @@ pytestmark = pytest.mark.usefixtures("hub_client_registered")
 
 @pytest.fixture(autouse=True)
 def hub_tables(db_engine):
-    SQLModel.metadata.create_all(db_engine, tables=[model.__table__ for model in (LoginCode, LoginTransaction, TokenFamily, RefreshToken, AccessToken)])
     with authentication._auth_cache_lock:
         authentication._auth_cache.clear()
 

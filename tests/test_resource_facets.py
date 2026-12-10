@@ -199,8 +199,8 @@ def test_dataset_text_facets_preserve_values_and_include_null(client, db_engine,
         "field": "measurement",
         "limit": 100,
         "items": [
-            {"value": "XAS", "label": "XAS", "count": 2},
             {"value": "xas", "label": "xas", "count": 1},
+            {"value": "XAS", "label": "XAS", "count": 2},
             {"value": None, "label": None, "count": 1},
         ],
         "next_cursor": None,
@@ -289,8 +289,8 @@ def test_sample_facets_preserve_values_and_resolve_projects(client, db_engine, a
 
     assert sample_type.status_code == 200, sample_type.text
     assert sample_type.json()["items"] == [
-        {"value": "Powder", "label": "Powder", "count": 1},
         {"value": "powder", "label": "powder", "count": 1},
+        {"value": "Powder", "label": "Powder", "count": 1},
         {"value": None, "label": None, "count": 1},
     ]
     assert project.status_code == 200, project.text
@@ -333,7 +333,7 @@ def test_facet_cursor_is_bound_to_field_and_returns_null_last(client, db_engine,
         if cursor is None:
             break
 
-    assert values == ["XAS", "xas", None]
+    assert values == ["xas", "XAS", None]
     invalid = client.get(
         "/datasets/facets",
         params={"field": "data_format", "limit": 1, "cursor": first_cursor},
@@ -353,7 +353,7 @@ def test_existing_default_facet_cursor_context_remains_valid(client, db_engine, 
         kind="dataset_facet",
         sort="measurement",
         direction="asc",
-        primary="XAS",
+        primary="xas",
         unique_id="bucket",
         filters=filter_fingerprint(legacy_filters),
         user_id=ALICE,
@@ -365,7 +365,7 @@ def test_existing_default_facet_cursor_context_remains_valid(client, db_engine, 
     )
 
     assert response.status_code == 200, response.text
-    assert [item["value"] for item in response.json()["items"]] == ["xas", None]
+    assert [item["value"] for item in response.json()["items"]] == ["XAS", None]
 
 
 def test_dataset_facets_support_value_descending_order(client, db_engine, auth_as):
@@ -378,7 +378,7 @@ def test_dataset_facets_support_value_descending_order(client, db_engine, auth_a
     )
 
     assert response.status_code == 200, response.text
-    assert [item["value"] for item in response.json()["items"]] == ["xas", "XAS", None]
+    assert [item["value"] for item in response.json()["items"]] == ["XAS", "xas", None]
 
 
 def test_dataset_facets_support_label_ordering_and_fallbacks(client, db_engine, auth_as):
@@ -389,11 +389,19 @@ def test_dataset_facets_support_label_ordering_and_fallbacks(client, db_engine, 
             select(Project).where(Project.unique_id == project_mfid)
         ).one()
         project.title = ""
+        other = Project(
+            unique_id="project-other",
+            project_id="other-project",
+            organization="LBNL",
+            project_lead_orcid=ALICE,
+        )
+        session.add_all([project, other])
+        session.commit()
         dataset = session.exec(
             select(Dataset).where(Dataset.unique_id == "facet-dataset-d")
         ).one()
-        dataset.project_mfid = "missing-project"
-        session.add_all([project, dataset])
+        dataset.project_mfid = other.unique_id
+        session.add(dataset)
         session.commit()
 
     items = []
@@ -417,10 +425,9 @@ def test_dataset_facets_support_label_ordering_and_fallbacks(client, db_engine, 
 
     assert [(item["value"], item["label"]) for item in items] == [
         (project_mfid, "facet-project"),
-        ("missing-project", "missing-project"),
+        ("project-other", "other-project"),
         (None, None),
     ]
-    assert items[1]["project"] is None
 
     descending = client.get(
         "/datasets/facets",
@@ -432,14 +439,14 @@ def test_dataset_facets_support_label_ordering_and_fallbacks(client, db_engine, 
     )
     assert descending.status_code == 200, descending.text
     assert [item["value"] for item in descending.json()["items"]] == [
-        "missing-project",
+        "project-other",
         project_mfid,
         None,
     ]
     assert case_insensitive_tie.status_code == 200, case_insensitive_tie.text
     assert [item["value"] for item in case_insensitive_tie.json()["items"]] == [
-        "XAS",
         "xas",
+        "XAS",
         None,
     ]
 
@@ -584,8 +591,8 @@ def test_sample_facets_support_count_ordering(client, db_engine, auth_as):
 
     assert response.status_code == 200, response.text
     assert [(item["value"], item["count"]) for item in response.json()["items"]] == [
-        ("Powder", 1),
         ("powder", 1),
+        ("Powder", 1),
         (None, 1),
     ]
 

@@ -10,25 +10,18 @@ routes.
 The access group is keyed by the project's MFID (Project.unique_id), not its
 project_id — see docs/permissions.md, "Groups".
 """
-from sqlmodel import Session, SQLModel, create_engine
-from sqlalchemy.pool import StaticPool
+from sqlmodel import Session, select
 
 from app.tables import AccessGroup, Project, User, UserAccessGroupLink
 from app.auth.permissions import AccessGroupType
 from app.services.resources.projects import is_project_owner
 from tests.people import internal_id
-from app.tables import UserIdentity
-
-
-def _engine():
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    SQLModel.metadata.create_all(engine, tables=[
-        AccessGroup.__table__, Project.__table__, User.__table__, UserIdentity.__table__, UserAccessGroupLink.__table__,
-    ])
-    return engine
 
 
 def _user(session, orcid):
+    existing = session.exec(select(User).where(User.unique_id == orcid)).first()
+    if existing:
+        return existing
     u = User(first_name="T", last_name="User", email=f"{orcid}@x.com", unique_id=orcid)
     session.add(u)
     session.commit()
@@ -37,6 +30,7 @@ def _user(session, orcid):
 
 
 def _project(session, project_id, lead_orcid):
+    _user(session, lead_orcid)
     proj = Project(project_id=project_id, organization="org", project_lead_orcid=lead_orcid)
     session.add(proj)
     session.commit()
@@ -44,9 +38,8 @@ def _project(session, project_id, lead_orcid):
     return proj
 
 
-def test_owner_standing_in_the_project_group_is_the_lead():
-    engine = _engine()
-    with Session(engine) as session:
+def test_owner_standing_in_the_project_group_is_the_lead(db_engine):
+    with Session(db_engine) as session:
         proj = _project(session, "proj_a", "0000-0001")
         ag = AccessGroup(group_name=proj.unique_id, group_type=AccessGroupType.PROJECT.value)
         session.add(ag)
@@ -60,9 +53,8 @@ def test_owner_standing_in_the_project_group_is_the_lead():
         assert is_project_owner(internal_id(session, "0000-0001"), "proj_a", session) is True
 
 
-def test_admin_standing_is_not_ownership():
-    engine = _engine()
-    with Session(engine) as session:
+def test_admin_standing_is_not_ownership(db_engine):
+    with Session(db_engine) as session:
         proj = _project(session, "proj_b", "0000-0002")
         ag = AccessGroup(group_name=proj.unique_id, group_type=AccessGroupType.PROJECT.value)
         session.add(ag)
@@ -76,12 +68,11 @@ def test_admin_standing_is_not_ownership():
         assert is_project_owner(internal_id(session, "0000-0003"), "proj_b", session) is False
 
 
-def test_owner_of_your_own_orcid_group_does_not_make_you_the_lead_of_an_unrelated_name():
+def test_owner_of_your_own_orcid_group_does_not_make_you_the_lead_of_an_unrelated_name(db_engine):
     """The exact bug this closes: everyone is owner in their own ORCID group,
     so a naive standing check on an arbitrary group_name would trivially
     pass whenever group_name happens to equal the caller's own ORCID."""
-    engine = _engine()
-    with Session(engine) as session:
+    with Session(db_engine) as session:
         orcid = "0000-0004"
         ag = AccessGroup(group_name=orcid, group_type=AccessGroupType.IDENTITY.value)
         session.add(ag)
@@ -95,9 +86,8 @@ def test_owner_of_your_own_orcid_group_does_not_make_you_the_lead_of_an_unrelate
         assert is_project_owner(internal_id(session, orcid), orcid, session) is False
 
 
-def test_no_standing_at_all_is_not_ownership():
-    engine = _engine()
-    with Session(engine) as session:
+def test_no_standing_at_all_is_not_ownership(db_engine):
+    with Session(db_engine) as session:
         proj = _project(session, "proj_c", "0000-0005")
         session.add(AccessGroup(
             group_name=proj.unique_id,

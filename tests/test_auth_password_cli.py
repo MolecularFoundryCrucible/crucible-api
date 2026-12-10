@@ -2,14 +2,14 @@ import json
 from urllib.parse import parse_qs, urlparse
 
 import pytest
-from sqlmodel import Session, SQLModel, select
+from sqlmodel import Session, select
 
 from app import config
 from app.auth.password_links import issue_link, live_link
 from app.auth.passwords import store_password
 from app.cli import admin as admin_cli
 from app.cli import auth as auth_cli
-from app.tables import AuthEvent, AccessToken, RefreshToken, TokenFamily, LocalCredential, PasswordToken, User, UserIdentity
+from app.tables import AuthEvent, TokenFamily, LocalCredential, PasswordToken, User, UserIdentity
 from app.auth.tokens import issue_tokens
 
 LAB = "https://login.lab.example/realms/crucible"
@@ -29,7 +29,6 @@ def engine(db_engine, use_engine, monkeypatch):
     }.items():
         monkeypatch.setenv(name, value)
     config.get_settings.cache_clear()
-    SQLModel.metadata.create_all(db_engine, tables=[TokenFamily.__table__, RefreshToken.__table__, AccessToken.__table__])
     use_engine(db_engine)
     return db_engine
 

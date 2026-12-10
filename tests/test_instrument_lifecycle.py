@@ -409,13 +409,13 @@ class TestInstrumentIdOnDataset:
 class TestProjectMfidOnDataset:
     def test_create_dataset_with_project_id_sets_project_mfid(self, client, db_engine, auth_as):
         with Session(db_engine) as session:
+            user = _user(session, "0000-0015")
             proj = Project(project_id="proj_mfid_1", organization="LBNL", project_lead_orcid="0000-0015")
             session.add(proj)
             session.commit()
             session.refresh(proj)
             ag = AccessGroup(group_name=proj.unique_id, group_type=AccessGroupType.PROJECT.value)
             session.add(ag)
-            user = _user(session, "0000-0015")
             session.commit()
             session.refresh(ag)
             session.add(UserAccessGroupLink(user_id=user.id, accessgroup_id=ag.id, role="contributor"))
@@ -433,6 +433,7 @@ class TestProjectMfidOnDataset:
 
     def test_create_dataset_with_project_mfid_sets_canonical_project(self, client, db_engine, auth_as):
         with Session(db_engine) as session:
+            user = _user(session, "0000-0015b")
             project = Project(
                 project_id="proj_mfid_only_1",
                 organization="LBNL",
@@ -447,7 +448,6 @@ class TestProjectMfidOnDataset:
                 group_type=AccessGroupType.PROJECT.value,
             )
             session.add(group)
-            user = _user(session, "0000-0015b")
             session.commit()
             session.refresh(group)
             session.add(UserAccessGroupLink(

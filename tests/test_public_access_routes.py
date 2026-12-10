@@ -16,7 +16,6 @@ def setup(client, auth_as, db_engine):
     auth_as(OWNER, platform_role=PlatformRole.ADMIN)
     with Session(db_engine) as session:
         provision_user(session, unique_id=OWNER, first_name="A", last_name="B", email=None, username="abc")
-        session.add(AccessGroup(group_name=PUBLIC_GROUP_NAME, group_type="system"))
         session.commit()
 
 

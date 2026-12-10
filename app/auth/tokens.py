@@ -8,7 +8,7 @@ from sqlmodel import Session, select
 
 from app.auth.clients import client_by_id
 from app.tables import AccessToken, DeviceAuthorization, LoginCode, RefreshToken, TokenFamily, User
-from app.auth.common import as_utc, now_or, sha256_hex
+from app.auth.common import now_or, sha256_hex
 
 
 ACCESS_LIFETIME = timedelta(minutes=15)
@@ -82,7 +82,7 @@ def _token(prefix: str) -> str:
 
 def _issue_access(session: Session, family: TokenFamily, now: datetime) -> tuple[str, datetime]:
     token = _token(ACCESS_PREFIX)
-    expires_at = min(now + ACCESS_LIFETIME, as_utc(family.expires_at))
+    expires_at = min(now + ACCESS_LIFETIME, family.expires_at)
     session.add(
         AccessToken(
             token_hash=sha256_hex(token),
@@ -144,7 +144,7 @@ def _reusable(session: Session, token: RefreshToken, now: datetime) -> bool:
     before the newest, so two processes refreshing at once, or a retry after a lost response, do not
     end the session. A token retired because a sibling was used gets no grace, so a copied token
     cannot keep renewing itself beside the owner's. Any older token still ends the session."""
-    if token.retired_at is not None or now - as_utc(token.spent_at) > REUSE_GRACE:
+    if token.retired_at is not None or now - token.spent_at > REUSE_GRACE:
         return False
     newest = session.exec(select(func.max(RefreshToken.generation)).where(RefreshToken.family_id == token.family_id)).one()
     return token.generation == newest - 1
@@ -177,7 +177,7 @@ def refresh_tokens(engine, refresh_token: str, client_id: str, *, now: datetime 
         if token.spent_at is not None and not _reusable(session, token, current):
             family.revoked_at = current
             replayed = True
-        elif current >= as_utc(family.expires_at) or current >= as_utc(family.last_refreshed_at) + session_lifetimes(family.client_id)[1]:
+        elif current >= family.expires_at or current >= family.last_refreshed_at + session_lifetimes(family.client_id)[1]:
             family.revoked_at = current
         else:
             user = _holder(session, family)
@@ -206,9 +206,9 @@ def refresh_tokens(engine, refresh_token: str, client_id: str, *, now: datetime 
                     access_token=access_token,
                     refresh_token=next_refresh,
                     access_expires_at=access_expires_at,
-                    refresh_expires_at=as_utc(family.expires_at),
+                    refresh_expires_at=family.expires_at,
                     user_unique_id=user.unique_id,
-                    auth_time=as_utc(family.auth_time) if family.auth_time else None,
+                    auth_time=family.auth_time if family.auth_time else None,
                 )
     if replayed or result is None:
         raise InvalidGrant
@@ -224,10 +224,10 @@ def access_token_family(session: Session, access_token: str, *, now: datetime | 
         raise InvalidGrant
     current = now_or(now)
     token = session.get(AccessToken, sha256_hex(access_token))
-    if token is None or current >= as_utc(token.expires_at):
+    if token is None or current >= token.expires_at:
         raise InvalidGrant
     family = session.get(TokenFamily, token.family_id)
-    if family is None or family.revoked_at is not None or current >= as_utc(family.expires_at):
+    if family is None or family.revoked_at is not None or current >= family.expires_at:
         raise InvalidGrant
     if client_by_id(family.client_id) is None:
         raise InvalidGrant

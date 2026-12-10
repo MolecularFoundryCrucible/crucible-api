@@ -12,7 +12,7 @@ from sqlmodel import Session, select
 
 from app.config import get_settings
 from app.tables import LocalCredential, PasswordToken, User
-from app.auth.common import as_utc, now_or
+from app.auth.common import now_or
 
 Purpose = Literal["setup", "reset"]
 
@@ -79,7 +79,7 @@ def issue_link(session: Session, user: User, purpose: Purpose, *, actor: User | 
 
 
 def _usable(row: PasswordToken | None, user: User | None, now: datetime) -> bool:
-    if row is None or user is None or row.consumed_at is not None or row.voided_at is not None or now >= as_utc(row.expires_at):
+    if row is None or user is None or row.consumed_at is not None or row.voided_at is not None or now >= row.expires_at:
         return False
     try:
         check_link_target(user)
@@ -98,7 +98,7 @@ def live_link(engine, token: str | None, *, now: datetime | None = None) -> Live
         if not _usable(row, user, now_or(now)):
             return None
         person = " ".join(part for part in (user.first_name, user.last_name) if part) or user.username or user.unique_id
-        return LiveLink(row.token_hash, user.id, row.purpose, as_utc(row.expires_at), user.username, person,
+        return LiveLink(row.token_hash, user.id, row.purpose, row.expires_at, user.username, person,
                         (user.username, user.email, user.first_name, user.last_name))
 
 

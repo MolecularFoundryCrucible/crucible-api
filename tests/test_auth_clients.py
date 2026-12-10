@@ -6,17 +6,13 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBasicCredentials
-from sqlalchemy.pool import StaticPool
 from sqlalchemy import update
-from sqlmodel import Session, SQLModel, create_engine, select
+from sqlmodel import Session, select
 
 from app import config
 from app.api.routes.browser_sign_in import require_client
 from app.auth.clients import registered_clients
-from app.tables import (
-    AccessGroup, ApiKey, AuthEvent, AccessToken, LoginCode, LoginTransaction, RefreshToken, TokenFamily, User,
-    UserAccessGroupLink, UserIdentity,
-)
+from app.tables import RefreshToken, User
 from app.config import ConfigurationError, OidcProvider, check_settings, get_secret, get_settings
 from app.auth import authentication
 from app.auth.login_transactions import InvalidLoginRequest, consume_login, create_handoff_code, create_login, exchange_handoff_code, load_login_config
@@ -35,19 +31,11 @@ NOTES = {"key": "notes", "client_id": "lab-notes", "display_name": "Lab notes", 
 SECRETS = {"OAUTH_HUB_CLIENT_SECRET": "h" * 40, "OAUTH_NOTES_CLIENT_SECRET": "n" * 40}
 
 
-@pytest.fixture
-def db_engine(use_engine):
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    SQLModel.metadata.create_all(engine, tables=[
-        User.__table__, AccessGroup.__table__, UserAccessGroupLink.__table__, ApiKey.__table__, AuthEvent.__table__,
-        TokenFamily.__table__, RefreshToken.__table__, AccessToken.__table__, LoginTransaction.__table__, LoginCode.__table__, UserIdentity.__table__,
-    ])
-    with Session(engine) as session:
+@pytest.fixture(autouse=True)
+def human(db_engine):
+    with Session(db_engine) as session:
         session.add(User(first_name="Test", last_name="Human", unique_id="0000-0000-0000-0001"))
         session.commit()
-    use_engine(engine)
-    yield engine
-    engine.dispose()
 
 
 @pytest.fixture
@@ -65,9 +53,9 @@ def basic(client_id, secret):
 
 
 def signed_in(engine, client):
-    login = load_login_config()
-    state, browser_secret, _ = create_login(engine, login, client["client_id"], client["redirect_uris"][0], "client-state-123456789", CHALLENGE, now=NOW)
-    code, _ = create_handoff_code(engine, consume_login(engine, state, browser_secret, now=NOW), ORCID, "0000-0000-0000-0001", "Test", "Human", now=NOW)
+    login, now = load_login_config(), datetime.now(timezone.utc)
+    state, browser_secret, _ = create_login(engine, login, client["client_id"], client["redirect_uris"][0], "client-state-123456789", CHALLENGE, now=now)
+    code, _ = create_handoff_code(engine, consume_login(engine, state, browser_secret, now=now), ORCID, "0000-0000-0000-0001", "Test", "Human", now=now)
     return code
 
 

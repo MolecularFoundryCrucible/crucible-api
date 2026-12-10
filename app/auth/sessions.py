@@ -10,7 +10,7 @@ from sqlmodel import Session, select
 
 from app.auth.clients import client_by_id
 from app.tables import TokenFamily, User
-from app.auth.common import as_utc, now_or
+from app.auth.common import now_or
 
 
 @dataclass(frozen=True)
@@ -27,9 +27,9 @@ class ActiveSession:
 def _live(family: TokenFamily, now: datetime) -> bool:
     from app.auth.tokens import session_lifetimes
 
-    if family.revoked_at is not None or now >= as_utc(family.expires_at) or client_by_id(family.client_id) is None:
+    if family.revoked_at is not None or now >= family.expires_at or client_by_id(family.client_id) is None:
         return False
-    return now < as_utc(family.last_refreshed_at) + session_lifetimes(family.client_id)[1]
+    return now < family.last_refreshed_at + session_lifetimes(family.client_id)[1]
 
 
 def active_sessions(session: Session, user_id: int, *, now: datetime | None = None) -> list[ActiveSession]:
@@ -44,8 +44,8 @@ def active_sessions(session: Session, user_id: int, *, now: datetime | None = No
             continue
         client = client_by_id(family.client_id)
         found.append(ActiveSession(
-            family.id, family.client_id, client.display_name, as_utc(family.created_at), as_utc(family.last_refreshed_at),
-            as_utc(family.expires_at), as_utc(family.auth_time),
+            family.id, family.client_id, client.display_name, family.created_at, family.last_refreshed_at,
+            family.expires_at, family.auth_time,
         ))
     return found
 

@@ -1,28 +1,23 @@
 """Project routes check permission against the project resource ACL."""
 import pytest
 from fastapi import HTTPException
-from sqlmodel import Session, SQLModel, create_engine, select
-from sqlalchemy.pool import StaticPool
+from sqlmodel import Session, select
 
 from app.tables import (
     AccessGroup, Project, Resource, ResourceACL, User, UserAccessGroupLink)
 from app.auth.authorization import fetch_acl_rows, require_permission, resource_capabilities
 from app.auth.permissions import GroupMembership, Permission, PlatformRole, Principal, Role
-from app.tables import UserIdentity
 
 PROJ = "proj_x"
-GID = 1
+GID = 1000
 
 
 @pytest.fixture
-def session():
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False},
-                           poolclass=StaticPool)
-    SQLModel.metadata.create_all(
-        engine, tables=[m.__table__ for m in (AccessGroup, Project, Resource, ResourceACL, User,
-                              UserAccessGroupLink, UserIdentity)])
-    with Session(engine) as s:
-        s.add(AccessGroup(group_name=PROJ))
+def session(db_engine):
+    with Session(db_engine) as s:
+        s.add(User(first_name="L", last_name="Lead", email="lead@x", unique_id="0-1"))
+        s.flush()
+        s.add(AccessGroup(id=GID, group_name=PROJ))
         s.add(Project(project_id=PROJ, organization="LBNL", project_lead_orcid="0-1"))
         s.commit()
         yield s

@@ -5,9 +5,11 @@ from app.auth.permissions import AccessGroupType, Role
 
 
 def _user(session, orcid):
-    u = User(first_name="T", last_name=orcid[-4:], email=f"{orcid}@x.com", unique_id=orcid)
-    session.add(u)
-    session.commit()
+    u = session.exec(select(User).where(User.unique_id == orcid)).first()
+    if u is None:
+        u = User(first_name="T", last_name=orcid[-4:], email=f"{orcid}@x.com", unique_id=orcid)
+        session.add(u)
+        session.commit()
     session.refresh(u)
     return u
 
@@ -121,6 +123,7 @@ def test_unknown_target_project_404s(client, db_engine, auth_as):
 
 def _share(db_engine, project_id, permission="viewer"):
     with Session(db_engine) as session:
+        _user(session, "0000-0031")
         project = Project(project_id=project_id, organization="LBNL", project_lead_orcid="0000-0031")
         session.add(project)
         session.commit()
@@ -138,8 +141,8 @@ def _grants(db_engine):
 
 
 def test_shares_with_other_projects_survive_a_move(client, db_engine, auth_as):
-    shared_ag_id = _share(db_engine, "proj_shared")
     old_ag_id, new_ag_id = _setup(db_engine)
+    shared_ag_id = _share(db_engine, "proj_shared")
     auth_as("0000-0031", groups=[("proj_old", old_ag_id, Role.ADMIN), ("proj_new", new_ag_id, Role.CONTRIBUTOR)])
 
     preview = client.post("/resources/ds_1/project", json={"project_id": "proj_new"}).json()
@@ -161,8 +164,8 @@ def test_moving_into_a_project_it_was_shared_with_raises_that_grant(client, db_e
 
 
 def test_moving_an_unassigned_record_keeps_its_shares(client, db_engine, auth_as):
-    shared_ag_id = _share(db_engine, "proj_shared", permission="admin")
     old_ag_id, new_ag_id = _setup(db_engine)
+    shared_ag_id = _share(db_engine, "proj_shared", permission="admin")
     with Session(db_engine) as session:
         dataset = session.exec(select(Dataset).where(Dataset.unique_id == "ds_1")).one()
         dataset.project_mfid = None

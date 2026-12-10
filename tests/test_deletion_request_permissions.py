@@ -372,10 +372,13 @@ def test_non_requester_without_admin_cannot_read_deletion_request_detail(db_engi
 
 def test_project_filter_returns_canonical_project_reference(db_engine):
     with Session(db_engine) as session:
+        session.add(User(first_name="Project", last_name="Lead", unique_id="project-lead"))
+        session.flush()
         for suffix in ("one", "two"):
             resource_id = f"dataset-{suffix}"
+            session.add(Project(unique_id=f"project-mfid-{suffix}", project_id=f"project-{suffix}", organization="MF", project_lead_orcid="project-lead"))
+            session.flush()
             session.add_all([
-                Project(unique_id=f"project-mfid-{suffix}", project_id=f"project-{suffix}", organization="MF", project_lead_orcid="requester"),
                 Dataset(
                     unique_id=resource_id,
                     dataset_name=suffix,
@@ -637,8 +640,10 @@ def test_deletion_request_sort_modes_and_cursors(db_engine):
     ]
     with Session(db_engine) as session:
         session.add_all(users)
+        session.add(User(first_name="Project", last_name="Lead", unique_id="project-lead"))
+        session.flush()
         for project_id in {request[2] for request in requests if request[2]}:
-            session.add(Project(unique_id=f"mfid-{project_id}", project_id=project_id, organization="MF", project_lead_orcid="requester-smith"))
+            session.add(Project(unique_id=f"mfid-{project_id}", project_id=project_id, organization="MF", project_lead_orcid="project-lead"))
         for resource_id, resource_name, project_id, requester_id, status in requests:
             session.add_all([
                 Resource(mfid=resource_id, resource_type="dataset"),

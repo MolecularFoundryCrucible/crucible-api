@@ -23,6 +23,7 @@ def _setup(db_engine):
     with Session(db_engine) as session:
         user = User(first_name="A", last_name="B", email="a@x.com", unique_id="0000-0001")
         session.add(user)
+        session.flush()
         inst = Instrument(instrument_id="xrd-1", instrument_name="xrd-1", owner="facility", location="b30")
         session.add(inst)
         proj = Project(project_id="proj_old", organization="LBNL", project_lead_orcid="0000-0001")

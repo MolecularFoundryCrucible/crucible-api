@@ -8,7 +8,6 @@ from datetime import datetime, timedelta, timezone
 
 from sqlmodel import Session, select
 
-from app.auth.common import as_utc
 from app.config import get_secret, get_settings
 from app.services.workers.pipelines import routing_key
 from app.tables import AssociatedFile, IngestionRequest, PostprocessingRun
@@ -95,8 +94,8 @@ def publish(engine, model, row_id: int) -> bool:
 
 def _created(row) -> datetime | None:
     if isinstance(row, PostprocessingRun):
-        return as_utc(row.requested_at)
-    return as_utc(row.time_created) if row.time_created else None
+        return row.requested_at
+    return row.time_created if row.time_created else None
 
 
 def publish_pending(engine, now: datetime | None = None) -> dict[str, int]:

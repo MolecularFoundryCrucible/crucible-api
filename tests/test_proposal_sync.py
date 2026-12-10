@@ -6,7 +6,7 @@ from sqlmodel import Session, select
 
 from app.auth.identity import linked_orcid
 from app.config import get_settings
-from app.tables import AccessGroup, DeletionRequest, Project, User, UserAccessGroupLink, UserIdentity
+from app.tables import AccessGroup, DeletionRequest, Project, Resource, User, UserAccessGroupLink, UserIdentity
 from app.services import proposals
 from app.services.proposals import ProposalServiceUnavailable, lookup_proposals
 
@@ -53,10 +53,14 @@ def person(db_engine, unique_id=ORCID, linked=None, **fields):
 def project(db_engine, project_id="MF-1", group=True, pending=False, proposal_sync=True):
     unique_id = project_id.lower().replace("-", "x").ljust(26, "0")
     with Session(db_engine) as session, session.begin():
+        if session.exec(select(User).where(User.unique_id == "lead")).first() is None:
+            session.add(User(first_name="L", last_name="Ead", unique_id="lead"))
+            session.flush()
         session.add(Project(project_id=project_id, unique_id=unique_id, organization="MF", project_lead_orcid="lead", proposal_sync=proposal_sync))
         if group:
             session.add(AccessGroup(group_name=unique_id, group_type="project"))
         if pending:
+            session.add(Resource(mfid=unique_id, resource_type="project"))
             session.add(DeletionRequest(resource_id=unique_id, resource_type="project", requester_id=ORCID, status="pending"))
     return unique_id
 
@@ -180,7 +184,7 @@ def test_sync_does_not_invent_a_missing_access_group(client, auth_as, db_engine,
     answers(monkeypatch, "MF-1")
     assert sync(client, auth_as).json()["projects_not_found"] == ["MF-1"]
     with Session(db_engine) as session:
-        assert session.exec(select(AccessGroup)).all() == []
+        assert session.exec(select(AccessGroup).where(AccessGroup.group_name != "public")).all() == []
 
 
 def test_sync_never_removes_a_membership(client, auth_as, db_engine, monkeypatch, lookup_on):

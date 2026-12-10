@@ -12,16 +12,12 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, urlencode, urlparse
 
 import pytest
-from sqlalchemy import create_engine
-from sqlmodel import Session, SQLModel
+from sqlmodel import Session
 
 from app import config
 from app.api.dependencies import get_engine
 from app.auth.passwords import store_password
-from app.tables import (
-    AuthEvent, DeviceAuthorization, AccessToken, LoginCode, LoginTransaction, RefreshToken, TokenFamily, LocalCredential, LoginThrottle, PasswordToken, User,
-    UserIdentity,
-)
+from app.tables import User
 
 REQUIRED = os.getenv("CRUCIBLE_BROWSER_TESTS") == "1"
 RIGHT = "violet ladder under quiet rain"
@@ -36,7 +32,7 @@ def free_port() -> int:
 
 
 @pytest.fixture
-def servers(tmp_path, monkeypatch):
+def servers(db_engine, monkeypatch):
     sync_api = pytest.importorskip("playwright.sync_api") if not REQUIRED else __import__("playwright.sync_api", fromlist=["sync_playwright"])
     import uvicorn
     from fastapi import FastAPI
@@ -56,8 +52,7 @@ def servers(tmp_path, monkeypatch):
     monkeypatch.setattr(passwords, "get_api_root_path", lambda: "")
     config.get_settings.cache_clear()
 
-    engine = create_engine(f"sqlite:///{tmp_path / 'browser.db'}", connect_args={"check_same_thread": False})
-    SQLModel.metadata.create_all(engine, tables=[model.__table__ for model in (User, UserIdentity, AuthEvent, LoginTransaction, LoginCode, TokenFamily, RefreshToken, AccessToken, LocalCredential, LoginThrottle, PasswordToken, DeviceAuthorization)])
+    engine = db_engine
     with Session(engine) as session:
         user = User(unique_id="0tmnyhfztdwc1000w2kspzsnh0", username="ada.lovelace", first_name="Ada", last_name="Lovelace")
         session.add(user)
@@ -95,7 +90,6 @@ def servers(tmp_path, monkeypatch):
     server.should_exit = True
     hub.shutdown()
     api_thread.join(timeout=5)
-    engine.dispose()
 
 
 @pytest.mark.parametrize("browser_name", ["chromium", "firefox"])

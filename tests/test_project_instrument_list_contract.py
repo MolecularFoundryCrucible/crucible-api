@@ -1,7 +1,7 @@
 """GET /projects, GET /users/{user_ref}/projects and GET /instruments: caller role, sorting, and the member filter."""
 from datetime import datetime
 
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.tables import (
     AccessGroup, DeletionRequest, Instrument, Project, Resource, ResourceACL, User, UserAccessGroupLink,
@@ -39,14 +39,15 @@ def _seed(db_engine):
         bob = User(unique_id=BOB, first_name="Bob", last_name="B", username="bob")
         session.add_all([alice, bob])
         alice_ag = AccessGroup(group_name=ALICE, group_type=AccessGroupType.IDENTITY.value)
-        public_ag = AccessGroup(group_name=PUBLIC_GROUP_NAME, group_type=AccessGroupType.SYSTEM.value)
-        session.add_all([alice_ag, public_ag])
+        public_ag = session.exec(select(AccessGroup).where(AccessGroup.group_name == PUBLIC_GROUP_NAME)).one()
+        session.add(alice_ag)
         session.commit()
-        for row in (alice, bob, alice_ag, public_ag):
+        for row in (alice, bob, alice_ag):
             session.refresh(row)
         ids.update(alice=alice.id, bob=bob.id, alice_ag=alice_ag.id, public_ag=public_ag.id)
 
-        for slug, title, created, modified in PROJECTS:
+        # Written in time order: on PostgreSQL a trigger stamps both times with the time of the write.
+        for slug, title, created, modified in sorted(PROJECTS, key=lambda project: project[2]):
             project = Project(project_id=slug, title=title, organization="LBNL", project_lead_orcid=ALICE)
             session.add(project)
             session.commit()
@@ -61,13 +62,16 @@ def _seed(db_engine):
             ids[f"{slug}:ag"] = group.id
             session.add(ResourceACL(mfid=project.unique_id, accessgroup_id=group.id, read=True,
                                     write=True, permission=Role.OWNER.db_value))
+        for slug, _, _, modified in sorted(PROJECTS, key=lambda project: project[3]):
+            session.get(Resource, ids[slug]).modification_time = _ts(modified)
+            session.commit()
         session.add_all([
             UserAccessGroupLink(user_id=alice.id, accessgroup_id=ids["proj-b:ag"], role="owner"),
             UserAccessGroupLink(user_id=alice.id, accessgroup_id=ids["proj-a:ag"], role="viewer"),
             UserAccessGroupLink(user_id=bob.id, accessgroup_id=ids["proj-a:ag"], role="editor"),
         ])
 
-        for slug, name, created in INSTRUMENTS:
+        for slug, name, created in sorted(INSTRUMENTS, key=lambda instrument: instrument[2]):
             instrument = Instrument(instrument_id=slug, instrument_name=name, owner=ALICE,
                                     location="b2", status="active")
             session.add(instrument)

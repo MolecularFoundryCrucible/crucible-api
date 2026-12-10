@@ -20,6 +20,19 @@ jobs:
   authentik:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.1-pg17
+        env:
+          POSTGRES_PASSWORD: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+          --tmpfs /var/lib/postgresql/data
     env:
       API_PUBLIC_URL: https://127.0.0.1:7777
       API_PATH: testapi
@@ -28,6 +41,7 @@ jobs:
       DB_USERNAME: ci
       DB_SERVER: localhost
       DB_DATABASE: ci
+      CRUCIBLE_TEST_PG_URL: postgresql+psycopg2://postgres:ci@localhost:5432/crucible_pg_test
       OIDC_TEST_AUTHENTIK_ISSUER: http://localhost:9000/application/o/crucible/
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -37,6 +51,11 @@ jobs:
         with:
           version: "0.11.16"
           enable-cache: true
+      - name: Create the test database
+        env:
+          PGPASSWORD: ci
+        run: |
+          psql -h localhost -U postgres -c "CREATE DATABASE crucible_pg_test"
       - name: Start Authentik with the test blueprint
         working-directory: tests/fixtures/authentik
         run: |

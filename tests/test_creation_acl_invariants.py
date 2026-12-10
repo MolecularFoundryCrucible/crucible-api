@@ -69,6 +69,7 @@ def test_dataset_creation_rolls_back_when_project_group_is_missing(
             unique_id=owner_id,
         )
         session.add(owner)
+        session.flush()
         session.add(AccessGroup(group_name=owner_id))
         session.add(Project(
             project_id="missing-project-group",

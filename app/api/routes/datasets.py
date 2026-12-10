@@ -7,6 +7,7 @@ logger = logging.getLogger(__name__)
 
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import exists, func, join
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
@@ -91,7 +92,7 @@ from app.models.query_params import requested_owners
 from app.services.users import owned_by_any, owner_fields, owner_unique_id, owners_of, resolve_create_owner
 from app.services.resources.rows import record_resource, assert_mfid_available, touch_resource_modification_time
 from app.services.resources.access import is_public, public_grant_exists, sql_create_resource_acl, create_standard_acls, set_public
-from app.utils.sql_utils import add_or_update, dialect_insert, offset_page
+from app.utils.sql_utils import add_or_update, offset_page
 from app.services.resources.pending_deletion import assert_not_pending_deletion, assert_parent_accepts_assignment, deletion_filter_for
 from app.services.resources.queries import select_active, generate_kw_query, dataset_or_404, file_named
 from app.services.resources.records import write_record, dataset_record
@@ -829,7 +830,7 @@ def link_dataset_parent_child(parent_dataset_id: ParentDatasetMfid, child_datase
         if link is None:
             reject_lineage_cycle(session, DatasetLink.parent_dataset_id, DatasetLink.child_dataset_id, parent.id, child.id)
             created = session.execute(
-                dialect_insert(session)(DatasetLink).values(parent_dataset_id=parent.id, child_dataset_id=child.id, relationship_type=relationship_type)
+                insert(DatasetLink).values(parent_dataset_id=parent.id, child_dataset_id=child.id, relationship_type=relationship_type)
                 .on_conflict_do_nothing().returning(DatasetLink.child_dataset_id)
             ).first()
             if created is None:
@@ -1375,7 +1376,6 @@ def add_keyword(auth_res: Annotated[Principal, Depends(authorize_user)], dsid: D
         if ds is None:
             raise HTTPException(status_code=404, detail="Dataset not found")
 
-        insert = dialect_insert(session)
         session.execute(insert(Keyword).values(keyword=keyword).on_conflict_do_nothing(index_elements=["keyword"]))
         kw_obj = session.exec(select(Keyword).where(Keyword.keyword == keyword)).one()
         added = session.execute(insert(DatasetKeywordLink).values(keyword_id=kw_obj.id, dataset_id=ds.id).on_conflict_do_nothing().returning(DatasetKeywordLink.dataset_id)).first() is not None
@@ -1420,7 +1420,7 @@ def link_dataset_sample(auth_res: Annotated[Principal, Depends(authorize_user)],
         require_link_create_permissions(session, auth_res, ds, samp)
 
         inserted = session.execute(
-            dialect_insert(session)(DatasetSampleLink).values(sample_id=samp.id, dataset_id=ds.id)
+            insert(DatasetSampleLink).values(sample_id=samp.id, dataset_id=ds.id)
             .on_conflict_do_nothing().returning(DatasetSampleLink.dataset_id)
         ).first()
         if inserted is None:

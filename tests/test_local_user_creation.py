@@ -1,7 +1,7 @@
 from sqlmodel import Session, select
 
 from app.api.routes import users as users_routes
-from app.tables import AccessGroup, User, UserAccessGroupLink
+from app.tables import AccessGroup, Resource, User, UserAccessGroupLink
 from app.models.users import AccountProfileUpdate, UserCreate, UserUpdate
 from app.auth.permissions import AccessGroupType, PlatformRole
 
@@ -52,6 +52,8 @@ def test_user_schemas_reject_service_account_mutation():
 def _projects(db_engine):
     from app.tables import DeletionRequest, Project
     with Session(db_engine) as session:
+        session.add(User(first_name="L", last_name="Ead", unique_id="lead"))
+        session.flush()
         mfids = {}
         for slug in ("myproj", "doomed", "selfmade"):
             project = Project(project_id=slug, organization="MF", project_lead_orcid="lead", proposal_sync=slug != "selfmade")
@@ -59,6 +61,7 @@ def _projects(db_engine):
             session.flush()
             session.add(AccessGroup(group_name=project.unique_id, group_type=AccessGroupType.PROJECT.value))
             mfids[slug] = project.unique_id
+        session.add(Resource(mfid=mfids["doomed"], resource_type="project"))
         session.add(DeletionRequest(resource_id=mfids["doomed"], resource_type="project", requester_id="platform-admin", status="pending"))
         session.commit()
     return mfids

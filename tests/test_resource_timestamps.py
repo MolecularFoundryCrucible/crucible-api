@@ -19,7 +19,7 @@ def test_utc_timestamp_serialization_is_canonical():
     assert response.model_dump(mode="json")["value"] == "2026-09-09T12:06:07.123456Z"
 
 
-def test_naive_database_timestamp_is_interpreted_as_utc():
+def test_naive_timestamp_is_interpreted_as_utc():
     response = TimestampResponse(value=datetime(2026, 9, 9, 12, 6, 7))
 
     assert response.model_dump(mode="json")["value"] == "2026-09-09T12:06:07.000000Z"

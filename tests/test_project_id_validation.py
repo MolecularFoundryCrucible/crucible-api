@@ -13,10 +13,9 @@ caller-supplied string never reaches the namespace; see the plan.
 import pydantic
 import pytest
 from fastapi import HTTPException
-from sqlmodel import Session, SQLModel, create_engine
-from sqlalchemy.pool import StaticPool
+from sqlmodel import Session
 
-from app.tables import AccessGroup, Instrument, Project, User
+from app.tables import AccessGroup, Instrument
 from app.models.projects import RESERVED_PROJECT_IDS, ProjectCreate, validate_project_id
 from app.services.resources.projects import assert_project_id_available
 
@@ -95,12 +94,8 @@ class TestReservedNames:
 
 
 @pytest.fixture
-def session():
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False},
-                           poolclass=StaticPool)
-    SQLModel.metadata.create_all(
-        engine, tables=[m.__table__ for m in (AccessGroup, Project, User, Instrument)])
-    with Session(engine) as s:
+def session(db_engine):
+    with Session(db_engine) as s:
         yield s
 
 

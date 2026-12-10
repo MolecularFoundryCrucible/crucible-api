@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlmodel import Session, SQLModel, select
+from sqlmodel import Session, select
 
 from app.auth.sign_in import IDENTITY_TAKEN, NOT_LINKED, SERVICE_ACCOUNT, UNLINKED_ORCID, WRONG_USER, SignInRefused, resolve_sign_in
 from app.config import get_settings
@@ -197,12 +197,7 @@ def transaction(required_user=None):
     return LoginTransaction(state_hash="s", browser_secret_hash="b", client_id="crucible-hub", callback_uri="https://hub.example/cb", hub_state="h" * 16, code_challenge="c" * 43, nonce="n", required_user=required_user, created_at=now, expires_at=now + timedelta(minutes=10))
 
 
-@pytest.fixture
-def hub_tables(db_engine):
-    SQLModel.metadata.create_all(db_engine, tables=[LoginCode.__table__, LoginTransaction.__table__])
-
-
-def test_hub_uses_the_resolver_for_an_mfid_person(db_engine, hub_tables, lookup_on):
+def test_hub_uses_the_resolver_for_an_mfid_person(db_engine, lookup_on):
     person(db_engine, MFID, ORCID_ISSUER, ORCID)
     create_handoff_code(db_engine, transaction(), ORCID_PROVIDER, ORCID, None, None)
     with Session(db_engine) as session:
@@ -210,7 +205,7 @@ def test_hub_uses_the_resolver_for_an_mfid_person(db_engine, hub_tables, lookup_
 
 
 @pytest.mark.parametrize("required, error", [(None, "access_denied"), ("someone-else", "login_required")])
-def test_hub_refusal_keeps_the_event_and_issues_no_code(db_engine, hub_tables, lookup_on, required, error):
+def test_hub_refusal_keeps_the_event_and_issues_no_code(db_engine, lookup_on, required, error):
     with pytest.raises(LoginRefused) as caught:
         create_handoff_code(db_engine, transaction(required), LAB, "stranger", None, None)
     assert caught.value.error == error

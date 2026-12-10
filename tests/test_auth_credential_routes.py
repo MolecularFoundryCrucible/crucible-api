@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.testclient import TestClient
-from sqlmodel import Session, SQLModel, select
+from sqlmodel import Session, select
 
 from app import config
 from app.api.main import app
@@ -12,8 +12,7 @@ from app.auth.password_links import issue_link
 from app.auth.passwords import store_password
 from app.auth.throttle import attempt_password
 from app.tables import (
-    AuthEvent, DeviceAuthorization, AccessToken, LoginCode, LoginTransaction, RefreshToken, TokenFamily, LocalCredential, LoginThrottle,
-    PasswordToken, User,
+    AuthEvent, LocalCredential, PasswordToken, User,
 )
 from app.auth import authentication
 from app.auth.authentication import authenticate_user
@@ -37,9 +36,6 @@ def people(db_engine, hub_client_registered, orcid_provider_settings, monkeypatc
     }.items():
         monkeypatch.setenv(name, value)
     orcid_provider_settings()
-    SQLModel.metadata.create_all(db_engine, tables=[model.__table__ for model in (
-        LocalCredential, LoginThrottle, PasswordToken, TokenFamily, RefreshToken, AccessToken, LoginCode, LoginTransaction, DeviceAuthorization,
-    )])
     with Session(db_engine) as session:
         session.add(User(unique_id=ADA, username="ada.lovelace", first_name="Ada", last_name="Lovelace", email="ada@example.org"))
         session.add(User(unique_id=BOB, username="bob", first_name="Bob", last_name="Builder"))

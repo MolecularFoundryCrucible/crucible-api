@@ -1,9 +1,8 @@
 import pytest
 from fastapi import HTTPException
-from sqlmodel import Session, SQLModel, create_engine
-from sqlalchemy.pool import StaticPool
+from sqlmodel import Session
 
-from app.tables import Instrument, Project
+from app.tables import Instrument, Project, User
 from app.services.resources.instruments import (
     assert_instrument_id_available,
     resolve_instrument_id_to_mfid,
@@ -31,11 +30,8 @@ class TestGrammar:
 
 
 @pytest.fixture
-def session():
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False},
-                           poolclass=StaticPool)
-    SQLModel.metadata.create_all(engine, tables=[Instrument.__table__, Project.__table__])
-    with Session(engine) as s:
+def session(db_engine):
+    with Session(db_engine) as s:
         yield s
 
 
@@ -62,6 +58,8 @@ class TestCollision:
         assert_instrument_id_available(session, "xrd-1", exclude_unique_id="m1")
 
     def test_collides_with_an_existing_project_id(self, session):
+        session.add(User(first_name="L", last_name="Lead", email="lead@x", unique_id="0000-0001"))
+        session.flush()
         session.add(Project(project_id="proj-x", organization="LBNL", project_lead_orcid="0000-0001"))
         session.commit()
         with pytest.raises(HTTPException) as exc:
@@ -69,6 +67,8 @@ class TestCollision:
         assert exc.value.status_code == 409
 
     def test_project_id_collision_is_case_insensitive(self, session):
+        session.add(User(first_name="L", last_name="Lead", email="lead@x", unique_id="0000-0001"))
+        session.flush()
         session.add(Project(project_id="Proj-X", organization="LBNL", project_lead_orcid="0000-0001"))
         session.commit()
         with pytest.raises(HTTPException):

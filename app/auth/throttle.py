@@ -23,12 +23,12 @@ from datetime import datetime, timedelta, timezone
 
 from itsdangerous import BadData, URLSafeTimedSerializer
 from sqlalchemy import case, delete, or_, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import Session, select
 
 from app.config import get_secret, get_settings
+from app.models.timestamps import normalize_utc_datetime
 from app.tables import LocalCredential, LoginThrottle
-from app.auth.common import as_utc
-from app.utils.sql_utils import dialect_insert
 
 UNKNOWN_FREE_FAILURES = 4
 UNKNOWN_LIMIT = 90
@@ -105,7 +105,7 @@ def _serializer() -> URLSafeTimedSerializer:
 def issue_device_cookie(user_id: int, password_changed_at: datetime) -> str:
     """OWASP's device cookie: proof this browser signed in with this password. Issued anew at each
     sign-in; a password change cancels it, since it carries the change time."""
-    return _serializer().dumps({"u": user_id, "p": as_utc(password_changed_at).isoformat()})
+    return _serializer().dumps({"u": user_id, "p": password_changed_at.isoformat()})
 
 
 def read_device_cookie(value: str | None, user_id: int) -> DeviceCookie | None:
@@ -115,14 +115,14 @@ def read_device_cookie(value: str | None, user_id: int) -> DeviceCookie | None:
         data = _serializer().loads(value, max_age=get_settings().auth.device_cookie_days * 86400)
         if not isinstance(data, dict) or data.get("u") != user_id or not isinstance(data.get("p"), str):
             return None
-        return DeviceCookie(user_id, as_utc(datetime.fromisoformat(data["p"])))
+        return DeviceCookie(user_id, normalize_utc_datetime(datetime.fromisoformat(data["p"])))
     except (BadData, ValueError, TypeError):
         return None
 
 
 def _count_address(session: Session, digest: str, now: datetime) -> bool:
     """Count a failure for the address unless it is delayed; False when it is."""
-    stmt = dialect_insert(session)(LoginThrottle).values(address_hash=digest, consecutive_failures=1, last_failure_at=now)
+    stmt = insert(LoginThrottle).values(address_hash=digest, consecutive_failures=1, last_failure_at=now)
     stmt = stmt.on_conflict_do_update(
         index_elements=["address_hash"],
         set_={
@@ -147,7 +147,7 @@ def begin_attempt(engine, credential_user_id: int | None, client_address: str | 
     with Session(engine) as session, session.begin():
         credential = session.get(LocalCredential, credential_user_id) if credential_user_id is not None else None
         trusted = credential is not None and (session_authenticated or (
-            device_cookie is not None and device_cookie.user_id == credential.user_id and device_cookie.password_changed_at == as_utc(credential.password_changed_at)))
+            device_cookie is not None and device_cookie.user_id == credential.user_id and device_cookie.password_changed_at == credential.password_changed_at))
         if trusted:
             digest = None
         elif digest is not None and not _count_address(session, digest, current):

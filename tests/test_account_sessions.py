@@ -4,11 +4,11 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.testclient import TestClient
-from sqlmodel import Session, SQLModel, select
+from sqlmodel import Session, select
 
 from app.api.main import app
 from app.cli import auth as auth_cli
-from app.tables import AuthEvent, AccessToken, DeviceAuthorization, LoginCode, RefreshToken, TokenFamily, User
+from app.tables import AuthEvent, DeviceAuthorization, LoginCode, TokenFamily, User
 from app.auth import authentication
 from app.auth.authentication import authenticate_user
 from app.auth.tokens import AUTHORIZATION_CODE, DEVICE_CODE, issue_tokens
@@ -19,7 +19,6 @@ ADA, BOB, BOSS, CHIEF = "0tmnyhfztdwc1000w2kspzsnh0", "0tmnyhfztdwc1000w2kspzsnh
 @pytest.fixture
 def people(db_engine, hub_client_registered, orcid_provider_settings):
     orcid_provider_settings()
-    SQLModel.metadata.create_all(db_engine, tables=[TokenFamily.__table__, RefreshToken.__table__, AccessToken.__table__])
     with Session(db_engine) as session:
         for unique_id, username, role in ((ADA, "ada", "none"), (BOB, "bob", "none"), (BOSS, "boss", "admin"), (CHIEF, "chief", "admin")):
             session.add(User(unique_id=unique_id, username=username, first_name="A", last_name="B", email=None, platform_role=role))

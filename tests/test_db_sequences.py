@@ -1,37 +1,22 @@
 import json
-import os
 from types import SimpleNamespace
-from uuid import uuid4
 
 import pytest
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 
 from app.cli import db as db_cli
 
 
 @pytest.fixture
-def engine(use_engine):
-    url = os.getenv("CRUCIBLE_TEST_PG_URL")
-    if not url:
-        pytest.skip("requires isolated test PostgreSQL")
-    admin = create_engine(url)
-    schema = "test_sequences_" + uuid4().hex
-    with admin.begin() as connection:
-        connection.execute(text(f'CREATE SCHEMA "{schema}"'))
-    engine = create_engine(url, connect_args={"options": f"-csearch_path={schema}"})
-    try:
-        with engine.begin() as connection:
-            connection.execute(text("CREATE TABLE keyword (id serial PRIMARY KEY, keyword text NOT NULL)"))
-            connection.execute(text("CREATE TABLE note (id serial PRIMARY KEY, body text)"))
-            connection.execute(text("INSERT INTO note (body) VALUES ('made here')"))
-            connection.execute(text("INSERT INTO keyword (id, keyword) VALUES (1, 'copied'), (2, 'copied too'), (40, 'copied later')"))
-        use_engine(engine)
-        yield engine
-    finally:
-        engine.dispose()
-        with admin.begin() as connection:
-            connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
-        admin.dispose()
+def engine(db_engine):
+    with db_engine.begin() as connection:
+        connection.execute(text("DROP SCHEMA public CASCADE"))
+        connection.execute(text("CREATE SCHEMA public"))
+        connection.execute(text("CREATE TABLE keyword (id serial PRIMARY KEY, keyword text NOT NULL)"))
+        connection.execute(text("CREATE TABLE note (id serial PRIMARY KEY, body text)"))
+        connection.execute(text("INSERT INTO note (body) VALUES ('made here')"))
+        connection.execute(text("INSERT INTO keyword (id, keyword) VALUES (1, 'copied'), (2, 'copied too'), (40, 'copied later')"))
+    return db_engine
 
 
 def run(capsys, **options):

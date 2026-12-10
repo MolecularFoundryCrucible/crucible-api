@@ -1,6 +1,5 @@
 """Every timestamp the API returns is a UTC date-time: the OpenAPI schema declares each one as format
 date-time, which UtcDatetime serializes with a Z suffix."""
-import os
 import re
 from datetime import datetime, timezone
 
@@ -11,6 +10,7 @@ from sqlalchemy import text
 
 from app.api.main import app
 from app.cli import db
+from tests.pg_fixture import throwaway_database
 
 TIMESTAMP_NAME = re.compile(r"(^time_|_time$|_at$|^timestamp$)")
 # Producer-supplied scientific metadata, stored and returned as given (docs/timestamps.md).
@@ -35,10 +35,7 @@ def test_every_timestamp_in_the_schema_is_a_date_time():
     assert offenders == []
 
 
-@pytest.mark.skipif(not os.getenv("CRUCIBLE_TEST_PG_URL"), reason="requires isolated test PostgreSQL")
 def test_the_migration_reads_stored_text_timestamps_in_their_own_zone():
-    from tests.pg_fixture import throwaway_database
-
     def alembic(engine, revision):
         config = Config(str(db.REPO_ROOT / "alembic.ini"))
         with engine.connect() as connection:
@@ -61,10 +58,7 @@ def test_the_migration_reads_stored_text_timestamps_in_their_own_zone():
     assert created == expected and deleted == expected
 
 
-@pytest.mark.skipif(not os.getenv("CRUCIBLE_TEST_PG_URL"), reason="requires isolated test PostgreSQL")
 def test_the_migration_stops_on_a_timestamp_it_cannot_read():
-    from tests.pg_fixture import throwaway_database
-
     config = Config(str(db.REPO_ROOT / "alembic.ini"))
     with throwaway_database() as engine:
         db._apply_baseline(engine)

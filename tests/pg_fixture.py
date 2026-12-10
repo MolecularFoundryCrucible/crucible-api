@@ -1,14 +1,15 @@
-"""Shared Postgres scaffolding for tests that need a real server.
+"""Shared PostgreSQL scaffolding for the tests.
 
-Not a conftest: imported explicitly by the modules that need it, so the hermetic SQLite suite never
-touches it. Set CRUCIBLE_TEST_PG_URL to a database on a pgvector server to run them:
+Not a conftest: imported by conftest for `db_engine` and by the modules that build their own engines.
+Every session needs CRUCIBLE_TEST_PG_URL naming a database on a pgvector server, as a role allowed to
+create databases and extensions (the migrations create vector and pg_trgm), and fails at start without one:
 
-    docker run -d --rm --name crucible-pg-test \\
-        -e POSTGRES_PASSWORD=test -e POSTGRES_DB=crucible_test \\
-        -p 55432:5432 pgvector/pgvector:0.8.1-pg17
+    docker run -d --rm --name crucible-pg-test --shm-size=1g -e POSTGRES_PASSWORD=test -p 55432:5432 \\
+        pgvector/pgvector:0.8.1-pg17 -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=300
+    docker exec crucible-pg-test psql -U postgres -c "CREATE DATABASE crucible_pg_test"
 
-    CRUCIBLE_TEST_PG_URL=postgresql+psycopg2://postgres:test@127.0.0.1:55432/crucible_test \\
-        .venv/bin/python -m pytest
+    CRUCIBLE_TEST_PG_URL=postgresql+psycopg2://postgres:test@127.0.0.1:55432/crucible_pg_test \\
+        uv run pytest -q -n auto
 """
 import os
 from contextlib import contextmanager
@@ -16,6 +17,7 @@ from uuid import uuid4
 
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
+from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, create_engine
 
 from app.tables import AccessGroup, Dataset, Project, Resource, ResourceACL, User, UserAccessGroupLink
@@ -30,9 +32,10 @@ LEAD, MEMBER, STAFF, PLATFORM_ADMIN, SA = (
 @contextmanager
 def throwaway_database():
     """An engine on a new, empty database on the CRUCIBLE_TEST_PG_URL server, dropped afterwards."""
-    admin = create_engine(PG_URL, isolation_level="AUTOCOMMIT")
+    admin = create_engine(make_url(PG_URL).set(database="postgres"), isolation_level="AUTOCOMMIT", poolclass=StaticPool)
     name = "crucible_test_" + uuid4().hex[:12]
     with admin.connect() as connection:
+        connection.execute(text("SELECT pg_advisory_lock(hashtext(:name))"), {"name": name})
         connection.execute(text(f'CREATE DATABASE "{name}"'))
     engine = create_engine(make_url(PG_URL).set(database=name))
     try:
@@ -41,7 +44,60 @@ def throwaway_database():
         engine.dispose()
         with admin.connect() as connection:
             connection.execute(text(f'DROP DATABASE "{name}" WITH (FORCE)'))
+            connection.execute(text("SELECT pg_advisory_unlock(hashtext(:name))"), {"name": name})
         admin.dispose()
+
+
+# Each database a session creates is held by a session-level advisory lock on its name, taken on the
+# admin connection before CREATE DATABASE: a live template or an unused clone has no connection of its
+# own, and the lock tells another session's start-up cleanup to leave it alone.
+_LEFTOVER = r"^crucible_(t_[0-9a-f]{16}|test_[0-9a-f]{12}|tpl_\w+_[0-9a-f]{6})$"
+
+
+def template_database(worker_id):
+    """A migrated template database for this worker, after dropping the databases interrupted sessions
+    left behind. Returns an admin engine on the server's `postgres` database, the server URL and the
+    template's name; the admin engine keeps one connection, which holds the locks."""
+    url = make_url(PG_URL)
+    admin = create_engine(url.set(database="postgres"), isolation_level="AUTOCOMMIT", poolclass=StaticPool)
+    name = f"crucible_tpl_{worker_id}_{uuid4().hex[:6]}"
+    with admin.connect() as connection:
+        for (leftover,) in connection.execute(text("SELECT datname FROM pg_database WHERE datname ~ :pattern"), {"pattern": _LEFTOVER}).all():
+            if connection.execute(text("SELECT pg_try_advisory_lock(hashtext(:name))"), {"name": leftover}).scalar():
+                connection.execute(text(f'DROP DATABASE IF EXISTS "{leftover}" WITH (FORCE)'))
+                connection.execute(text("SELECT pg_advisory_unlock(hashtext(:name))"), {"name": leftover})
+        connection.execute(text("SELECT pg_advisory_lock(hashtext(:name))"), {"name": name})
+        connection.execute(text(f'CREATE DATABASE "{name}"'))
+    from app.cli.db import upgrade_database
+
+    engine = create_engine(url.set(database=name))
+    try:
+        upgrade_database(engine)
+    except BaseException:
+        engine.dispose()
+        with admin.connect() as connection:
+            connection.execute(text(f'DROP DATABASE "{name}" WITH (FORCE)'))
+        admin.dispose()
+        raise
+    engine.dispose()
+    return admin, url, name
+
+
+@contextmanager
+def clone_database(admin, url, template):
+    """An engine on a new copy of the template database, dropped afterwards."""
+    name = "crucible_t_" + uuid4().hex[:16]
+    with admin.connect() as connection:
+        connection.execute(text("SELECT pg_advisory_lock(hashtext(:name))"), {"name": name})
+        connection.execute(text(f'CREATE DATABASE "{name}" TEMPLATE "{template}"'))
+    engine = create_engine(url.set(database=name))
+    try:
+        yield engine
+    finally:
+        engine.dispose()
+        with admin.connect() as connection:
+            connection.execute(text(f'DROP DATABASE "{name}" WITH (FORCE)'))
+            connection.execute(text("SELECT pg_advisory_unlock(hashtext(:name))"), {"name": name})
 
 
 def _add_one_at_a_time(session, rows):

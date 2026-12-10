@@ -2,7 +2,7 @@ import statistics
 import time
 
 import pytest
-from sqlmodel import Session, SQLModel, select
+from sqlmodel import Session, select
 
 from app import config
 from app.auth import passwords
@@ -184,7 +184,6 @@ def test_service_name_refused_once_long_enough(monkeypatch):
 
 
 def test_store_password_writes_one_row_and_refuses_service_accounts(db_engine):
-    SQLModel.metadata.create_all(db_engine, tables=[LocalCredential.__table__])
     with Session(db_engine) as session:
         person = User(unique_id="0tmnyhfztdwc1000w2kspzsnh0", first_name="A", last_name="B")
         robot = User(unique_id="0tmnyhfztdwc1000w2kspzsnh1", first_name="R", last_name="B", is_service_account=True)

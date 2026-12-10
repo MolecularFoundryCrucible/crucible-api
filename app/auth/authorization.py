@@ -197,11 +197,9 @@ def permission_filter(principal: Principal, resource_model,
     if resource_id_column is None:
         resource_id_column = resource_model.unique_id
 
-    # Set membership, not `role >= threshold`. The column is declared str so
-    # SQLite can create the table, and there `>=` compares alphabetically —
-    # 'owner' >= 'viewer' is false — so a range comparison is right on Postgres
-    # and silently wrong everywhere else. With at most five roles the IN list
-    # is trivially indexable and depends on no enum ordering at all.
+    # Set membership, not `role >= threshold`: the column is declared str, so `>=`
+    # would compare alphabetically ('owner' >= 'viewer' is false). With at most
+    # five roles the IN list is trivially indexable and depends on no enum ordering.
     allowed = [r.db_value for r in Role if r >= threshold]
 
     # correlate() pins the subquery to the outer model. Without it SQLAlchemy

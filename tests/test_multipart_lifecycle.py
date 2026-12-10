@@ -1,12 +1,14 @@
 import base64
 import hashlib
 import json
+import re
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import google_crc32c
 import pytest
+from sqlalchemy import event, text
 from sqlmodel import Session, select
 
 import app.storage.gcs as google
@@ -592,9 +594,7 @@ def test_reference_client_resumes_after_lost_part_response(flow, tmp_path, monke
 @pytest.mark.parametrize("credential_kind", ["api_key", "oauth"])
 def test_real_authentication_supports_both_credentials(use_engine, flow, monkeypatch, credential_kind):
     from uuid import uuid4
-    from sqlmodel import SQLModel
     from app.auth.api_keys import store_key
-    from app.tables import TokenFamily, RefreshToken, AccessToken
     from app.auth import authentication
     from app.auth.tokens import issue_tokens, refresh_tokens, revoke_tokens
     from app.api.main import app
@@ -608,7 +608,6 @@ def test_real_authentication_supports_both_credentials(use_engine, flow, monkeyp
             store_key(session, internal_id(session, "owner"), credential)
             session.commit()
     else:
-        SQLModel.metadata.create_all(engine, tables=[TokenFamily.__table__, RefreshToken.__table__, AccessToken.__table__])
         pair = issue_tokens(engine, internal_id(engine, "owner"), "crucible-hub")
         credential = pair.access_token
     headers = {"Authorization": f"Bearer {credential}"}
@@ -653,7 +652,7 @@ def test_completion_respects_normal_privilege_mode(flow, auth_as):
         user.platform_role = "admin"
         session.add(user)
         session.commit()
-        group_id = session.exec(select(AccessGroup)).one().id
+        group_id = session.exec(select(AccessGroup.id).where(AccessGroup.group_name == "owner-group")).one()
     auth_as("owner", groups=[("owner-group", group_id, Role.OWNER)], platform_role=PlatformRole.ADMIN)
     identifier = start(flow)
     put(flow, identifier)
@@ -1029,12 +1028,29 @@ def test_if_match_star_matches_any_etag(flow):
 def test_replace_of_file_whose_dataset_vanished_is_404(flow):
     client, engine, _ = flow
     with Session(engine) as session:
-        record = AssociatedFile(store_id="dedicated", dataset_id=9999, filename="orphan.bin", size=len(DATA), sha256_hash=SHA, storage_backend="gcs", storage_path="dedicated/gone/orphan.bin")
+        dataset = Dataset(unique_id="gone", dataset_name="gone")
+        session.add(dataset)
+        session.commit()
+        record = AssociatedFile(store_id="dedicated", dataset_id=dataset.id, filename="orphan.bin", size=len(DATA), sha256_hash=SHA, storage_backend="gcs", storage_path="dedicated/gone/orphan.bin")
         session.add(record)
         session.commit()
-        session.refresh(record)
-        mfid = record.mfid
-    response = replace_start(flow, mfid)
+        dataset_id, mfid = dataset.id, record.mfid
+    steps = []
+
+    def delete_both_after_the_probe(conn, cursor, statement, parameters, context, executemany):
+        if steps == ["probed"]:
+            steps.append("deleted")
+            conn.execute(text("DELETE FROM associatedfile WHERE mfid = :mfid"), {"mfid": mfid})
+            conn.execute(text("DELETE FROM dataset WHERE id = :id"), {"id": dataset_id})
+        elif not steps and re.match(r"SELECT associatedfile\.dataset_id\s+FROM", statement):
+            steps.append("probed")
+
+    event.listen(engine, "before_cursor_execute", delete_both_after_the_probe)
+    try:
+        response = replace_start(flow, mfid)
+    finally:
+        event.remove(engine, "before_cursor_execute", delete_both_after_the_probe)
+    assert steps == ["probed", "deleted"]
     assert response.status_code == 404
     assert response.json()["detail"] == "File not found"
 

@@ -3,16 +3,14 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlparse
 
 import pytest
-from sqlmodel import Session, SQLModel, select
+from sqlmodel import Session, select
 
 import tests.test_auth_providers as provider_tests
 from app.api.main import app
 from app.auth.registration import expire_pending_users
 from app.auth.sign_in import NOT_LINKED, SignInRefused, resolve_sign_in
 from app.tables import (
-    DeviceAuthorization,
-    LoginThrottle,
-    AccessGroup, AuthEvent, Dataset, AccessToken, LoginCode, LoginTransaction, RefreshToken, TokenFamily, User, UserAccessGroupLink, UserIdentity,
+    AccessGroup, AuthEvent, Dataset, LoginCode, User, UserAccessGroupLink, UserIdentity,
 )
 from app.auth.authentication import authenticate_user
 from app.auth.tokens import InvalidGrant, issue_tokens
@@ -38,7 +36,7 @@ def people(engine):
 
 def events(engine):
     with Session(engine) as session:
-        return session.exec(select(AuthEvent.event)).all()
+        return session.exec(select(AuthEvent.event).order_by(AuthEvent.id)).all()
 
 
 def test_closed_refuses_someone_new_and_creates_nothing(db_engine):
@@ -75,7 +73,6 @@ def test_waiting_accounts_get_no_hub_tokens_or_api_key(db_engine, use_engine):
     from app.auth import authentication
 
     use_engine(db_engine)
-    SQLModel.metadata.create_all(db_engine, tables=[LoginThrottle.__table__, DeviceAuthorization.__table__, TokenFamily.__table__, RefreshToken.__table__, AccessToken.__table__])
     unique_id, _ = sign_in(db_engine, LAB_ISSUER, "newcomer", "approval")
     user = people(db_engine)[unique_id]
     with pytest.raises(InvalidGrant):
@@ -97,7 +94,6 @@ def hub(remote, client, db_engine, monkeypatch):
         monkeypatch.setenv(name, value)
     set_providers(monkeypatch, ORCID_ENTRY, {**LAB_ENTRY, "registration": "approval"})
     monkeypatch.setattr(hub_routes, "get_api_root_path", lambda: "")
-    SQLModel.metadata.create_all(db_engine, tables=[model.__table__ for model in (LoginTransaction, LoginCode, TokenFamily, RefreshToken, AccessToken)])
     return remote, client
 
 
@@ -228,7 +224,6 @@ def test_stale_waiting_accounts_expire_through_the_same_function(db_engine):
 def test_cleanup_job_reports_and_removes_stale_waiting_accounts(db_engine):
     from app.auth.cleanup import cleanup_sign_in_records
 
-    SQLModel.metadata.create_all(db_engine, tables=[model.__table__ for model in (LoginTransaction, LoginCode, TokenFamily, RefreshToken, AccessToken, LoginThrottle, DeviceAuthorization)])
     waiting(db_engine)
     later = datetime.now(timezone.utc) + timedelta(days=31)
     assert cleanup_sign_in_records(db_engine, now=later)["pending_users"] == 1

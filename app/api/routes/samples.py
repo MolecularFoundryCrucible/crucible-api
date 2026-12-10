@@ -5,6 +5,7 @@ logger = logging.getLogger(__name__)
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import exists, func, join
+from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import and_, Session, select
 
 from app.services.resources.related_records import dataset_responses, sample_responses
@@ -45,7 +46,7 @@ from app.services.resources.access import is_public, public_grant_exists, create
 from app.services.resources.rows import record_resource, assert_mfid_available, touch_resource_modification_time
 from app.services.resources.pending_deletion import assert_parent_accepts_assignment, deletion_filter_for
 from app.services.resources.queries import select_active
-from app.utils.sql_utils import dialect_insert, offset_page
+from app.utils.sql_utils import offset_page
 
 from app.services.resources.records import write_record, sample_record
 from app.models.query_params import requested_owners
@@ -110,7 +111,7 @@ def link_sample_parent_child(parent_sample_id: ParentSampleMfid, child_sample_id
         if link is None:
             reject_lineage_cycle(session, SampleLink.parent_sample_id, SampleLink.sample_id, parent_sample.id, child_sample.id)
             created = session.execute(
-                dialect_insert(session)(SampleLink).values(parent_sample_id=parent_sample.id, sample_id=child_sample.id, relationship_type=relationship_type)
+                insert(SampleLink).values(parent_sample_id=parent_sample.id, sample_id=child_sample.id, relationship_type=relationship_type)
                 .on_conflict_do_nothing().returning(SampleLink.sample_id)
             ).first()
             if created is None:

@@ -50,42 +50,22 @@ for _name, _value in {
     os.environ.setdefault(_name, _value)
 
 import pytest
-from sqlmodel import SQLModel, create_engine
-from sqlalchemy import event, text
-from sqlalchemy.pool import StaticPool
+from sqlalchemy import create_engine, event, text
+from sqlalchemy.exc import OperationalError
 
 from app.api.main import app
-from app.tables import (
-    User, AccessGroup, UserAccessGroupLink, ResourceACL, Resource, Dataset,
-    AssociatedFile, IngestionRequest, Project, Sample,
-    DeletionRequest, Instrument, AccessGroupJoinRequest, DatasetSampleLink, SampleLink,
-    DatasetLink, UploadSession, DeletionAuditLog, DatasetKeywordLink, Thumbnail,
-    ResourceEmbedding, UserPreferences, UserRecentResource, PostprocessingRun, FileVersion, UserIdentity, AuthEvent, ApiKey, PasswordToken, LocalCredential, LoginCode, DeviceAuthorization, ResourceSettings, Worker, WorkerDeployment, PipelineRegistration,
-)
+from app.tables import User
 from app.auth.authentication import authenticate_user
 from app.auth.permissions import GroupMembership, PlatformRole, Principal, Role
 from app.services.resources import records
 from fastapi.testclient import TestClient
+from tests.pg_fixture import PG_URL, clone_database, template_database
 
 @event.listens_for(User, "before_insert")
 def _username_for_test_users(mapper, connection, user):
     """Tests that do not care about usernames may leave one out; the database requires it."""
     if user.username is None:
         user.username = "u" + uuid4().hex[:20]
-
-
-TEST_TABLES = [
-    User.__table__, AccessGroup.__table__, UserAccessGroupLink.__table__,
-    ResourceACL.__table__, Resource.__table__, Dataset.__table__,
-    AssociatedFile.__table__, IngestionRequest.__table__, Project.__table__,
-    Sample.__table__, DeletionRequest.__table__,
-    Instrument.__table__, AccessGroupJoinRequest.__table__, DatasetSampleLink.__table__,
-    SampleLink.__table__, DatasetLink.__table__, UploadSession.__table__,
-    DeletionAuditLog.__table__, DatasetKeywordLink.__table__, Thumbnail.__table__,
-    ResourceEmbedding.__table__, UserPreferences.__table__, UserRecentResource.__table__, UserIdentity.__table__, AuthEvent.__table__, ApiKey.__table__,
-    PostprocessingRun.__table__, FileVersion.__table__, PasswordToken.__table__, LocalCredential.__table__,
-    LoginCode.__table__, DeviceAuthorization.__table__, ResourceSettings.__table__, Worker.__table__, WorkerDeployment.__table__, PipelineRegistration.__table__,
-]
 
 
 @pytest.fixture
@@ -101,26 +81,45 @@ def use_engine(monkeypatch):
     dependencies.get_engine.cache_clear()
 
 
+def pytest_configure(config):
+    if hasattr(config, "workerinput") or config.option.help or config.option.collectonly:
+        return
+    problem = "CRUCIBLE_TEST_PG_URL is not set"
+    if PG_URL:
+        engine = create_engine(PG_URL, connect_args={"connect_timeout": 5})
+        try:
+            engine.connect().close()
+            return
+        except OperationalError as error:
+            problem = f"cannot connect to CRUCIBLE_TEST_PG_URL: {error.orig}"
+        finally:
+            engine.dispose()
+    raise pytest.UsageError(f"""The tests need a PostgreSQL server: {problem}
+
+Start one and create the test database:
+
+    docker run -d --rm --name crucible-pg-test --shm-size=1g -e POSTGRES_PASSWORD=test -p 55432:5432 \\
+        pgvector/pgvector:0.8.1-pg17 -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=300
+    docker exec crucible-pg-test psql -U postgres -c "CREATE DATABASE crucible_pg_test"
+
+then set CRUCIBLE_TEST_PG_URL=postgresql+psycopg2://postgres:test@127.0.0.1:55432/crucible_pg_test""")
+
+
+@pytest.fixture(scope="session")
+def _pg_template(worker_id):
+    admin, url, name = template_database(worker_id)
+    yield admin, url, name
+    with admin.connect() as connection:
+        connection.execute(text(f'DROP DATABASE "{name}" WITH (FORCE)'))
+    admin.dispose()
+
+
 @pytest.fixture
-def db_engine(use_engine):
-    """Fresh in-memory SQLite DB per test, returned by get_engine()."""
-    engine = create_engine(
-        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
-    )
-    SQLModel.metadata.create_all(engine, tables=TEST_TABLES)
-    # scientific_metadata_new isn't in TEST_TABLES: its scientific_metadata
-    # column is JSONB (postgres-only), which SQLite can't compile via
-    # create_all. samp.resource.scientific_metadata / ds.resource... are
-    # accessed unconditionally by several read routes, so the table must
-    # still exist for the lazy load to succeed even when unused.
-    with engine.connect() as conn:
-        conn.execute(text(
-            "CREATE TABLE scientific_metadata_new "
-            "(id INTEGER PRIMARY KEY, unique_id VARCHAR, scientific_metadata TEXT)"
-        ))
-        conn.commit()
-    use_engine(engine)
-    yield engine
+def db_engine(_pg_template, use_engine):
+    """A fresh database per test, a copy of a migrated PostgreSQL template, returned by get_engine()."""
+    with clone_database(*_pg_template) as engine:
+        use_engine(engine)
+        yield engine
 
 
 @pytest.fixture
@@ -155,7 +154,7 @@ def fresh_settings(monkeypatch):
     test starts from an empty settings cache, no secrets already fetched, and no engine."""
     from app import config, storage
     from app.api import dependencies
-    from app.auth import providers
+    from app.auth import authentication, providers
     from app.storage import gcs
 
     caches = (config.get_settings, dependencies.get_engine, storage.get_store, gcs.server_credentials, gcs.server_client, gcs.store_credentials, gcs.store_client)
@@ -164,6 +163,7 @@ def fresh_settings(monkeypatch):
     for cached in caches:
         cached.cache_clear()
     providers.forget_clients()
+    monkeypatch.setattr(authentication, "_PUBLIC_GROUP_ID", authentication._UNSET)
     yield
     for cached in caches:
         cached.cache_clear()

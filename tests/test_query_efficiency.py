@@ -46,12 +46,14 @@ def test_join_request_collection_uses_three_queries(db_engine):
             last_name="Requester",
             unique_id="join-requester",
         )
+        session.add(requester)
+        session.flush()
         project = Project(
             project_id="join-project",
             organization="LBNL",
             project_lead_orcid="join-requester",
         )
-        session.add_all([requester, project])
+        session.add(project)
         session.commit()
         session.refresh(project)
         group = AccessGroup(
@@ -90,8 +92,10 @@ def test_join_request_collection_uses_three_queries(db_engine):
 
 def test_deletion_request_collection_uses_two_queries(db_engine):
     with Session(db_engine) as session:
-        dataset_project = Project(project_id="dataset-project", organization="MF", project_lead_orcid="requester")
-        sample_project = Project(project_id="sample-project", organization="MF", project_lead_orcid="requester")
+        session.add(User(first_name="Project", last_name="Lead", unique_id="project-lead"))
+        session.flush()
+        dataset_project = Project(project_id="dataset-project", organization="MF", project_lead_orcid="project-lead")
+        sample_project = Project(project_id="sample-project", organization="MF", project_lead_orcid="project-lead")
         session.add_all([
             dataset_project,
             sample_project,

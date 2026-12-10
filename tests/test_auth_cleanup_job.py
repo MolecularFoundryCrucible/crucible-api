@@ -2,11 +2,11 @@ import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlmodel import Session, SQLModel, select
+from sqlmodel import Session, select
 
 from app.cli import auth as auth_cli
 from app.config import ConfigurationError, get_settings
-from app.tables import DeviceAuthorization, LoginThrottle, AuthEvent, AccessToken, LoginCode, LoginTransaction, RefreshToken, TokenFamily
+from app.tables import AuthEvent
 from app.auth.cleanup import cleanup_sign_in_records
 
 NOW = datetime.now(timezone.utc)
@@ -14,7 +14,6 @@ NOW = datetime.now(timezone.utc)
 
 @pytest.fixture
 def history(db_engine):
-    SQLModel.metadata.create_all(db_engine, tables=[model.__table__ for model in (LoginTransaction, LoginCode, TokenFamily, RefreshToken, AccessToken, LoginThrottle, DeviceAuthorization)])
     with Session(db_engine) as session:
         for days, event in ((400, "sign_in"), (366, "provider_refused"), (364, "sign_in"), (10, "sign_in_failed"), (0, "identity_linked")):
             session.add(AuthEvent(at=NOW - timedelta(days=days), event=event))

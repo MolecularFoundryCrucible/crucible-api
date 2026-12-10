@@ -10,10 +10,10 @@ ME = "0000-0007-0000-0001"
 @pytest.fixture
 def records(db_engine):
     with Session(db_engine) as session:
-        public = AccessGroup(group_name=PUBLIC_GROUP_NAME, group_type=AccessGroupType.SYSTEM.value)
+        public = session.exec(select(AccessGroup).where(AccessGroup.group_name == PUBLIC_GROUP_NAME)).one()
         project = AccessGroup(group_name="my-project")
         mine = AccessGroup(group_name=ME, group_type=AccessGroupType.IDENTITY.value)
-        session.add_all([public, project, mine])
+        session.add_all([project, mine])
         session.flush()
         grants = {
             "public-only": [(public.id, "viewer")],

@@ -5,8 +5,7 @@ group names without roles, and made callers know the internal group naming.
 """
 import pytest
 from fastapi import HTTPException
-from sqlmodel import Session, SQLModel, create_engine, select
-from sqlalchemy.pool import StaticPool
+from sqlmodel import Session, select
 
 from app.tables import (
     AccessGroup, Instrument, Project, Resource, ResourceACL, User, UserAccessGroupLink)
@@ -24,21 +23,18 @@ TABLES = (AccessGroup, Instrument, Project, Resource, ResourceACL, User,
 
 
 @pytest.fixture
-def session():
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False},
-                           poolclass=StaticPool)
-    SQLModel.metadata.create_all(engine, tables=[m.__table__ for m in TABLES])
-    with Session(engine) as s:
+def session(db_engine):
+    with Session(db_engine) as s:
         s.add(Resource(mfid=MFID, resource_type="dataset"))
         for orcid in (OWNER_ORCID, FRIEND_ORCID):
             s.add(User(first_name="A", last_name="B", email=f"{orcid}@x", unique_id=orcid))
             s.add(AccessGroup(group_name=orcid, group_type=AccessGroupType.IDENTITY.value))
+        s.flush()
         proj = Project(project_id=PROJ, organization="LBNL", project_lead_orcid=OWNER_ORCID)
         s.add(proj)
         s.commit()
         s.refresh(proj)
         s.add(AccessGroup(group_name=proj.unique_id, group_type=AccessGroupType.PROJECT.value))
-        s.add(AccessGroup(group_name=PUBLIC_GROUP_NAME, group_type=AccessGroupType.SYSTEM.value))
         s.commit()
         owner_gid = s.exec(select(AccessGroup).where(
             AccessGroup.group_name == OWNER_ORCID)).one().id

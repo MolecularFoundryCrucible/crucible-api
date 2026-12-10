@@ -15,6 +15,7 @@ def _setup(db_engine):
     with Session(db_engine) as session:
         user = User(first_name="A", last_name="B", email="a@x.com", unique_id="0000-0001")
         session.add(user)
+        session.flush()
         proj = Project(project_id="proj_old", organization="LBNL", project_lead_orcid="0000-0001")
         session.add(proj)
         session.commit()
@@ -122,9 +123,8 @@ def test_get_resource_shows_renamed_project_id_for_dataset_and_sample(client, db
 
 # /datasets/search and /samples/search also resolve project_id the same way
 # (both the ?project_id= filter and the response field), but the endpoint
-# itself uses postgres-only pg_trgm and isn't testable against SQLite --
-# same pre-existing gap as every other test in this suite, none of which
-# cover /datasets/search or /samples/search either.
+# itself uses pg_trgm; no test in this suite covers /datasets/search or
+# /samples/search.
 
 
 def test_rename_through_the_api_then_move_a_record(client, db_engine, auth_as):

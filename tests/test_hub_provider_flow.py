@@ -14,14 +14,14 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from joserfc import jwt
 from joserfc.jwk import RSAKey
-from sqlmodel import Session, SQLModel, select
+from sqlmodel import Session, select
 
 from app.api.dependencies import get_engine
 from app.api.routes import auth as auth_routes
 from app.api.routes import oauth as oauth_routes
 from app.api.routes import browser_sign_in as routes
 from app.config import get_settings, missing_required_settings
-from app.tables import AccessToken, LoginCode, LoginTransaction, RefreshToken, TokenFamily, User, UserIdentity
+from app.tables import LoginCode, LoginTransaction, User, UserIdentity
 from tests.test_auth_providers import LAB_ENTRY, ORCID_ENTRY, FakeProvider
 
 HUB_CALLBACK = "https://hub.example/hub/auth/callback"
@@ -68,7 +68,6 @@ def configure(monkeypatch):
 
 @pytest.fixture
 def client(db_engine, configure, remote):
-    SQLModel.metadata.create_all(db_engine, tables=[model.__table__ for model in (LoginCode, LoginTransaction, TokenFamily, RefreshToken, AccessToken)])
     app = FastAPI()
     app.include_router(oauth_routes.router)
     app.include_router(routes.callback_router)
@@ -516,7 +515,6 @@ def test_failure_detail_is_not_sent_to_the_hub(client, remote):
 
 @pytest.fixture
 def oauth_client(db_engine, configure, remote):
-    SQLModel.metadata.create_all(db_engine, tables=[model.__table__ for model in (LoginCode, LoginTransaction, TokenFamily, RefreshToken, AccessToken)])
     app = FastAPI()
     for router in (routes.callback_router, auth_routes.router, oauth_routes.router, oauth_routes.discovery):
         app.include_router(router)

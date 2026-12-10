@@ -21,6 +21,7 @@ def _setup(db_engine):
         session.add(lead)
         session.add(member)
         session.add(newcomer)
+        session.flush()
         proj = Project(project_id="proj_x", organization="LBNL", project_lead_orcid=lead.unique_id)
         session.add(proj)
         session.commit()

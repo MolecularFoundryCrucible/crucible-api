@@ -12,13 +12,13 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlmodel import Session, SQLModel, select
+from sqlmodel import Session, select
 
 from app.api.dependencies import get_engine
 from app.api.routes import browser_sign_in as routes
 from app.api.routes import oauth as oauth_routes
 from app.config import get_settings
-from app.tables import AccessToken, LoginCode, LoginTransaction, RefreshToken, TokenFamily, User, UserIdentity
+from app.tables import User, UserIdentity
 
 API_URL = "http://localhost:7777"
 HUB_CALLBACK = "http://localhost:3000/hub/auth/callback"
@@ -117,7 +117,6 @@ def seen(monkeypatch):
 
 @pytest.fixture
 def api(db_engine, monkeypatch, seen):
-    SQLModel.metadata.create_all(db_engine, tables=[model.__table__ for model in (LoginCode, LoginTransaction, TokenFamily, RefreshToken, AccessToken)])
     monkeypatch.setenv("HUB_AUTH_ENABLED", "true")
     monkeypatch.setenv("HUB_AUTH_CLIENT_ID", "crucible-hub")
     monkeypatch.setenv("HUB_AUTH_CLIENT_SECRET", "hub-secret-padded-to-at-least-32-chars00")

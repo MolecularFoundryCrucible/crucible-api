@@ -1,19 +1,15 @@
-import os
-import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 import pytest
 
 from app.config import get_settings
-from sqlalchemy import create_engine
-from sqlalchemy.engine import make_url
-from sqlmodel import Session, SQLModel
+from sqlmodel import Session, create_engine
 
 from app import config
 from app.auth import throttle
 from app.auth.passwords import store_password
-from app.tables import AuthEvent, LocalCredential, LoginThrottle, PasswordToken, User, UserIdentity
+from app.tables import LocalCredential, LoginThrottle, User
 
 RIGHT = "violet ladder under quiet rain"
 
@@ -27,26 +23,10 @@ def fast_settings(monkeypatch):
 
 
 @pytest.fixture
-def pg_engine():
-    value = os.getenv("HUB_AUTH_TEST_DATABASE_URL")
-    if not value:
-        pytest.skip("HUB_AUTH_TEST_DATABASE_URL requires an isolated local PostgreSQL database")
-    url = make_url(value)
-    if url.host not in {"127.0.0.1", "localhost"} or url.database != "crucible_hub_auth_test":
-        pytest.fail("Use a local database named crucible_hub_auth_test")
-    schema = "throttle_test_" + uuid.uuid4().hex
-    admin = create_engine(value)
-    with admin.begin() as connection:
-        connection.exec_driver_sql(f'CREATE SCHEMA "{schema}"')
-    engine = create_engine(value, pool_size=25, max_overflow=5, connect_args={"options": f"-csearch_path={schema}"})
-    try:
-        SQLModel.metadata.create_all(engine, tables=[User.__table__, UserIdentity.__table__, LocalCredential.__table__, LoginThrottle.__table__, PasswordToken.__table__, AuthEvent.__table__])
-        yield engine
-    finally:
-        engine.dispose()
-        with admin.begin() as connection:
-            connection.exec_driver_sql(f'DROP SCHEMA "{schema}" CASCADE')
-        admin.dispose()
+def pg_engine(db_engine):
+    engine = create_engine(db_engine.url, pool_size=25, max_overflow=5)
+    yield engine
+    engine.dispose()
 
 
 def person(engine) -> int:

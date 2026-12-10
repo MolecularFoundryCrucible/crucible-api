@@ -13,26 +13,29 @@ ME = "0000-0004-0000-0001"
 URL = "/account/recent-resources"
 
 
-def _resource(session, mfid, resource_type, readable=True, **fields):
+def _resource(session, group_id, mfid, resource_type, readable=True, **fields):
     session.add(Resource(mfid=mfid, resource_type=resource_type))
     model = {"dataset": Dataset, "sample": Sample, "project": Project, "instrument": Instrument}[resource_type]
     session.add(model(unique_id=mfid, **fields))
     if readable:
-        session.add(ResourceACL(mfid=mfid, accessgroup_id=1, read=True, write=False, permission=Role.VIEWER.db_value))
+        session.add(ResourceACL(mfid=mfid, accessgroup_id=group_id, read=True, write=False, permission=Role.VIEWER.db_value))
 
 
 @pytest.fixture
 def me(client, db_engine, auth_as):
     with Session(db_engine) as session:
-        session.add(AccessGroup(id=1, group_name="test_group"))
+        group = AccessGroup(group_name="test_group")
+        session.add(group)
         session.add(User(first_name="Re", last_name="Cent", email=None, unique_id=ME, username="recent"))
-        _resource(session, "ds1", "dataset", dataset_name="Spectra", project_mfid="pr1")
-        _resource(session, "sm1", "sample", sample_name="Film 7", project_mfid="pr1")
-        _resource(session, "pr1", "project", project_id="proj-a", title="Project A", organization="MF", status="active", project_lead_orcid=ME, project_lead_email="lead@example.org")
-        _resource(session, "in1", "instrument", instrument_id="tem-1", instrument_name="TEM", owner="facility", location="B67")
-        _resource(session, "hidden", "dataset", readable=False, dataset_name="Secret")
+        session.flush()
+        group_id = group.id
+        _resource(session, group_id, "ds1", "dataset", dataset_name="Spectra", project_mfid="pr1")
+        _resource(session, group_id, "sm1", "sample", sample_name="Film 7", project_mfid="pr1")
+        _resource(session, group_id, "pr1", "project", project_id="proj-a", title="Project A", organization="MF", status="active", project_lead_orcid=ME, project_lead_email="lead@example.org")
+        _resource(session, group_id, "in1", "instrument", instrument_id="tem-1", instrument_name="TEM", owner="facility", location="B67")
+        _resource(session, group_id, "hidden", "dataset", readable=False, dataset_name="Secret")
         session.commit()
-    auth_as(ME, groups=[("test_group", 1, Role.VIEWER)])
+    auth_as(ME, groups=[("test_group", group_id, Role.VIEWER)])
     return client
 
 
@@ -111,9 +114,10 @@ def test_expired_entries_are_dropped(me, db_engine):
 def test_cap_keeps_newest_fifty(me, db_engine):
     with Session(db_engine) as session:
         user_id = session.exec(select(User.id).where(User.unique_id == ME)).one()
+        group_id = session.exec(select(AccessGroup.id).where(AccessGroup.group_name == "test_group")).one()
         now = get_utc_datetime()
         for n in range(55):
-            _resource(session, f"bulk{n}", "dataset", dataset_name=f"Bulk {n}")
+            _resource(session, group_id, f"bulk{n}", "dataset", dataset_name=f"Bulk {n}")
             session.add(UserRecentResource(user_id=user_id, resource_mfid=f"bulk{n}", viewed_at=now - timedelta(minutes=60 - n)))
         session.commit()
     record(me, "ds1")
@@ -145,8 +149,9 @@ def test_history_is_caller_scoped(me, db_engine, auth_as):
     record(me, "ds1")
     with Session(db_engine) as session:
         session.add(User(first_name="Ot", last_name="Her", email=None, unique_id="0000-0004-0000-0002", username="other"))
+        group_id = session.exec(select(AccessGroup.id).where(AccessGroup.group_name == "test_group")).one()
         session.commit()
-    auth_as("0000-0004-0000-0002", groups=[("test_group", 1, Role.VIEWER)])
+    auth_as("0000-0004-0000-0002", groups=[("test_group", group_id, Role.VIEWER)])
     assert me.get(URL).json() == []
     assert me.delete(URL).status_code == 204
     assert set(rows(db_engine)) == {"ds1"}

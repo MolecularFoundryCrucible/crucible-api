@@ -110,6 +110,39 @@ def advance_sequences(connection, behind: list[dict]) -> None:
         ), {"sequence": entry["sequence"]})
 
 
+# Foreign keys added NOT VALID over rows that may name a record deleted before the key existed.
+ORPHAN_REFERENCES = (
+    ("ingestionrequest_dataset_mfid_fkey", "ingestionrequest", "dataset_mfid", "dataset", "unique_id"),
+    ("ingestionrequest_file_mfid_fkey", "ingestionrequest", "file_mfid", "associatedfile", "mfid"),
+)
+
+
+def orphaned_references(connection) -> list[dict]:
+    """Each such foreign key still to validate, with how many rows name a missing record."""
+    found = []
+    for constraint, table, column, target, target_column in ORPHAN_REFERENCES:
+        validated = connection.execute(text("SELECT convalidated FROM pg_constraint WHERE conname = :name"), {"name": constraint}).scalar()
+        if validated is None or validated:
+            continue
+        orphans = connection.execute(text(
+            f'SELECT count(*) FROM "{table}" t WHERE t."{column}" IS NOT NULL '
+            f'AND NOT EXISTS (SELECT 1 FROM "{target}" r WHERE r."{target_column}" = t."{column}")'
+        )).scalar()
+        found.append({"constraint": constraint, "table": table, "column": column, "orphans": orphans})
+    return found
+
+
+def remove_orphaned_references(connection, found: list[dict]) -> None:
+    references = {constraint: (target, target_column) for constraint, _, _, target, target_column in ORPHAN_REFERENCES}
+    for entry in found:
+        target, target_column = references[entry["constraint"]]
+        connection.execute(text(
+            f'DELETE FROM "{entry["table"]}" t WHERE t."{entry["column"]}" IS NOT NULL '
+            f'AND NOT EXISTS (SELECT 1 FROM "{target}" r WHERE r."{target_column}" = t."{entry["column"]}")'
+        ))
+        connection.execute(text(f'ALTER TABLE "{entry["table"]}" VALIDATE CONSTRAINT "{entry["constraint"]}"'))
+
+
 def register(groups: argparse._SubParsersAction) -> None:
     commands = groups.add_parser("db", help="Manage the database schema").add_subparsers(dest="command", required=True)
     upgrade = commands.add_parser("upgrade", help="Create the schema in an empty database, or apply pending migrations")
@@ -119,6 +152,10 @@ def register(groups: argparse._SubParsersAction) -> None:
     sequences.add_argument("--commit", action="store_true", help="Move those sequences up to their tables' highest ids; without it nothing is changed")
     sequences.add_argument("--yes-this-is-production", action="store_true", help="Allow --commit against the production database (ALEMBIC_PRODUCTION_DATABASE)")
     sequences.set_defaults(handler=_run_sequences)
+    orphans = commands.add_parser("orphans", help="Report rows that name a record deleted before their foreign key existed, for the keys added NOT VALID")
+    orphans.add_argument("--commit", action="store_true", help="Delete those rows and validate the keys; without it nothing is changed")
+    orphans.add_argument("--yes-this-is-production", action="store_true", help="Allow --commit against the production database (ALEMBIC_PRODUCTION_DATABASE)")
+    orphans.set_defaults(handler=_run_orphans)
 
 
 def _run_upgrade(args: argparse.Namespace) -> int:
@@ -136,9 +173,27 @@ def _run_sequences(args: argparse.Namespace) -> int:
         database = connection.execute(text("SELECT current_database()")).scalar()
         behind = sequences_behind(connection)
         if args.commit and behind:
-            guarded = guarded_database()
-            if guarded and database == guarded and not args.yes_this_is_production:
-                raise RuntimeError(f"{database!r} is the production database; pass --yes-this-is-production if that is intended")
+            _refuse_unconfirmed_production(args, database)
             advance_sequences(connection, behind)
     print(json.dumps({"mode": "commit" if args.commit else "dry-run", "database": database, "behind": behind}))
     return 1 if behind and not args.commit else 0
+
+
+def _run_orphans(args: argparse.Namespace) -> int:
+    """Exit 1 from a dry run that finds a key still to validate."""
+    from app.api.dependencies import get_engine
+
+    with get_engine().begin() as connection:
+        database = connection.execute(text("SELECT current_database()")).scalar()
+        found = orphaned_references(connection)
+        if args.commit and found:
+            _refuse_unconfirmed_production(args, database)
+            remove_orphaned_references(connection, found)
+    print(json.dumps({"mode": "commit" if args.commit else "dry-run", "database": database, "unvalidated": found}))
+    return 1 if found and not args.commit else 0
+
+
+def _refuse_unconfirmed_production(args: argparse.Namespace, database: str) -> None:
+    guarded = guarded_database()
+    if guarded and database == guarded and not args.yes_this_is_production:
+        raise RuntimeError(f"{database!r} is the production database; pass --yes-this-is-production if that is intended")

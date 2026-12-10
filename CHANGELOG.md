@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- Run migration `3e7a91c4d2b8`.
+- Run `python -m app.cli db orphans`; if it reports ingestion requests naming a deleted dataset or file, run it again with `--commit` to delete them and validate the new foreign keys.
+
 ### Changed
 
 - Passwords need 8 characters by default, down from 15, and `CRUCIBLE_AUTH_PASSWORD_MIN_LENGTH` can be set from 8 (was 12); the common-password list now also refuses the 100,000 most common passwords of 8 to 11 characters.
@@ -9,6 +14,7 @@
 
 ### Added
 
+- Ingestion requests reference their dataset and file with foreign keys, and `db orphans` reports and removes the requests left by deletions before the keys existed.
 - Sign-in methods can be limited to trusted networks: `CRUCIBLE_AUTH_TRUSTED_NETWORKS`, `CRUCIBLE_AUTH_PASSWORD_NETWORKS` and a provider's `networks` ([Authentication configuration](docs/sign_in_operations.md#trusted-networks)).
 
 ### Fixed

@@ -4,7 +4,8 @@
 
 ### Upgrade notes
 
-- Run migration `3e7a91c4d2b8`.
+- Run migrations `3e7a91c4d2b8` and `b691daa39542`.
+- Export the dropped columns first if you need their values (`dataset.project_id`, `instrument_id`, `instrument_name` and `sha256_hash_file_to_upload`, `sample.project_id`, `project.project_lead_name`, table `userprojectlink`); the downgrade restores them empty.
 - Run `python -m app.cli db orphans`; if it reports ingestion requests naming a deleted dataset or file, run it again with `--commit` to delete them and validate the new foreign keys.
 
 ### Changed
@@ -16,6 +17,10 @@
 
 - Ingestion requests reference their dataset and file with foreign keys, and `db orphans` reports and removes the requests left by deletions before the keys existed.
 - Sign-in methods can be limited to trusted networks: `CRUCIBLE_AUTH_TRUSTED_NETWORKS`, `CRUCIBLE_AUTH_PASSWORD_NETWORKS` and a provider's `networks` ([Authentication configuration](docs/sign_in_operations.md#trusted-networks)).
+
+### Removed
+
+- The database columns and table the API stopped using at 4.0: `dataset.project_id`, `instrument_id`, `instrument_name` and `sha256_hash_file_to_upload`, `sample.project_id`, `project.project_lead_name` and `userprojectlink`.
 
 ### Fixed
 

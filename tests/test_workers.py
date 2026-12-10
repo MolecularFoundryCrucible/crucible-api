@@ -8,6 +8,7 @@ from app.auth.permissions import PlatformRole
 from tests.test_storage_download_routes import DS, _file, _switch
 
 ADMIN, OTHER_ADMIN = "0000-0000-0000-00a1", "0000-0000-0000-00a2"
+SEEDED_DEPLOYMENT = "before-4.3.0"
 
 
 def register(client, worker_id, capabilities, buckets=("mf-storage-prod",), **deployment):
@@ -102,7 +103,7 @@ def test_a_deployment_stays_offered_while_its_workers_are_scaled_to_zero(client,
     assert client.get("/workers").json()[0]["worker_id"] == "pod-3"
     details = {entry["name"]: (entry["deployments"], entry["running"]) for entry in client.get("/ingestors/details").json()}
     assert details == {"H5Ingestor": (["always-on"], False), "MrcIngestor": (["ingest"], False), "TifIngestor": ([], True)}
-    assert [(d["name"], d["running"], d["scales_to_zero"]) for d in client.get("/workers/deployments").json()] == [("always-on", 0, False), ("ingest", 0, True)]
+    assert [(d["name"], d["running"], d["scales_to_zero"]) for d in client.get("/workers/deployments").json() if d["name"] != SEEDED_DEPLOYMENT] == [("always-on", 0, False), ("ingest", 0, True)]
     file_mfid = _file(db_engine, f"mf-storage-prod/{DS}/scan.pdf")
     with patch("app.services.workers.outbox.send_pika_message"):
         idle = client.post(f"/files/{file_mfid}/ingest", params={"ingestion_class": "MrcIngestor"})
@@ -119,7 +120,7 @@ def test_only_a_new_or_changed_worker_replaces_what_its_deployment_declares(clie
     assert register(client, "new", ["MrcIngestor"], deployment="ingest").status_code == 200
     assert register(client, "old", ["MrcIngestor", "H5Ingestor"], deployment="ingest").status_code == 200
     assert register(client, "broken", [], deployment="ingest").status_code == 200
-    assert [d["capabilities"] for d in client.get("/workers/deployments").json()] == [[{"name": "MrcIngestor", "description": None, "file_extensions": [], "parameters_schema_hash": None}]]
+    assert [d["capabilities"] for d in client.get("/workers/deployments").json() if d["name"] != SEEDED_DEPLOYMENT] == [[{"name": "MrcIngestor", "description": None, "file_extensions": [], "parameters_schema_hash": None}]]
     assert client.get("/ingestors").json() == ["H5Ingestor", "MrcIngestor"]
     client.delete("/workers/old")
     assert client.get("/ingestors").json() == ["MrcIngestor"]

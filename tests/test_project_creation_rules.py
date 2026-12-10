@@ -4,7 +4,7 @@ from sqlmodel import Session, select
 from app.config import get_settings
 
 from app.tables import AccessGroup, Project, User
-from app.auth.permissions import PlatformRole
+from app.auth.permissions import PlatformRole, Role
 
 ME, OTHER, ROBOT = "0000-0002-1825-0097", "0000-0001-5109-3700", "0tmnyhfztdwc1000w2kspzsnh9"
 
@@ -71,7 +71,10 @@ def test_a_rename_by_the_lead_turns_proposal_sync_off_and_one_by_an_administrato
     auth_as(OTHER, platform_role=PlatformRole.ADMIN)
     create(client, ME)
     assert client.patch("/projects/proj_new", json={"project_id": "proj_admin"}).json()["proposal_sync"] is True
-    auth_as(ME)
+    with Session(db_engine) as session:
+        project = stored(db_engine, "proj_admin")
+        group_id = session.exec(select(AccessGroup.id).where(AccessGroup.group_name == project.unique_id)).one()
+    auth_as(ME, groups=[(project.unique_id, group_id, Role.OWNER)])
     response = client.patch("/projects/proj_admin", json={"project_id": "MF-0001"})
     assert response.status_code == 200, response.text
     assert response.json()["proposal_sync"] is False

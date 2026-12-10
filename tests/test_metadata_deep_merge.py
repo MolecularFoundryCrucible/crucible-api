@@ -13,14 +13,17 @@ URL = f"/resources/{DS}/metadata"
 @pytest.fixture
 def records(client, db_engine, auth_as, monkeypatch):
     with Session(db_engine) as session:
-        session.add(AccessGroup(id=1, group_name="test_group"))
+        group = AccessGroup(group_name="test_group")
+        session.add(group)
+        session.flush()
+        group_id = group.id
         session.add_all([
             Resource(mfid=DS, resource_type="dataset"),
             Dataset(unique_id=DS, dataset_name="merge"),
-            ResourceACL(mfid=DS, accessgroup_id=1, read=True, write=True, permission=Role.OWNER.db_value),
+            ResourceACL(mfid=DS, accessgroup_id=group_id, read=True, write=True, permission=Role.OWNER.db_value),
         ])
         session.commit()
-    auth_as("0000-0005-0000-0003", groups=[("test_group", 1, Role.OWNER)])
+    auth_as("0000-0005-0000-0003", groups=[("test_group", group_id, Role.OWNER)])
     written = []
     monkeypatch.setattr(resources_routes, "write_metadata", lambda mfid, metadata, actor, action: written.append(metadata))
     return client, written

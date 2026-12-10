@@ -183,7 +183,7 @@ def test_sync_does_not_invent_a_missing_access_group(client, auth_as, db_engine,
     answers(monkeypatch, "MF-1")
     assert sync(client, auth_as).json()["projects_not_found"] == ["MF-1"]
     with Session(db_engine) as session:
-        assert session.exec(select(AccessGroup)).all() == []
+        assert session.exec(select(AccessGroup).where(AccessGroup.group_name != "public")).all() == []
 
 
 def test_sync_never_removes_a_membership(client, auth_as, db_engine, monkeypatch, lookup_on):

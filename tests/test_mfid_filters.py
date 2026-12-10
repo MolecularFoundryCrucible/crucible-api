@@ -8,37 +8,39 @@ ME = "0000-0004-0000-0101"
 OTHER = "0000-0004-0000-0102"
 
 
-def _resource(session, mfid, resource_type, readable=True, **fields):
+def _resource(session, group_id, mfid, resource_type, readable=True, **fields):
     session.add(Resource(mfid=mfid, resource_type=resource_type))
     model = {"dataset": Dataset, "sample": Sample, "project": Project, "instrument": Instrument}[resource_type]
     session.add(model(unique_id=mfid, **fields))
     if readable:
-        session.add(ResourceACL(mfid=mfid, accessgroup_id=1, read=True, write=False, permission=Role.VIEWER.db_value))
+        session.add(ResourceACL(mfid=mfid, accessgroup_id=group_id, read=True, write=False, permission=Role.VIEWER.db_value))
 
 
-def _project(session, mfid, slug):
-    _resource(session, mfid, "project", readable=False, project_id=slug, title=slug, organization="MF", status="active", project_lead_orcid=OTHER, project_lead_email="lead@example.org")
+def _project(session, group_id, mfid, slug):
+    _resource(session, group_id, mfid, "project", readable=False, project_id=slug, title=slug, organization="MF", status="active", project_lead_orcid=OTHER, project_lead_email="lead@example.org")
 
 
 @pytest.fixture
 def me(client, db_engine, auth_as):
     with Session(db_engine) as session:
-        session.add(AccessGroup(id=1, group_name="test_group"))
+        group = AccessGroup(group_name="test_group")
+        session.add(group)
         session.add(User(first_name="Me", last_name="Caller", email="me@example.org", unique_id=ME, username="caller"))
         session.add(User(first_name="Ot", last_name="Her", email="other@example.org", unique_id=OTHER, username="other"))
         session.flush()
+        group_id = group.id
         for mfid in ("ds1", "ds2", "ds3", "pending"):
-            _resource(session, mfid, "dataset", dataset_name=mfid)
-        _resource(session, "hidden", "dataset", readable=False, dataset_name="hidden")
+            _resource(session, group_id, mfid, "dataset", dataset_name=mfid)
+        _resource(session, group_id, "hidden", "dataset", readable=False, dataset_name="hidden")
         session.add(DeletionRequest(resource_id="pending", resource_type="dataset", requester_id=ME, status="pending", reason="test"))
         for mfid in ("sm1", "sm2"):
-            _resource(session, mfid, "sample", sample_name=mfid)
-        _project(session, "pr1", "proj-one")
-        _project(session, "pr2", "proj-two")
-        _resource(session, "in1", "instrument", instrument_id="tem-1", instrument_name="TEM", owner="facility", location="B67")
-        _resource(session, "in2", "instrument", instrument_id="sem-1", instrument_name="SEM", owner="facility", location="B67", status="decommissioned")
+            _resource(session, group_id, mfid, "sample", sample_name=mfid)
+        _project(session, group_id, "pr1", "proj-one")
+        _project(session, group_id, "pr2", "proj-two")
+        _resource(session, group_id, "in1", "instrument", instrument_id="tem-1", instrument_name="TEM", owner="facility", location="B67")
+        _resource(session, group_id, "in2", "instrument", instrument_id="sem-1", instrument_name="SEM", owner="facility", location="B67", status="decommissioned")
         session.commit()
-    auth_as(ME, groups=[("test_group", 1, Role.VIEWER)])
+    auth_as(ME, groups=[("test_group", group_id, Role.VIEWER)])
     return client
 
 

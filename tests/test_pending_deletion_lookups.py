@@ -14,14 +14,17 @@ ME = "0000-0009-0000-0001"
 def records(client, db_engine, auth_as):
     with Session(db_engine) as session:
         session.add(User(first_name="P", last_name="D", email=None, unique_id=ME, username="pending"))
-        session.add(AccessGroup(id=1, group_name="readers"))
+        readers = AccessGroup(group_name="readers")
+        session.add(readers)
+        session.flush()
+        readers_id = readers.id
         entities = [Dataset(unique_id=m, dataset_name=m) for m in ("ds", "ds-pending")] + [Sample(unique_id=m, sample_name=m) for m in ("sm", "sm-pending", "sm-parent")]
         session.add_all(entities)
         session.commit()
         for entity in entities:
             session.refresh(entity)
             session.add(Resource(mfid=entity.unique_id, resource_type="dataset" if isinstance(entity, Dataset) else "sample"))
-            session.add(ResourceACL(mfid=entity.unique_id, accessgroup_id=1, read=True, write=False, permission=Role.VIEWER.db_value))
+            session.add(ResourceACL(mfid=entity.unique_id, accessgroup_id=readers_id, read=True, write=False, permission=Role.VIEWER.db_value))
         by_mfid = {e.unique_id: e.id for e in entities}
         for sample in ("sm", "sm-pending"):
             session.add(SampleLink(parent_sample_id=by_mfid["sm-parent"], sample_id=by_mfid[sample]))
@@ -34,7 +37,7 @@ def records(client, db_engine, auth_as):
         for mfid in ("ds-pending", "sm-pending"):
             session.add(DeletionRequest(resource_id=mfid, resource_type="dataset" if mfid.startswith("ds") else "sample", requester_id=ME, status="pending"))
         session.commit()
-    auth_as(ME, groups=[("readers", 1, Role.VIEWER)])
+    auth_as(ME, groups=[("readers", readers_id, Role.VIEWER)])
     return client
 
 
@@ -104,10 +107,12 @@ def writer(records, db_engine, auth_as, monkeypatch):
             acl.write = True
             session.add(acl)
         me = session.exec(select(User).where(User.unique_id == ME)).one()
-        session.add(UserAccessGroupLink(user_id=me.id, accessgroup_id=1, role="owner"))
+        readers = session.exec(select(AccessGroup).where(AccessGroup.group_name == "readers")).one()
+        session.add(UserAccessGroupLink(user_id=me.id, accessgroup_id=readers.id, role="owner"))
+        readers_id = readers.id
         register_pipeline(session, "pipeline_b")
         session.commit()
-    auth_as(ME, groups=[("readers", 1, Role.OWNER)])
+    auth_as(ME, groups=[("readers", readers_id, Role.OWNER)])
     return records
 
 

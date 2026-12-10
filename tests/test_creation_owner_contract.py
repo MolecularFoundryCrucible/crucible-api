@@ -59,10 +59,7 @@ def test_owner_orcid_is_deprecated_in_create_schema(model):
 def test_service_account_defaults_to_sample_owner_and_uses_generated_mfid_for_public_acl(db_engine):
     with Session(db_engine) as session:
         owner, owner_group = _add_identity(session, SERVICE_ACCOUNT_ID, is_service_account=True)
-        public_group = AccessGroup(group_name=PUBLIC_GROUP_NAME, group_type=AccessGroupType.SYSTEM.value)
-        session.add(public_group)
-        session.commit()
-        session.refresh(public_group)
+        public_group = session.exec(select(AccessGroup).where(AccessGroup.group_name == PUBLIC_GROUP_NAME)).one()
         owner_id = owner.id
         owner_group_id = owner_group.id
         public_group_id = public_group.id

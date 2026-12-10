@@ -126,7 +126,7 @@ def test_user_and_key_are_created_together(db_engine, monkeypatch):
         _create("--first-name", "A", "--last-name", "B")
     with Session(db_engine) as session:
         assert session.exec(select(User)).all() == []
-        assert session.exec(select(AccessGroup)).all() == []
+        assert session.exec(select(AccessGroup).where(AccessGroup.group_name != "public")).all() == []
 
 
 def test_admin_service_account_does_not_block_the_first_person(db_engine):

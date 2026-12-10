@@ -653,7 +653,7 @@ def test_completion_respects_normal_privilege_mode(flow, auth_as):
         user.platform_role = "admin"
         session.add(user)
         session.commit()
-        group_id = session.exec(select(AccessGroup)).one().id
+        group_id = session.exec(select(AccessGroup.id).where(AccessGroup.group_name == "owner-group")).one()
     auth_as("owner", groups=[("owner-group", group_id, Role.OWNER)], platform_role=PlatformRole.ADMIN)
     identifier = start(flow)
     put(flow, identifier)

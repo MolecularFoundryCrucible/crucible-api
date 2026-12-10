@@ -138,8 +138,35 @@ def db_engine(request, use_engine):
             "(id INTEGER PRIMARY KEY, unique_id VARCHAR, scientific_metadata TEXT)"
         ))
         conn.commit()
+    _seed_migration_rows(engine)
     use_engine(engine)
     yield engine
+
+
+def _seed_migration_rows(engine):
+    """The rows the migrations insert, so tests see the same starting data on SQLite as on PostgreSQL."""
+    from datetime import datetime, timezone
+    import hashlib
+
+    from sqlmodel import Session
+
+    no_parameters = {"additionalProperties": False, "properties": {}, "title": "NoParameters", "type": "object"}
+    digest = hashlib.sha256(json.dumps(no_parameters, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    pipelines = {
+        "carrier_segmentation": "Postprocessing: segment a sample-carrier photo into one image per sample position.",
+        "insitu_aggregation": "Postprocessing: aggregate in-situ spectra into a new linked dataset with a summary plot.",
+        "rga_analysis": "Postprocessing: analyze residual gas analyzer (RGA) data.",
+        "mosaic_stitch": "Postprocessing: stitch image tiles into a mosaic.",
+    }
+    now = datetime.now(timezone.utc)
+    with Session(engine) as session:
+        session.add(AccessGroup(group_name="public", group_type="system"))
+        session.add_all(PipelineRegistration(name=name, description=description, parameters_schema=no_parameters, schema_hash=digest, last_seen_at=now)
+                       for name, description in sorted(pipelines.items()))
+        session.add(WorkerDeployment(
+            name="before-4.3.0", kind="postprocessing", buckets=[], scales_to_zero=False, registered_by="migration", declared_at=now, last_seen_at=now,
+            capabilities=[{"name": name, "description": description, "file_extensions": [], "parameters_schema_hash": digest} for name, description in sorted(pipelines.items())]))
+        session.commit()
 
 
 @pytest.fixture

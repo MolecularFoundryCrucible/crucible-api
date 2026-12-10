@@ -27,12 +27,15 @@ def test_request_log_marks_anonymous_requests(client, caplog):
 @pytest.fixture
 def dataset(client, db_engine, auth_as):
     with Session(db_engine) as session:
-        session.add(AccessGroup(id=1, group_name="test_group"))
+        group = AccessGroup(group_name="test_group")
+        session.add(group)
+        session.flush()
+        group_id = group.id
         session.add(Resource(mfid="ds-nul", resource_type="dataset"))
         session.add(Dataset(unique_id="ds-nul", dataset_name="CL"))
-        session.add(ResourceACL(mfid="ds-nul", accessgroup_id=1, read=True, write=True, permission=Role.OWNER.db_value))
+        session.add(ResourceACL(mfid="ds-nul", accessgroup_id=group_id, read=True, write=True, permission=Role.OWNER.db_value))
         session.commit()
-    auth_as("0000-0005-0000-0002", groups=[("test_group", 1, Role.OWNER)])
+    auth_as("0000-0005-0000-0002", groups=[("test_group", group_id, Role.OWNER)])
     return client
 
 

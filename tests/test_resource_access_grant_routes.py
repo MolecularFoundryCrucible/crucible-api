@@ -25,13 +25,8 @@ def _setup(db_engine):
             group_name="0000-0002-3456-7890",
             group_type=AccessGroupType.IDENTITY.value,
         )
-        public_ag = AccessGroup(
-            group_name=PUBLIC_GROUP_NAME,
-            group_type=AccessGroupType.SYSTEM.value,
-        )
         session.add(owner_ag)
         session.add(grantee_ag)
-        session.add(public_ag)
         session.add(Resource(mfid="ds_1", resource_type="dataset"))
         session.commit()
         session.refresh(owner_ag)

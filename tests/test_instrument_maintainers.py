@@ -91,10 +91,7 @@ class TestIncludeMembers:
     def test_public_access_alone_does_not_reveal_members(self, client, db_engine, auth_as):
         mfid = _setup(client, db_engine, auth_as)
         with Session(db_engine) as session:
-            public = AccessGroup(group_name="public", group_type=AccessGroupType.SYSTEM.value)
-            session.add(public)
-            session.commit()
-            session.refresh(public)
+            public = session.exec(select(AccessGroup).where(AccessGroup.group_name == "public")).one()
             session.add(ResourceACL(mfid=mfid, accessgroup_id=public.id, read=True, write=False, permission="viewer"))
             session.commit()
             public_id = public.id
@@ -148,10 +145,7 @@ class TestOperatorList:
         _as(auth_as, db_engine, STRANGER)
         assert client.get(f"/instruments/{mfid}/service_accounts").status_code == 403
         with Session(db_engine) as session:
-            public = AccessGroup(group_name="public", group_type=AccessGroupType.SYSTEM.value)
-            session.add(public)
-            session.commit()
-            session.refresh(public)
+            public = session.exec(select(AccessGroup).where(AccessGroup.group_name == "public")).one()
             session.add(ResourceACL(mfid=mfid, accessgroup_id=public.id, read=True, write=False, permission="viewer"))
             session.commit()
             public_id = public.id

@@ -195,10 +195,7 @@ def test_catalog_file_in_batch_download_links_is_null(client, db_engine, auth_as
         ds = Dataset(unique_id="ds_pub_3", dataset_name="test", public=True, owner_orcid="0000-0000-0000-0001")
         session.add(ds)
         # Public is an ACL grant now, not just the boolean.
-        pub = AccessGroup(group_name=PUBLIC_GROUP_NAME)
-        session.add(pub)
-        session.commit()
-        session.refresh(pub)
+        pub = session.exec(select(AccessGroup).where(AccessGroup.group_name == PUBLIC_GROUP_NAME)).one()
         session.add(ResourceACL(mfid="ds_pub_3", accessgroup_id=pub.id,
                                 read=True, write=False, permission="viewer"))
         session.commit()

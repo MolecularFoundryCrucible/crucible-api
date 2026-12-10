@@ -1,7 +1,7 @@
 """GET /projects, GET /users/{user_ref}/projects and GET /instruments: caller role, sorting, and the member filter."""
 from datetime import datetime
 
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.tables import (
     AccessGroup, DeletionRequest, Instrument, Project, Resource, ResourceACL, User, UserAccessGroupLink,
@@ -39,10 +39,10 @@ def _seed(db_engine):
         bob = User(unique_id=BOB, first_name="Bob", last_name="B", username="bob")
         session.add_all([alice, bob])
         alice_ag = AccessGroup(group_name=ALICE, group_type=AccessGroupType.IDENTITY.value)
-        public_ag = AccessGroup(group_name=PUBLIC_GROUP_NAME, group_type=AccessGroupType.SYSTEM.value)
-        session.add_all([alice_ag, public_ag])
+        public_ag = session.exec(select(AccessGroup).where(AccessGroup.group_name == PUBLIC_GROUP_NAME)).one()
+        session.add(alice_ag)
         session.commit()
-        for row in (alice, bob, alice_ag, public_ag):
+        for row in (alice, bob, alice_ag):
             session.refresh(row)
         ids.update(alice=alice.id, bob=bob.id, alice_ag=alice_ag.id, public_ag=public_ag.id)
 

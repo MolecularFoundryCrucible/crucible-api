@@ -18,13 +18,15 @@ STRANGER = "0000-0005-0000-0002"
 @pytest.fixture
 def datasets(db_engine):
     with Session(db_engine) as session:
-        session.add(AccessGroup(id=1, group_name="proj"))
+        proj = AccessGroup(group_name="proj")
+        session.add(proj)
+        session.flush()
         for orcid, name in ((ME, "me"), (STRANGER, "stranger")):
             session.add(User(first_name=name, last_name=name, email=None, unique_id=orcid, username=name))
         for mfid in ("ds1", "ds2", "doomed"):
             session.add(Resource(mfid=mfid, resource_type="dataset"))
             session.add(Dataset(unique_id=mfid, dataset_name=mfid))
-            session.add(ResourceACL(mfid=mfid, accessgroup_id=1, read=True, write=True, permission=Role.ADMIN.db_value))
+            session.add(ResourceACL(mfid=mfid, accessgroup_id=proj.id, read=True, write=True, permission=Role.ADMIN.db_value))
         session.add(DeletionRequest(resource_id="doomed", resource_type="dataset", requester_id=ME, status="pending"))
         for name in PIPELINE_NAMES:
             register_pipeline(session, name)
@@ -58,7 +60,11 @@ def runs(engine):
 
 
 def as_member(auth_as, role, user=ME):
-    auth_as(user, groups=[("proj", 1, role)])
+    from app.api.dependencies import get_engine
+
+    with Session(get_engine()) as session:
+        proj = session.exec(select(AccessGroup).where(AccessGroup.group_name == "proj")).one()
+    auth_as(user, groups=[("proj", proj.id, role)])
 
 
 SAMPLE_MAP = {
@@ -82,7 +88,7 @@ def test_pipelines_are_those_workers_registered(client, datasets, db_engine, aut
     ]).json()
     assert sorted((entry["name"], entry["field"]) for entry in registered["ignored"]) == [("Bad-Name", "name"), ("pipeline_b", "file_extensions"), ("pipeline_b", "parameters_schema")]
     auth_as(STRANGER, groups=[])
-    pipelines = {pipeline["name"]: pipeline for pipeline in client.get("/pipelines").json()}
+    pipelines = {pipeline["name"]: pipeline for pipeline in client.get("/pipelines").json() if pipeline["name"] in PIPELINE_NAMES}
     assert {name: (pipeline["running"], pipeline["deployments"]) for name, pipeline in pipelines.items()} == {
         "pipeline_a": (False, ["pp-deploy"]), "pipeline_b": (True, ["pp-deploy"]), "pipeline_c": (True, ["pp-deploy"]), "pipeline_d": (False, ["pp-deploy"])}
     assert (pipelines["pipeline_c"]["description"], pipelines["pipeline_c"]["parameters_schema"]) == ("Pipeline C", SAMPLE_MAP)
@@ -94,8 +100,11 @@ def test_pipelines_are_those_workers_registered(client, datasets, db_engine, aut
 @pytest.fixture
 def samples(datasets):
     with Session(datasets) as session:
-        session.add(AccessGroup(id=2, group_name="other"))
-        for mfid, group in ((READABLE_SAMPLE, 1), (HIDDEN_SAMPLE, 2)):
+        other = AccessGroup(group_name="other")
+        session.add(other)
+        proj = session.exec(select(AccessGroup).where(AccessGroup.group_name == "proj")).one()
+        session.flush()
+        for mfid, group in ((READABLE_SAMPLE, proj.id), (HIDDEN_SAMPLE, other.id)):
             session.add(Resource(mfid=mfid, resource_type="sample"))
             session.add(Sample(unique_id=mfid, sample_name=mfid))
             session.add(ResourceACL(mfid=mfid, accessgroup_id=group, read=True, write=False, permission=Role.VIEWER.db_value))

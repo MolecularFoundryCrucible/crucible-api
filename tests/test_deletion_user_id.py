@@ -4,7 +4,7 @@ import pytest
 from sqlmodel import Session, select
 
 from app.api.routes import deletion as deletion_routes
-from app.tables import DeletionAuditLog, DeletionRequest, User
+from app.tables import DeletionAuditLog, DeletionRequest, Resource, User
 from app.models.deletion import DeletionAuditScope, DeletionRequestScope
 from app.models.query_params import SortDirection
 from app.auth.permissions import PlatformRole
@@ -26,6 +26,7 @@ def _person_with_history(db_engine):
         user = User(unique_id=OLD, first_name="Ada", last_name="L", email=None, username="ada")
         session.add(user)
         session.flush()
+        session.add(Resource(mfid="gone-dataset", resource_type="dataset"))
         request = DeletionRequest(resource_id="gone-dataset", requester_id=OLD, requester_user_id=user.id, status="rejected")
         session.add(request)
         session.add(DeletionAuditLog(resource_id="mine", resource_type="dataset", requester_id=OLD, requester_user_id=user.id,

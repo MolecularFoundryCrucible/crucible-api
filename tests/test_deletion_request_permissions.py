@@ -376,8 +376,9 @@ def test_project_filter_returns_canonical_project_reference(db_engine):
         session.flush()
         for suffix in ("one", "two"):
             resource_id = f"dataset-{suffix}"
+            session.add(Project(unique_id=f"project-mfid-{suffix}", project_id=f"project-{suffix}", organization="MF", project_lead_orcid="project-lead"))
+            session.flush()
             session.add_all([
-                Project(unique_id=f"project-mfid-{suffix}", project_id=f"project-{suffix}", organization="MF", project_lead_orcid="project-lead"),
                 Dataset(
                     unique_id=resource_id,
                     dataset_name=suffix,

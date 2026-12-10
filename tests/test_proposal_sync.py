@@ -6,7 +6,7 @@ from sqlmodel import Session, select
 
 from app.auth.identity import linked_orcid
 from app.config import get_settings
-from app.tables import AccessGroup, DeletionRequest, Project, User, UserAccessGroupLink, UserIdentity
+from app.tables import AccessGroup, DeletionRequest, Project, Resource, User, UserAccessGroupLink, UserIdentity
 from app.services import proposals
 from app.services.proposals import ProposalServiceUnavailable, lookup_proposals
 
@@ -60,6 +60,7 @@ def project(db_engine, project_id="MF-1", group=True, pending=False, proposal_sy
         if group:
             session.add(AccessGroup(group_name=unique_id, group_type="project"))
         if pending:
+            session.add(Resource(mfid=unique_id, resource_type="project"))
             session.add(DeletionRequest(resource_id=unique_id, resource_type="project", requester_id=ORCID, status="pending"))
     return unique_id
 

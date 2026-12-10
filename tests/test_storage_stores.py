@@ -12,7 +12,7 @@ from app.services.files import multipart as service
 from app.services.files.versions import restore_latest
 from app.services.files.cleanup import run_cleanup
 from app.storage import StoreUnavailable
-from app.tables import AssociatedFile, Dataset, FileVersion, Instrument, Project, ResourceSettings, UploadSession
+from app.tables import AssociatedFile, Dataset, FileVersion, Instrument, Project, Resource, ResourceSettings, UploadSession
 from app.models.multipart import MultipartInitiate
 from tests.test_multipart_lifecycle import DATA, SHA, MemoryStorage, complete, put, publish, replace, start
 import tests.test_multipart_lifecycle as lifecycle
@@ -161,7 +161,7 @@ STORES_WITH_LAB = STORES + [{"id": "lab", "display_name": "Lab NAS", "type": "s3
 def defaults(engine, project=None, instrument=None):
     """Give dataset ds a project and an instrument, each with the given default store (None: no setting)."""
     with Session(engine) as session:
-        session.add_all([Project(unique_id="pj", project_id="pj", organization="x", project_lead_orcid="owner"), Instrument(unique_id="in1", instrument_name="TEM", owner="owner", location="x")])
+        session.add_all([Resource(mfid="pj", resource_type="project"), Resource(mfid="in1", resource_type="instrument"), Project(unique_id="pj", project_id="pj", organization="x", project_lead_orcid="owner"), Instrument(unique_id="in1", instrument_name="TEM", owner="owner", location="x")])
         for mfid, store in (("pj", project), ("in1", instrument)):
             if store is not None:
                 session.add(ResourceSettings(mfid=mfid, settings={"default_store_id": store}, updated_at=service.now()))

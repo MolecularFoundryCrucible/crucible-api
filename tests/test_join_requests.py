@@ -12,7 +12,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from app.tables import AccessGroup, AccessGroupJoinRequest, Project, ResourceACL, User, UserAccessGroupLink
+from app.tables import AccessGroup, AccessGroupJoinRequest, Project, Resource, ResourceACL, User, UserAccessGroupLink
 from app.auth.permissions import AccessGroupType, PlatformRole, Role
 
 
@@ -35,6 +35,7 @@ def _setup(db_engine, lead_orcid="0000-0001", member_orcid="0000-0002"):
         session.refresh(ag)
 
         session.add(UserAccessGroupLink(user_id=lead.id, accessgroup_id=ag.id, role="owner"))
+        session.add(Resource(mfid=proj.unique_id, resource_type="project"))
         session.add(ResourceACL(mfid=proj.unique_id, accessgroup_id=ag.id, read=True, write=True, permission="owner"))
         session.commit()
         return ag.id, requester.id

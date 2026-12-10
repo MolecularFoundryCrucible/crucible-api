@@ -1,12 +1,23 @@
 from sqlalchemy import update
 from sqlmodel import Session, select
 
-from app.tables import AssociatedFile, Dataset, DatasetSampleLink, Resource, Sample
+from app.tables import AssociatedFile, Dataset, DatasetSampleLink, Project, Resource, Sample, User
 from app.auth.permissions import PlatformRole
+
+
+def _project(session, mfid):
+    lead = session.exec(select(User).where(User.unique_id == "project-lead")).first()
+    if lead is None:
+        lead = User(first_name="Project", last_name="Lead", unique_id="project-lead")
+        session.add(lead)
+        session.flush()
+    session.add(Project(unique_id=mfid, project_id=mfid, organization="MF", project_lead_orcid=lead.unique_id))
+    session.flush()
 
 
 def _resource_pair(db_engine, *, project_mfid="project-one", dataset_name="Dataset One"):
     with Session(db_engine) as session:
+        _project(session, project_mfid)
         dataset = Dataset(
             unique_id="dataset-one",
             dataset_name=dataset_name,
@@ -106,6 +117,7 @@ def test_linking_a_sample_to_an_unnamed_dataset_returns_the_link(client, db_engi
 def test_service_account_cannot_link_resources_across_projects(client, db_engine, auth_as):
     _resource_pair(db_engine)
     with Session(db_engine) as session:
+        _project(session, "project-two")
         sample = session.exec(select(Sample).where(Sample.unique_id == "sample-one")).one()
         sample.project_mfid = "project-two"
         session.add(sample)

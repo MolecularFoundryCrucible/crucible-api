@@ -1,7 +1,7 @@
 
 from sqlmodel import Session, select
 
-from app.tables import AccessGroup, AccessGroupJoinRequest, Project, ResourceACL, User, UserAccessGroupLink
+from app.tables import AccessGroup, AccessGroupJoinRequest, Project, Resource, ResourceACL, User, UserAccessGroupLink
 from app.auth.permissions import AccessGroupType, PlatformRole
 
 LEAD = "0000-0001-1111-1111"
@@ -23,6 +23,7 @@ def _setup(db_engine):
         session.add(group)
         session.flush()
         session.add(UserAccessGroupLink(user_id=lead.id, accessgroup_id=group.id, role="owner"))
+        session.add(Resource(mfid=project.unique_id, resource_type="project"))
         session.add(ResourceACL(mfid=project.unique_id, accessgroup_id=group.id, read=True, write=True, permission="owner"))
         session.commit()
         return project.unique_id

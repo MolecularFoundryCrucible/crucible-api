@@ -193,11 +193,8 @@ def test_metadata_names_the_device_endpoint(client):
 
 
 def test_cleanup_removes_device_rows_a_day_after_they_expire(client, db_engine):
-    from tests.conftest import TEST_TABLES
-    from app.tables import AuthEvent
     from app.auth.cleanup import cleanup_sign_in_records
 
-    SQLModel.metadata.create_all(db_engine, tables=list(dict.fromkeys(TEST_TABLES + [AuthEvent.__table__])))
     start_device(client)
     assert cleanup_sign_in_records(db_engine, commit=True, now=datetime.now(timezone.utc) + timedelta(hours=2))["device_authorization"] == 0
     assert cleanup_sign_in_records(db_engine, commit=True, now=datetime.now(timezone.utc) + timedelta(days=2))["device_authorization"] == 1

@@ -1,15 +1,16 @@
-"""Shared Postgres scaffolding for tests that need a real server.
+"""Shared PostgreSQL scaffolding for the tests.
 
-Not a conftest: imported explicitly by the modules that need it, and by conftest only when
-CRUCIBLE_TEST_DB=postgres, so the hermetic SQLite suite never touches it. Set CRUCIBLE_TEST_PG_URL to
-a database on a pgvector server to run them:
+Not a conftest: imported by conftest for `db_engine` and by the modules that build their own engines.
+Every session needs CRUCIBLE_TEST_PG_URL naming a database with the vector and pg_trgm extensions on a
+pgvector server, and fails at start without one:
 
-    docker run -d --rm --name crucible-pg-test \\
-        -e POSTGRES_PASSWORD=test -e POSTGRES_DB=crucible_test \\
-        -p 55432:5432 pgvector/pgvector:0.8.1-pg17
+    docker run -d --rm --name crucible-pg-test --shm-size=1g -e POSTGRES_PASSWORD=test -p 55432:5432 \\
+        pgvector/pgvector:0.8.1-pg17 -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=300
+    docker exec crucible-pg-test psql -U postgres -c "CREATE DATABASE crucible_pg_test"
+    docker exec crucible-pg-test psql -U postgres -d crucible_pg_test -c "CREATE EXTENSION vector" -c "CREATE EXTENSION pg_trgm"
 
-    CRUCIBLE_TEST_PG_URL=postgresql+psycopg2://postgres:test@127.0.0.1:55432/crucible_test \\
-        .venv/bin/python -m pytest
+    CRUCIBLE_TEST_PG_URL=postgresql+psycopg2://postgres:test@127.0.0.1:55432/crucible_pg_test \\
+        uv run pytest -q -n auto
 """
 import os
 from contextlib import contextmanager

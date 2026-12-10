@@ -69,6 +69,7 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+          --shm-size=1g
     env:
       API_PUBLIC_URL: https://127.0.0.1:7777
       API_PATH: testapi
@@ -99,12 +100,13 @@ jobs:
           done
           psql -h localhost -U postgres -d crucible_pg_test -c "CREATE EXTENSION vector" -c "CREATE EXTENSION pg_trgm"
       - run: uv sync --locked
-      - run: uv run pytest -q
+      - run: uv run pytest -q -n auto -rs
 
-  pytest-postgres:
+  browsers:
+    needs: changes
+    if: needs.changes.outputs.browsers == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    continue-on-error: true
+    timeout-minutes: 15
     services:
       postgres:
         image: pgvector/pgvector:0.8.1-pg17
@@ -117,17 +119,11 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-          --shm-size=1g
     env:
       API_PUBLIC_URL: https://127.0.0.1:7777
       API_PATH: testapi
       CRUCIBLE_SECRET_KEY: ci-only-secret-key-of-32-characters
-      PGDB_PW: ci-only
-      DB_USERNAME: ci
-      DB_SERVER: localhost
-      DB_DATABASE: ci
-      RABBITMQ_DEFAULT_PW: ci-only
-      CRUCIBLE_TEST_DB: postgres
+      CRUCIBLE_BROWSER_TESTS: "1"
       CRUCIBLE_TEST_PG_URL: postgresql+psycopg2://postgres:ci@localhost:5432/crucible_pg_test
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -144,27 +140,6 @@ jobs:
           psql -h localhost -U postgres -c "CREATE DATABASE crucible_pg_test"
           psql -h localhost -U postgres -d crucible_pg_test -c "CREATE EXTENSION vector" -c "CREATE EXTENSION pg_trgm"
       - run: uv sync --locked
-      - run: uv run pytest -q -n auto -rs
-
-  browsers:
-    needs: changes
-    if: needs.changes.outputs.browsers == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      API_PUBLIC_URL: https://127.0.0.1:7777
-      API_PATH: testapi
-      CRUCIBLE_SECRET_KEY: ci-only-secret-key-of-32-characters
-      CRUCIBLE_BROWSER_TESTS: "1"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.11.16"
-          enable-cache: true
-      - run: uv sync --locked
       - run: uv run playwright install --with-deps chromium firefox
       - run: uv run pytest -q -rs tests/test_auth_password_browser.py
 
@@ -173,6 +148,18 @@ jobs:
     if: needs.changes.outputs.storage == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.1-pg17
+        env:
+          POSTGRES_PASSWORD: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
       API_PUBLIC_URL: https://127.0.0.1:7777
       API_PATH: testapi
@@ -181,6 +168,7 @@ jobs:
       DB_USERNAME: ci
       DB_SERVER: localhost
       DB_DATABASE: ci
+      CRUCIBLE_TEST_PG_URL: postgresql+psycopg2://postgres:ci@localhost:5432/crucible_pg_test
       S3_TEST_ENDPOINTS: http://localhost:8333,http://localhost:7070
       S3_TEST_ACCESS_KEY: ci-access-key
       S3_TEST_SECRET_KEY: ci-secret-key-not-real
@@ -192,6 +180,12 @@ jobs:
         with:
           version: "0.11.16"
           enable-cache: true
+      - name: Create the test database
+        env:
+          PGPASSWORD: ci
+        run: |
+          psql -h localhost -U postgres -c "CREATE DATABASE crucible_pg_test"
+          psql -h localhost -U postgres -d crucible_pg_test -c "CREATE EXTENSION vector" -c "CREATE EXTENSION pg_trgm"
       - name: Start SeaweedFS and Versity S3 Gateway
         run: |
           docker run -d --name seaweedfs -p 8333:8333 \
@@ -232,6 +226,18 @@ jobs:
     if: needs.changes.outputs.oidc == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.1-pg17
+        env:
+          POSTGRES_PASSWORD: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
       API_PUBLIC_URL: https://127.0.0.1:7777
       API_PATH: testapi
@@ -240,6 +246,7 @@ jobs:
       DB_USERNAME: ci
       DB_SERVER: localhost
       DB_DATABASE: ci
+      CRUCIBLE_TEST_PG_URL: postgresql+psycopg2://postgres:ci@localhost:5432/crucible_pg_test
       OIDC_TEST_DEX_ISSUER: http://localhost:5556/dex
       OIDC_TEST_DEX_SECOND_ISSUER: http://localhost:5557/dex
       DEX_IMAGE: ghcr.io/dexidp/dex:v2.46.1@sha256:65b72ca0f4b0bf6d4ada84ec21da8851782563404ac7b8f926923d27ceced9ab
@@ -251,6 +258,12 @@ jobs:
         with:
           version: "0.11.16"
           enable-cache: true
+      - name: Create the test database
+        env:
+          PGPASSWORD: ci
+        run: |
+          psql -h localhost -U postgres -c "CREATE DATABASE crucible_pg_test"
+          psql -h localhost -U postgres -d crucible_pg_test -c "CREATE EXTENSION vector" -c "CREATE EXTENSION pg_trgm"
       - name: Start two Dex servers, so the same subject exists at two issuers
         run: |
           sed 's#5556#5557#g' tests/fixtures/dex.yaml > "$RUNNER_TEMP/dex-second.yaml"

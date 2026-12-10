@@ -33,7 +33,7 @@ Workflows are in `.agents/skills/`, one folder per skill with its `SKILL.md`.
 
 | Skill | Use when |
 |---|---|
-| `run-checks` | Running tests, the PostgreSQL tests or the self-hosting job locally |
+| `run-checks` | Running tests and their PostgreSQL server, or the self-hosting job locally |
 | `change-database-schema` | Editing a table, writing a migration or a data change |
 | `add-or-change-route` | Adding, changing, deprecating or removing a route |
 | `release` | Preparing a release pull request |

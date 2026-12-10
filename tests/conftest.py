@@ -50,9 +50,8 @@ for _name, _value in {
     os.environ.setdefault(_name, _value)
 
 import pytest
-from sqlmodel import SQLModel, create_engine
-from sqlalchemy import event, text
-from sqlalchemy.pool import StaticPool
+from sqlalchemy import create_engine, event, text
+from sqlalchemy.exc import OperationalError
 
 from app.api.main import app
 from app.tables import (
@@ -66,6 +65,7 @@ from app.auth.authentication import authenticate_user
 from app.auth.permissions import GroupMembership, PlatformRole, Principal, Role
 from app.services.resources import records
 from fastapi.testclient import TestClient
+from tests.pg_fixture import PG_URL, clone_database, template_database
 
 @event.listens_for(User, "before_insert")
 def _username_for_test_users(mapper, connection, user):
@@ -101,10 +101,33 @@ def use_engine(monkeypatch):
     dependencies.get_engine.cache_clear()
 
 
+def pytest_configure(config):
+    if hasattr(config, "workerinput"):
+        return
+    problem = "CRUCIBLE_TEST_PG_URL is not set"
+    if PG_URL:
+        engine = create_engine(PG_URL, connect_args={"connect_timeout": 5})
+        try:
+            engine.connect().close()
+            return
+        except OperationalError as error:
+            problem = f"cannot connect to CRUCIBLE_TEST_PG_URL: {error.orig}"
+        finally:
+            engine.dispose()
+    raise pytest.UsageError(f"""The tests need a PostgreSQL server: {problem}
+
+Start one and create the test database:
+
+    docker run -d --rm --name crucible-pg-test --shm-size=1g -e POSTGRES_PASSWORD=test -p 55432:5432 \\
+        pgvector/pgvector:0.8.1-pg17 -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=300
+    docker exec crucible-pg-test psql -U postgres -c "CREATE DATABASE crucible_pg_test"
+    docker exec crucible-pg-test psql -U postgres -d crucible_pg_test -c "CREATE EXTENSION vector" -c "CREATE EXTENSION pg_trgm"
+
+then set CRUCIBLE_TEST_PG_URL=postgresql+psycopg2://postgres:test@127.0.0.1:55432/crucible_pg_test""")
+
+
 @pytest.fixture(scope="session")
 def _pg_template(worker_id):
-    from tests.pg_fixture import template_database
-
     admin, url, name = template_database(worker_id)
     yield admin, url, name
     with admin.connect() as connection:
@@ -113,60 +136,11 @@ def _pg_template(worker_id):
 
 
 @pytest.fixture
-def db_engine(request, use_engine):
-    """A fresh database per test, returned by get_engine(): a copy of a migrated PostgreSQL template
-    when CRUCIBLE_TEST_DB=postgres, else in-memory SQLite."""
-    if os.getenv("CRUCIBLE_TEST_DB") == "postgres":
-        from tests.pg_fixture import clone_database
-
-        with clone_database(*request.getfixturevalue("_pg_template")) as engine:
-            use_engine(engine)
-            yield engine
-        return
-    engine = create_engine(
-        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
-    )
-    SQLModel.metadata.create_all(engine, tables=TEST_TABLES)
-    # scientific_metadata_new isn't in TEST_TABLES: its scientific_metadata
-    # column is JSONB (postgres-only), which SQLite can't compile via
-    # create_all. samp.resource.scientific_metadata / ds.resource... are
-    # accessed unconditionally by several read routes, so the table must
-    # still exist for the lazy load to succeed even when unused.
-    with engine.connect() as conn:
-        conn.execute(text(
-            "CREATE TABLE scientific_metadata_new "
-            "(id INTEGER PRIMARY KEY, unique_id VARCHAR, scientific_metadata TEXT)"
-        ))
-        conn.commit()
-    _seed_migration_rows(engine)
-    use_engine(engine)
-    yield engine
-
-
-def _seed_migration_rows(engine):
-    """The rows the migrations insert, so tests see the same starting data on SQLite as on PostgreSQL."""
-    from datetime import datetime, timezone
-    import hashlib
-
-    from sqlmodel import Session
-
-    no_parameters = {"additionalProperties": False, "properties": {}, "title": "NoParameters", "type": "object"}
-    digest = hashlib.sha256(json.dumps(no_parameters, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    pipelines = {
-        "carrier_segmentation": "Postprocessing: segment a sample-carrier photo into one image per sample position.",
-        "insitu_aggregation": "Postprocessing: aggregate in-situ spectra into a new linked dataset with a summary plot.",
-        "rga_analysis": "Postprocessing: analyze residual gas analyzer (RGA) data.",
-        "mosaic_stitch": "Postprocessing: stitch image tiles into a mosaic.",
-    }
-    now = datetime.now(timezone.utc)
-    with Session(engine) as session:
-        session.add(AccessGroup(group_name="public", group_type="system"))
-        session.add_all(PipelineRegistration(name=name, description=description, parameters_schema=no_parameters, schema_hash=digest, last_seen_at=now)
-                       for name, description in sorted(pipelines.items()))
-        session.add(WorkerDeployment(
-            name="before-4.3.0", kind="postprocessing", buckets=[], scales_to_zero=False, registered_by="migration", declared_at=now, last_seen_at=now,
-            capabilities=[{"name": name, "description": description, "file_extensions": [], "parameters_schema_hash": digest} for name, description in sorted(pipelines.items())]))
-        session.commit()
+def db_engine(_pg_template, use_engine):
+    """A fresh database per test, a copy of a migrated PostgreSQL template, returned by get_engine()."""
+    with clone_database(*_pg_template) as engine:
+        use_engine(engine)
+        yield engine
 
 
 @pytest.fixture

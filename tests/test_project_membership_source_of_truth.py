@@ -1,23 +1,15 @@
 """Project membership is the user's standing in the project's access group, keyed by the project MFID."""
-from sqlmodel import Session, SQLModel, create_engine
-from sqlalchemy.pool import StaticPool
+from sqlmodel import Session, select
 
 from app.tables import AccessGroup, Project, User, UserAccessGroupLink
 from app.services.resources.projects import is_project_group, is_project_member, sql_get_projects_for_user
 from app.auth.permissions import AccessGroupType
-from app.tables import UserIdentity
-
-
-def _engine():
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    SQLModel.metadata.create_all(engine, tables=[
-        AccessGroup.__table__, Project.__table__, User.__table__, UserIdentity.__table__,
-        UserAccessGroupLink.__table__,
-    ])
-    return engine
 
 
 def _user(session, orcid):
+    existing = session.exec(select(User).where(User.unique_id == orcid)).first()
+    if existing:
+        return existing
     u = User(first_name="T", last_name="User", email=f"{orcid}@x.com", unique_id=orcid)
     session.add(u)
     session.commit()
@@ -26,6 +18,7 @@ def _user(session, orcid):
 
 
 def _project(session, project_id, lead_orcid):
+    _user(session, lead_orcid)
     proj = Project(project_id=project_id, organization="org", project_lead_orcid=lead_orcid)
     session.add(proj)
     session.commit()
@@ -33,9 +26,8 @@ def _project(session, project_id, lead_orcid):
     return proj
 
 
-def test_real_access_group_standing_is_membership():
-    engine = _engine()
-    with Session(engine) as session:
+def test_real_access_group_standing_is_membership(db_engine):
+    with Session(db_engine) as session:
         proj = _project(session, "proj_a", "0000-0010")
         ag = AccessGroup(group_name=proj.unique_id, group_type=AccessGroupType.PROJECT.value)
         session.add(ag)
@@ -49,9 +41,8 @@ def test_real_access_group_standing_is_membership():
         assert is_project_member(user.id, "proj_a", session) is True
 
 
-def test_access_group_viewer_standing_is_membership():
-    engine = _engine()
-    with Session(engine) as session:
+def test_access_group_viewer_standing_is_membership(db_engine):
+    with Session(db_engine) as session:
         proj = _project(session, "proj_c", "0000-0012")
         ag = AccessGroup(group_name=proj.unique_id, group_type=AccessGroupType.PROJECT.value)
         session.add(ag)
@@ -65,9 +56,8 @@ def test_access_group_viewer_standing_is_membership():
         assert is_project_member(user.id, "proj_c", session) is True
 
 
-def test_sql_get_projects_for_user_matches_is_project_member():
-    engine = _engine()
-    with Session(engine) as session:
+def test_sql_get_projects_for_user_matches_is_project_member(db_engine):
+    with Session(db_engine) as session:
         proj = _project(session, "proj_d", "0000-0013")
         ag = AccessGroup(group_name=proj.unique_id, group_type=AccessGroupType.PROJECT.value)
         session.add(ag)
@@ -82,9 +72,8 @@ def test_sql_get_projects_for_user_matches_is_project_member():
         assert [p.project_id for p in projects] == ["proj_d"]
 
 
-def test_is_project_group_distinguishes_projects_from_other_groups():
-    engine = _engine()
-    with Session(engine) as session:
+def test_is_project_group_distinguishes_projects_from_other_groups(db_engine):
+    with Session(db_engine) as session:
         proj = _project(session, "real_proj", "0000-0014")
         session.add(AccessGroup(
             group_name=proj.unique_id,

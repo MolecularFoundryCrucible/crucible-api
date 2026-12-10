@@ -1,12 +1,8 @@
 from tests.test_hub_tokens import ORCID_PROVIDER
-import os
-import uuid
-
 import pytest
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.engine import make_url
-from sqlmodel import Session, SQLModel, select
+from sqlmodel import Session, select
 
 from app.api.routes import users as users_routes
 from app.auth.identity import IdentityTaken, ensure_identity
@@ -466,31 +462,8 @@ def test_backfill_never_changes_a_user(db_engine):
         assert before == [(u.unique_id, u.first_name, u.email, u.username) for u in session.exec(select(User).order_by(User.id)).all()]
 
 
-@pytest.fixture
-def pg_engine():
-    value = os.getenv("HUB_AUTH_TEST_DATABASE_URL")
-    if not value:
-        pytest.skip("HUB_AUTH_TEST_DATABASE_URL requires an isolated local PostgreSQL database")
-    url = make_url(value)
-    if url.host not in {"127.0.0.1", "localhost"} or url.database != "crucible_hub_auth_test":
-        pytest.fail("Use a local database named crucible_hub_auth_test")
-    schema = "identity_test_" + uuid.uuid4().hex
-    admin = create_engine(value)
-    with admin.begin() as connection:
-        connection.exec_driver_sql(f'CREATE SCHEMA "{schema}"')
-    engine = create_engine(value, connect_args={"options": f"-csearch_path={schema}"})
-    try:
-        SQLModel.metadata.create_all(engine, tables=[User.__table__, UserIdentity.__table__])
-        yield engine
-    finally:
-        engine.dispose()
-        with admin.begin() as connection:
-            connection.exec_driver_sql(f'DROP SCHEMA "{schema}" CASCADE')
-        admin.dispose()
-
-
-def test_constraints_hold_on_postgres(pg_engine):
-    with Session(pg_engine) as session:
+def test_constraints_hold_on_postgres(db_engine):
+    with Session(db_engine) as session:
         user = add_user(session, unique_id=MFID)
         session.add(UserIdentity(user_id=user.id, issuer=ISSUER, subject=ORCID))
         session.flush()
@@ -499,31 +472,23 @@ def test_constraints_hold_on_postgres(pg_engine):
             session.flush()
 
 
-def test_concurrent_first_write_keeps_one_row_and_both_callers_succeed(pg_engine):
+def test_concurrent_first_write_keeps_one_row_and_both_callers_succeed(db_engine):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
 
-    with Session(pg_engine) as session, session.begin():
+    with Session(db_engine) as session, session.begin():
         user_id = add_user(session).id
     barrier = Barrier(4)
 
     def write(_):
-        with Session(pg_engine) as session, session.begin():
+        with Session(db_engine) as session, session.begin():
             user = session.get(User, user_id)
             barrier.wait()
             return ensure_identity(session, user, ISSUER, ORCID).user_id
 
     with ThreadPoolExecutor(4) as pool:
         assert list(pool.map(write, range(4))) == [user_id] * 4
-    assert identities(pg_engine) == [(ISSUER, ORCID)]
-
-
-@pytest.fixture
-def pg_sign_in(pg_engine, monkeypatch):
-    from app.tables import AccessGroup, ApiKey, AuthEvent, LoginCode, UserAccessGroupLink
-
-    SQLModel.metadata.create_all(pg_engine, tables=[AccessGroup.__table__, UserAccessGroupLink.__table__, ApiKey.__table__, LoginCode.__table__, AuthEvent.__table__])
-    return pg_engine
+    assert identities(db_engine) == [(ISSUER, ORCID)]
 
 
 def race(count, sign_in):
@@ -545,12 +510,12 @@ def assert_one_person(engine):
 
     with Session(engine) as session:
         assert session.exec(select(User.unique_id)).all() == [ORCID]
-        assert session.exec(select(AccessGroup.group_name)).all() == [ORCID]
+        assert session.exec(select(AccessGroup.group_name).where(AccessGroup.group_name != "public")).all() == [ORCID]
         assert len(session.exec(select(UserAccessGroupLink)).all()) == 1
     assert identities(engine) == [(ISSUER, ORCID)]
 
 
-def test_simultaneous_first_sign_ins_create_one_person_on_postgres(pg_sign_in, monkeypatch, orcid_provider_settings):
+def test_simultaneous_first_sign_ins_create_one_person_on_postgres(db_engine, monkeypatch, orcid_provider_settings):
     orcid_provider_settings()
     from threading import Barrier, BrokenBarrierError
 
@@ -568,11 +533,11 @@ def test_simultaneous_first_sign_ins_create_one_person_on_postgres(pg_sign_in, m
         return real_provision_user(*args, **kwargs)
 
     monkeypatch.setattr(sign_in_module, "provision_user", add_after_every_thread_has_looked)
-    race(8, lambda: retry_after_concurrent_first_write(lambda: first_sign_in(pg_sign_in)))
-    assert_one_person(pg_sign_in)
+    race(8, lambda: retry_after_concurrent_first_write(lambda: first_sign_in(db_engine)))
+    assert_one_person(db_engine)
 
 
-def test_two_new_people_with_the_same_name_get_different_usernames_on_postgres(pg_sign_in, monkeypatch, orcid_provider_settings):
+def test_two_new_people_with_the_same_name_get_different_usernames_on_postgres(db_engine, monkeypatch, orcid_provider_settings):
     orcid_provider_settings()
     from threading import Barrier, BrokenBarrierError
 
@@ -594,15 +559,15 @@ def test_two_new_people_with_the_same_name_get_different_usernames_on_postgres(p
     people = iter((ORCID, OTHER_ORCID))
     def sign_in():
         orcid = next(people)
-        return retry_after_concurrent_first_write(lambda: first_sign_in(pg_sign_in, orcid, "Lovelace"))
+        return retry_after_concurrent_first_write(lambda: first_sign_in(db_engine, orcid, "Lovelace"))
     race(2, sign_in)
-    with Session(pg_sign_in) as session:
+    with Session(db_engine) as session:
         usernames = session.exec(select(User.username)).all()
     assert len(usernames) == 2 and len(set(usernames)) == 2 and all(usernames)
 
 
 @pytest.mark.parametrize("lookup", ["false", "true"])
-def test_simultaneous_first_hub_sign_ins_create_one_person_on_postgres(pg_sign_in, monkeypatch, lookup):
+def test_simultaneous_first_hub_sign_ins_create_one_person_on_postgres(db_engine, monkeypatch, lookup):
     from types import SimpleNamespace
 
     from app.config import get_settings
@@ -612,12 +577,12 @@ def test_simultaneous_first_hub_sign_ins_create_one_person_on_postgres(pg_sign_i
     get_settings.cache_clear()
 
     transaction = SimpleNamespace(client_id="crucible-hub", callback_uri="https://hub.example/callback", code_challenge="c", hub_state="s", required_user=None)
-    results = race(8, lambda: create_handoff_code(pg_sign_in, transaction, ORCID_PROVIDER, ORCID, "Ada", "Lovelace"))
+    results = race(8, lambda: create_handoff_code(db_engine, transaction, ORCID_PROVIDER, ORCID, "Ada", "Lovelace"))
     assert len({code for code, _ in results}) == 8
-    assert_one_person(pg_sign_in)
+    assert_one_person(db_engine)
 
 
-def test_first_sign_in_committed_between_the_two_lookups_is_found_on_postgres(pg_sign_in, monkeypatch):
+def test_first_sign_in_committed_between_the_two_lookups_is_found_on_postgres(db_engine, monkeypatch):
     from types import SimpleNamespace
 
     from app.auth import sign_in as sign_in_module
@@ -633,36 +598,36 @@ def test_first_sign_in_committed_between_the_two_lookups_is_found_on_postgres(pg
         found = real_find_identity(session, issuer, subject)
         if not other_signed_in:
             other_signed_in.append(True)
-            create_handoff_code(pg_sign_in, transaction, ORCID_PROVIDER, ORCID, "Ada", "Lovelace")
+            create_handoff_code(db_engine, transaction, ORCID_PROVIDER, ORCID, "Ada", "Lovelace")
         return found
 
     monkeypatch.setattr(sign_in_module, "find_identity", other_sign_in_commits_after_this_read)
     transaction = SimpleNamespace(client_id="crucible-hub", callback_uri="https://hub.example/callback", code_challenge="c", hub_state="s", required_user=None)
-    create_handoff_code(pg_sign_in, transaction, ORCID_PROVIDER, ORCID, "Ada", "Lovelace")
-    assert_one_person(pg_sign_in)
+    create_handoff_code(db_engine, transaction, ORCID_PROVIDER, ORCID, "Ada", "Lovelace")
+    assert_one_person(db_engine)
 
 
-def test_simultaneous_key_rotations_leave_one_active_key_on_postgres(pg_sign_in):
+def test_simultaneous_key_rotations_leave_one_active_key_on_postgres(db_engine):
     from app.auth.api_keys import active, replace_keys
     from app.tables import ApiKey
 
-    with Session(pg_sign_in) as session, session.begin():
+    with Session(db_engine) as session, session.begin():
         add_user(session)
 
     def rotate():
-        with Session(pg_sign_in) as session, session.begin():
-            replace_keys(session, session.get(User, internal_id(pg_sign_in, ORCID)))
+        with Session(db_engine) as session, session.begin():
+            replace_keys(session, session.get(User, internal_id(db_engine, ORCID)))
 
     race(8, rotate)
-    with Session(pg_sign_in) as session:
+    with Session(db_engine) as session:
         assert len(session.exec(select(ApiKey).where(active())).all()) == 1
         assert len(session.exec(select(ApiKey)).all()) == 8
 
 
-def test_deleting_a_user_removes_their_identities_on_postgres(pg_engine):
-    with Session(pg_engine) as session, session.begin():
+def test_deleting_a_user_removes_their_identities_on_postgres(db_engine):
+    with Session(db_engine) as session, session.begin():
         user = add_user(session)
         session.add(UserIdentity(user_id=user.id, issuer=ISSUER, subject=ORCID))
-    with pg_engine.begin() as connection:
+    with db_engine.begin() as connection:
         connection.execute(text('DELETE FROM "user"'))
-    assert identities(pg_engine) == []
+    assert identities(db_engine) == []

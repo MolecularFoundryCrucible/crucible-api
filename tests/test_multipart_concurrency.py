@@ -1,50 +1,28 @@
-import os
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from threading import Barrier, Lock
-from uuid import uuid4
 
 import pytest
-from sqlalchemy import create_engine, text
-from sqlmodel import Session, SQLModel, select
+from sqlmodel import Session, select
 
-from app.tables import AccessGroup, Dataset, Keyword, Resource, ResourceACL, UploadSession, User, UserAccessGroupLink
+from app.tables import AccessGroup, Dataset, Resource, ResourceACL, UploadSession, User, UserAccessGroupLink
 from app.models.multipart import MultipartInitiate
 from app.services.files.multipart import initiate, reserve
 from app.auth.authentication import load_principal
 from app.utils.multipart_config import MultipartStorageConfig
-from tests.conftest import TEST_TABLES
 from tests.people import internal_id
 
 
-@pytest.fixture
-def pg_upload_engine():
-    url = os.getenv("CRUCIBLE_TEST_PG_URL")
-    if not url:
-        pytest.skip("requires isolated test PostgreSQL")
-    admin = create_engine(url)
-    schema = "test_multipart_" + uuid4().hex
-    with admin.begin() as connection:
-        connection.execute(text(f'CREATE SCHEMA "{schema}"'))
-    engine = create_engine(url, connect_args={"options": f"-csearch_path={schema},public"})
-    try:
-        SQLModel.metadata.create_all(engine, tables=TEST_TABLES + [Keyword.__table__], checkfirst=False)
-        with engine.begin() as connection:
-            connection.execute(text("ALTER TABLE upload_sessions ALTER COLUMN expires_at TYPE timestamptz USING expires_at::timestamptz"))
-        with Session(engine) as session:
-            user = User(unique_id="owner", first_name="A", last_name="B", email="a@example.test")
-            group = AccessGroup(group_name="owner-group")
-            session.add_all([user, group, Resource(mfid="ds", resource_type="dataset"), Dataset(unique_id="ds", dataset_name="data")])
-            session.commit()
-            session.add(UserAccessGroupLink(user_id=user.id, accessgroup_id=group.id, role="owner"))
-            session.add(ResourceACL(mfid="ds", accessgroup_id=group.id, read=True, write=True, permission="owner"))
-            session.commit()
-        yield engine
-    finally:
-        engine.dispose()
-        with admin.begin() as connection:
-            connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
-        admin.dispose()
+@pytest.fixture(autouse=True)
+def upload_dataset(db_engine):
+    with Session(db_engine) as session:
+        user = User(unique_id="owner", first_name="A", last_name="B", email="a@example.test")
+        group = AccessGroup(group_name="owner-group")
+        session.add_all([user, group, Resource(mfid="ds", resource_type="dataset"), Dataset(unique_id="ds", dataset_name="data")])
+        session.commit()
+        session.add(UserAccessGroupLink(user_id=user.id, accessgroup_id=group.id, role="owner"))
+        session.add(ResourceACL(mfid="ds", accessgroup_id=group.id, read=True, write=True, permission="owner"))
+        session.commit()
 
 
 class SerialStorage:
@@ -62,8 +40,8 @@ class SerialStorage:
             return self.created[-1]
 
 
-def test_parallel_initiation_with_one_key_returns_one_session(pg_upload_engine):
-    engine = pg_upload_engine
+def test_parallel_initiation_with_one_key_returns_one_session(db_engine):
+    engine = db_engine
     config = MultipartStorageConfig(enabled=True)
     storage = SerialStorage()
     with Session(engine) as session:
@@ -83,9 +61,9 @@ def test_parallel_initiation_with_one_key_returns_one_session(pg_upload_engine):
         assert upload.provider_upload_id in storage.created
 
 
-def test_parallel_filename_reservation_and_owner_quota(pg_upload_engine):
+def test_parallel_filename_reservation_and_owner_quota(db_engine):
     from fastapi import HTTPException
-    engine = pg_upload_engine
+    engine = db_engine
     config = replace(MultipartStorageConfig(), enabled=True, owner_sessions=1)
     with Session(engine) as session:
         principal = load_principal(session, internal_id(session, "owner"))

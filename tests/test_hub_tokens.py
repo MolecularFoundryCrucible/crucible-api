@@ -4,29 +4,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.testclient import TestClient
-from sqlalchemy import event
-from sqlalchemy.pool import StaticPool
-from sqlmodel import Session, SQLModel, create_engine, select
+from sqlmodel import Session, select
 
 from app.api.dependencies import get_engine
 from app.auth.api_keys import store_key
 from app.api.routes import oauth as oauth_routes
-from app.tables import (
-    DeviceAuthorization,
-    PasswordToken,
-    LoginThrottle,
-    AccessGroup,
-    ApiKey,
-    AuthEvent,
-    AccessToken,
-    LoginCode,
-    LoginTransaction,
-    RefreshToken,
-    TokenFamily,
-    User,
-    UserAccessGroupLink,
-    UserIdentity,
-)
+from app.tables import AccessToken, RefreshToken, TokenFamily, User
 from tests.hub_clients import HUB_TEST_CALLBACK, hub_login_config
 from app.auth import authentication
 from app.auth.tokens import (
@@ -81,26 +64,13 @@ def access_user(engine, token, *, now):
 
 
 @pytest.fixture
-def engine():
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-    SQLModel.metadata.create_all(
-        engine,
-        tables=[
-            User.__table__, AccessGroup.__table__, UserAccessGroupLink.__table__, ApiKey.__table__, AuthEvent.__table__,
-            LoginThrottle.__table__, DeviceAuthorization.__table__, TokenFamily.__table__, RefreshToken.__table__, AccessToken.__table__,
-            LoginTransaction.__table__, LoginCode.__table__, UserIdentity.__table__, PasswordToken.__table__,
-        ],
-    )
+def engine(db_engine):
+    engine = db_engine
     with Session(engine) as session:
         session.add(User(first_name="Test", last_name="Human", unique_id="0000-0000-0000-0001"))
         session.add(User(first_name="Test", last_name="Service", unique_id="sa-test", is_service_account=True))
         session.commit()
-    yield engine
-    engine.dispose()
+    return engine
 
 
 def test_issue_refresh_and_access_expiry(engine):
@@ -117,32 +87,14 @@ def test_issue_refresh_and_access_expiry(engine):
     assert access_user(engine, second.access_token, now=NOW + timedelta(minutes=15)) == first.user_unique_id
 
 
-def test_issue_and_refresh_with_foreign_keys_enforced():
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-
-    @event.listens_for(engine, "connect")
-    def enable_foreign_keys(connection, _):
-        cursor = connection.cursor()
-        cursor.execute("PRAGMA foreign_keys=ON")
-        cursor.close()
-
-    SQLModel.metadata.create_all(
-        engine,
-        tables=[User.__table__, UserIdentity.__table__, LoginThrottle.__table__, DeviceAuthorization.__table__, TokenFamily.__table__, RefreshToken.__table__, AccessToken.__table__, PasswordToken.__table__],
-    )
-    try:
-        with Session(engine) as session:
-            session.add(User(first_name="Test", last_name="Human", unique_id="0000-0000-0000-0001"))
-            session.commit()
-        first = issue_tokens(engine, internal_id(engine, "0000-0000-0000-0001"), "crucible-hub", now=NOW)
-        second = refresh_tokens(engine, first.refresh_token, "crucible-hub", now=NOW + timedelta(minutes=1))
-        assert access_user(engine, second.access_token, now=NOW + timedelta(minutes=1)) == first.user_unique_id
-    finally:
-        engine.dispose()
+def test_issue_and_refresh_with_foreign_keys_enforced(db_engine):
+    engine = db_engine
+    with Session(engine) as session:
+        session.add(User(first_name="Test", last_name="Human", unique_id="0000-0000-0000-0001"))
+        session.commit()
+    first = issue_tokens(engine, internal_id(engine, "0000-0000-0000-0001"), "crucible-hub", now=NOW)
+    second = refresh_tokens(engine, first.refresh_token, "crucible-hub", now=NOW + timedelta(minutes=1))
+    assert access_user(engine, second.access_token, now=NOW + timedelta(minutes=1)) == first.user_unique_id
 
 
 def test_a_just_spent_token_works_again_for_thirty_seconds(engine):

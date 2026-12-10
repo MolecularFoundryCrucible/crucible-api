@@ -1,7 +1,6 @@
 import pytest
 from fastapi import HTTPException
-from sqlmodel import Session, SQLModel, create_engine
-from sqlalchemy.pool import StaticPool
+from sqlmodel import Session
 
 from app.tables import User
 from app.services.users import (
@@ -9,7 +8,6 @@ from app.services.users import (
     sanitize_username_from_email, sanitize_username_from_name,
 )
 from app.models.users import validate_username_format
-from app.tables import UserIdentity
 
 
 class TestValidateUsernameFormat:
@@ -145,10 +143,8 @@ class TestSanitizeUsernameFromEmail:
 
 
 @pytest.fixture
-def session():
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    SQLModel.metadata.create_all(engine, tables=[User.__table__, UserIdentity.__table__])
-    with Session(engine) as s:
+def session(db_engine):
+    with Session(db_engine) as s:
         yield s
 
 

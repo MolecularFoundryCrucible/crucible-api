@@ -1,20 +1,15 @@
-import os
-
 import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import text
 
 from app.cli import db
-
-pytestmark = pytest.mark.skipif(not os.getenv("CRUCIBLE_TEST_PG_URL"), reason="requires isolated test PostgreSQL")
+from tests.pg_fixture import throwaway_database
 
 LAST_41_REVISION = "c4d1e7a9b203"
 
 
 def test_an_upgrade_refused_for_files_without_a_store_stays_where_4_1_can_run():
-    from tests.pg_fixture import throwaway_database
-
     config = Config(str(db.REPO_ROOT / "alembic.ini"))
     with throwaway_database() as engine:
         db._apply_baseline(engine)

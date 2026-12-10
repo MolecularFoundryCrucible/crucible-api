@@ -1,4 +1,3 @@
-import pytest
 from sqlmodel import Session
 
 import app.api.routes.resources as resources_routes
@@ -6,9 +5,6 @@ from app.tables import (
     AccessGroup, Dataset, Instrument, Project, Resource, Sample, ScientificMetadataBinary, User, UserAccessGroupLink,
 )
 from app.auth.permissions import PlatformRole, Principal
-from tests.pg_fixture import PG_URL, throwaway_database
-
-pytestmark = pytest.mark.skipif(not PG_URL, reason="CRUCIBLE_TEST_PG_URL not set")
 
 ADMIN = Principal(user_id="admin", platform_role=PlatformRole.ADMIN)
 
@@ -41,19 +37,14 @@ def _seed(engine):
         session.commit()
 
 
-def test_metadata_search_filters_by_owner_across_record_types(monkeypatch):
-    from app.cli.db import upgrade_database
+def test_metadata_search_filters_by_owner_across_record_types(db_engine):
+    _seed(db_engine)
 
-    with throwaway_database() as engine:
-        upgrade_database(engine)
-        _seed(engine)
-        monkeypatch.setattr(resources_routes, "get_engine", lambda: engine)
+    def search(owner_ref):
+        page = resources_routes.search_resource_metadata_v2(auth_res=ADMIN, q="perovskite", limit=20, affiliation=None, owner_ref=owner_ref)
+        return sorted(item.unique_id for item in page.items)
 
-        def search(owner_ref):
-            page = resources_routes.search_resource_metadata_v2(auth_res=ADMIN, q="perovskite", limit=20, affiliation=None, owner_ref=owner_ref)
-            return sorted(item.unique_id for item in page.items)
-
-        assert search(None) == ["ds-a", "ds-b", "inst-b", "proj-a", "proj-b", "sa-a"]
-        assert search(["alice"]) == ["ds-a", "proj-a", "sa-a"]
-        assert search(["bob", "alice"]) == ["ds-a", "ds-b", "inst-b", "proj-a", "proj-b", "sa-a"]
-        assert search(["nobody"]) == []
+    assert search(None) == ["ds-a", "ds-b", "inst-b", "proj-a", "proj-b", "sa-a"]
+    assert search(["alice"]) == ["ds-a", "proj-a", "sa-a"]
+    assert search(["bob", "alice"]) == ["ds-a", "ds-b", "inst-b", "proj-a", "proj-b", "sa-a"]
+    assert search(["nobody"]) == []

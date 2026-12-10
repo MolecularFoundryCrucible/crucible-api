@@ -54,13 +54,7 @@ from sqlalchemy import create_engine, event, text
 from sqlalchemy.exc import OperationalError
 
 from app.api.main import app
-from app.tables import (
-    User, AccessGroup, UserAccessGroupLink, ResourceACL, Resource, Dataset,
-    AssociatedFile, IngestionRequest, Project, Sample,
-    DeletionRequest, Instrument, AccessGroupJoinRequest, DatasetSampleLink, SampleLink,
-    DatasetLink, UploadSession, DeletionAuditLog, DatasetKeywordLink, Thumbnail,
-    ResourceEmbedding, UserPreferences, UserRecentResource, PostprocessingRun, FileVersion, UserIdentity, AuthEvent, ApiKey, PasswordToken, LocalCredential, LoginCode, DeviceAuthorization, ResourceSettings, Worker, WorkerDeployment, PipelineRegistration,
-)
+from app.tables import User
 from app.auth.authentication import authenticate_user
 from app.auth.permissions import GroupMembership, PlatformRole, Principal, Role
 from app.services.resources import records
@@ -72,20 +66,6 @@ def _username_for_test_users(mapper, connection, user):
     """Tests that do not care about usernames may leave one out; the database requires it."""
     if user.username is None:
         user.username = "u" + uuid4().hex[:20]
-
-
-TEST_TABLES = [
-    User.__table__, AccessGroup.__table__, UserAccessGroupLink.__table__,
-    ResourceACL.__table__, Resource.__table__, Dataset.__table__,
-    AssociatedFile.__table__, IngestionRequest.__table__, Project.__table__,
-    Sample.__table__, DeletionRequest.__table__,
-    Instrument.__table__, AccessGroupJoinRequest.__table__, DatasetSampleLink.__table__,
-    SampleLink.__table__, DatasetLink.__table__, UploadSession.__table__,
-    DeletionAuditLog.__table__, DatasetKeywordLink.__table__, Thumbnail.__table__,
-    ResourceEmbedding.__table__, UserPreferences.__table__, UserRecentResource.__table__, UserIdentity.__table__, AuthEvent.__table__, ApiKey.__table__,
-    PostprocessingRun.__table__, FileVersion.__table__, PasswordToken.__table__, LocalCredential.__table__,
-    LoginCode.__table__, DeviceAuthorization.__table__, ResourceSettings.__table__, Worker.__table__, WorkerDeployment.__table__, PipelineRegistration.__table__,
-]
 
 
 @pytest.fixture

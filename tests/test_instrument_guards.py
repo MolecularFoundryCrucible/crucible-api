@@ -7,8 +7,7 @@ account holds editor and must not be able to decommission it.
 """
 import pytest
 from fastapi import HTTPException
-from sqlmodel import Session, SQLModel, create_engine, select
-from sqlalchemy.pool import StaticPool
+from sqlmodel import Session, select
 
 from app.tables import AccessGroup, Instrument, Resource, ResourceACL, User
 from app.models.instrument import InstrumentUpdate
@@ -20,11 +19,8 @@ TABLES = (AccessGroup, Instrument, Resource, ResourceACL, User)
 
 
 @pytest.fixture
-def session():
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False},
-                           poolclass=StaticPool)
-    SQLModel.metadata.create_all(engine, tables=[m.__table__ for m in TABLES])
-    with Session(engine) as s:
+def session(db_engine):
+    with Session(db_engine) as s:
         s.add(Instrument(unique_id=MFID, instrument_name=NAME, owner="o", location="b67"))
         s.add(Resource(mfid=MFID, resource_type="instrument"))
         s.add(AccessGroup(group_name=NAME))

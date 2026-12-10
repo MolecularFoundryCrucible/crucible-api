@@ -18,7 +18,6 @@ A migration runs before the new code and while the old code still serves.
 
 - Add tables and columns; make new columns nullable or give them a server default.
 - Do not drop or rename what the previous release reads. Remove it in a later release.
-- A new table used by tests goes into `TEST_TABLES` in `tests/conftest.py`.
 
 ## 3. Data changes
 

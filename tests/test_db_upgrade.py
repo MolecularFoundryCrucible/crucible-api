@@ -1,31 +1,20 @@
-import os
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
 import pytest
 from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine, inspect, text
-from sqlalchemy.engine import make_url
 
 from app.cli import db
+from tests.pg_fixture import throwaway_database
 
-PG_URL = os.getenv("CRUCIBLE_TEST_PG_URL")
-needs_pg = pytest.mark.skipif(not PG_URL, reason="requires isolated test PostgreSQL")
 HEAD = ScriptDirectory(str(db.REPO_ROOT / "migrations")).get_current_head()
 
 
 @pytest.fixture
 def empty_db():
-    admin = create_engine(PG_URL, isolation_level="AUTOCOMMIT")
-    name = "crucible_upgrade_" + uuid4().hex[:12]
-    with admin.connect() as connection:
-        connection.execute(text(f'CREATE DATABASE "{name}"'))
-    engine = create_engine(make_url(PG_URL).set(database=name))
-    yield engine
-    engine.dispose()
-    with admin.connect() as connection:
-        connection.execute(text(f'DROP DATABASE "{name}" WITH (FORCE)'))
-    admin.dispose()
+    with throwaway_database() as engine:
+        yield engine
 
 
 def _tables(engine):
@@ -33,7 +22,6 @@ def _tables(engine):
         return set(inspect(connection).get_table_names(schema="public"))
 
 
-@needs_pg
 def test_empty_database_is_initialized_to_head(empty_db):
     assert db.upgrade_database(empty_db) == "initialized"
     with empty_db.connect() as connection:
@@ -44,7 +32,6 @@ def test_empty_database_is_initialized_to_head(empty_db):
         assert connection.execute(text("SHOW search_path")).scalar() == '"$user", public'
 
 
-@needs_pg
 def test_second_run_is_upgrade_noop(empty_db):
     db.upgrade_database(empty_db)
     assert db.upgrade_database(empty_db) == "upgraded"
@@ -52,7 +39,6 @@ def test_second_run_is_upgrade_noop(empty_db):
         assert connection.execute(text("SELECT version_num FROM alembic_version")).scalars().all() == [HEAD]
 
 
-@needs_pg
 def test_tables_without_revision_refused(empty_db):
     with empty_db.begin() as connection:
         connection.execute(text("CREATE TABLE stray (id integer)"))
@@ -61,7 +47,6 @@ def test_tables_without_revision_refused(empty_db):
     assert _tables(empty_db) == {"stray"}
 
 
-@needs_pg
 def test_failure_midway_leaves_database_empty(empty_db, monkeypatch):
     monkeypatch.setattr(db, "BASELINE_REVISION", "x" * 40)
     with pytest.raises(Exception):
@@ -69,14 +54,12 @@ def test_failure_midway_leaves_database_empty(empty_db, monkeypatch):
     assert _tables(empty_db) == set()
 
 
-@needs_pg
 def test_runs_against_given_engine(empty_db, monkeypatch):
     monkeypatch.setenv("DB_SERVER", "nowhere.invalid")
     monkeypatch.setenv("PGDB_PW", "wrong")
     assert db.upgrade_database(empty_db) == "initialized"
 
 
-@needs_pg
 def test_production_guard_refuses_before_changing_anything(empty_db, monkeypatch):
     monkeypatch.setenv("ALEMBIC_PRODUCTION_DATABASE", empty_db.url.database)
     with pytest.raises(RuntimeError, match="production"):
@@ -86,23 +69,20 @@ def test_production_guard_refuses_before_changing_anything(empty_db, monkeypatch
     assert db.upgrade_database(empty_db, production_confirmed=True) == "upgraded"
 
 
-@needs_pg
 def test_empty_guard_name_turns_the_guard_off(empty_db, monkeypatch):
     monkeypatch.setenv("ALEMBIC_PRODUCTION_DATABASE", "")
     assert db.upgrade_database(empty_db) == "initialized"
 
 
-@needs_pg
 def test_concurrent_runs_wait_for_each_other(empty_db):
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = sorted(pool.map(lambda _: db.upgrade_database(empty_db), range(2)))
     assert results == ["initialized", "upgraded"]
 
 
-@needs_pg
 def test_application_user_with_extensions_created_by_an_administrator(empty_db):
     role = "crucible_app_" + uuid4().hex[:8]
-    admin = create_engine(PG_URL, isolation_level="AUTOCOMMIT")
+    admin = empty_db.execution_options(isolation_level="AUTOCOMMIT")
     with admin.connect() as connection:
         connection.execute(text(f"CREATE ROLE {role} LOGIN PASSWORD 'app'"))
         connection.execute(text(f'ALTER DATABASE "{empty_db.url.database}" OWNER TO {role}'))
@@ -116,15 +96,12 @@ def test_application_user_with_extensions_created_by_an_administrator(empty_db):
         app_engine.dispose()
         with admin.connect() as connection:
             connection.execute(text(f'ALTER DATABASE "{empty_db.url.database}" OWNER TO postgres'))
-        with empty_db.begin() as connection:
+        with admin.connect() as connection:
             connection.execute(text(f"DROP OWNED BY {role}"))
-        empty_db.dispose()
         with admin.connect() as connection:
             connection.execute(text(f"DROP ROLE {role}"))
-        admin.dispose()
 
 
-@needs_pg
 def test_command_line_upgrades_the_configured_database(empty_db, use_engine, capsys):
     use_engine(empty_db)
     from app.cli.__main__ import main
@@ -144,7 +121,6 @@ def test_readiness_expects_migration_heads_when_unset(monkeypatch):
     assert misc._expected_schema_revisions() == ["b8f2d6e41c07"]
 
 
-@needs_pg
 def test_a_held_lock_stops_the_upgrade_quickly_and_keeps_earlier_migrations(empty_db, monkeypatch):
     import time
 
@@ -179,7 +155,6 @@ def test_a_held_lock_stops_the_upgrade_quickly_and_keeps_earlier_migrations(empt
         assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == HEAD
 
 
-@needs_pg
 def test_lock_limit_is_not_left_on_pooled_connections_and_empty_means_default(empty_db, monkeypatch):
     monkeypatch.setenv("ALEMBIC_LOCK_TIMEOUT", "")
     db.upgrade_database(empty_db)

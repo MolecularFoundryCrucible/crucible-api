@@ -1,20 +1,14 @@
-import os
 import threading
-import uuid
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from sqlalchemy import create_engine
-from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, SQLModel, select
+from sqlmodel import Session, select
 
 from app import config
 from app.auth import throttle
 from app.auth.password_links import LinkRefused, issue_link, use_link
-from app.tables import (
-    DeviceAuthorization, AccessToken, LoginCode, RefreshToken, TokenFamily, LocalCredential, PasswordToken, User, UserIdentity, AuthEvent,
-)
+from app.tables import PasswordToken, User
 
 NEW = "violet ladder under quiet rain"
 
@@ -27,47 +21,26 @@ def fast_settings(monkeypatch):
     monkeypatch.setattr(throttle, "_slots", None)
 
 
-@pytest.fixture
-def pg_engine():
-    value = os.getenv("HUB_AUTH_TEST_DATABASE_URL")
-    if not value:
-        pytest.skip("HUB_AUTH_TEST_DATABASE_URL requires an isolated local PostgreSQL database")
-    url = make_url(value)
-    if url.host not in {"127.0.0.1", "localhost"} or url.database != "crucible_hub_auth_test":
-        pytest.fail("Use a local database named crucible_hub_auth_test")
-    schema = "password_links_test_" + uuid.uuid4().hex
-    admin = create_engine(value)
-    with admin.begin() as connection:
-        connection.exec_driver_sql(f'CREATE SCHEMA "{schema}"')
-    engine = create_engine(value, pool_size=10, connect_args={"options": f"-csearch_path={schema}"})
-    try:
-        SQLModel.metadata.create_all(engine, tables=[model.__table__ for model in (
-            User, UserIdentity, AuthEvent, LocalCredential, PasswordToken, TokenFamily, RefreshToken, AccessToken, LoginCode, DeviceAuthorization,
-        )])
-        with Session(engine) as session:
-            session.add(User(unique_id="0tmnyhfztdwc1000w2kspzsnh0", username="ada", first_name="A", last_name="B"))
-            session.commit()
-        yield engine
-    finally:
-        engine.dispose()
-        with admin.begin() as connection:
-            connection.exec_driver_sql(f'DROP SCHEMA "{schema}" CASCADE')
-        admin.dispose()
+@pytest.fixture(autouse=True)
+def ada_user(db_engine):
+    with Session(db_engine) as session:
+        session.add(User(unique_id="0tmnyhfztdwc1000w2kspzsnh0", username="ada", first_name="A", last_name="B"))
+        session.commit()
 
 
 def ada(session):
     return session.exec(select(User)).one()
 
 
-def test_two_tabs_cannot_both_use_a_link(pg_engine):
-    with Session(pg_engine) as session, session.begin():
+def test_two_tabs_cannot_both_use_a_link(db_engine):
+    with Session(db_engine) as session, session.begin():
         token, _ = issue_link(session, ada(session), "setup", actor=None)
     barrier = threading.Barrier(2)
 
     def use(password):
         barrier.wait(timeout=10)
         try:
-            with Session(pg_engine) as session, session.begin():
+            with Session(db_engine) as session, session.begin():
                 use_link(session, token, password)
             return True
         except LinkRefused:
@@ -78,27 +51,27 @@ def test_two_tabs_cannot_both_use_a_link(pg_engine):
     assert sorted(results) == [False, True]
 
 
-def test_parallel_issues_leave_one_live_link(pg_engine):
+def test_parallel_issues_leave_one_live_link(db_engine):
     barrier = threading.Barrier(4)
 
     def issue(_):
         barrier.wait(timeout=10)
-        with Session(pg_engine) as session, session.begin():
+        with Session(db_engine) as session, session.begin():
             return issue_link(session, ada(session), "setup", actor=None)[0]
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         tokens = list(pool.map(issue, range(4)))
     assert len(set(tokens)) == 4
-    with Session(pg_engine) as session:
+    with Session(db_engine) as session:
         live = session.exec(select(PasswordToken).where(PasswordToken.consumed_at == None, PasswordToken.voided_at == None)).all()  # noqa: E711
     assert len(live) == 1
 
 
-def test_the_index_refuses_a_second_live_link(pg_engine):
+def test_the_index_refuses_a_second_live_link(db_engine):
     from datetime import datetime, timedelta, timezone
 
     now = datetime.now(timezone.utc)
-    with Session(pg_engine) as session:
+    with Session(db_engine) as session:
         user_id = ada(session).id
         for digest in ("a" * 64, "b" * 64):
             session.add(PasswordToken(token_hash=digest, user_id=user_id, purpose="reset", created_at=now, expires_at=now + timedelta(hours=1)))

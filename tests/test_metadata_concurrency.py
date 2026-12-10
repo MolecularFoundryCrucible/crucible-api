@@ -1,4 +1,5 @@
 import os
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
@@ -110,9 +111,11 @@ def test_deletion_request_and_new_dataset_cannot_both_succeed(use_engine, pg_eng
         project_mfid = project.unique_id
     use_engine(pg_engine)
     original = resources_routes.deletion_summary
+    deletion_holds_lock = threading.Event()
 
     def slow_summary(*args, **kwargs):
         summary = original(*args, **kwargs)
+        deletion_holds_lock.set()
         time.sleep(0.5)
         return summary
     monkeypatch.setattr(resources_routes, "deletion_summary", slow_summary)
@@ -123,7 +126,7 @@ def test_deletion_request_and_new_dataset_cannot_both_succeed(use_engine, pg_eng
         return client.post(f"/resources/{project_mfid}/delete", params={"reason": "x"}).status_code
 
     def create_dataset():
-        time.sleep(0.15)
+        deletion_holds_lock.wait(5)
         response = client.post("/datasets", json={"dataset_name": "late", "project_mfid": project_mfid})
         return response.status_code, response.json().get("detail")
 

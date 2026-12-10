@@ -40,10 +40,14 @@ def lookup_proposals(orcid: str) -> list[str]:
             timeout=MF_PROPOSAL_DB_TIMEOUT,
         )
         response.raise_for_status()
-        payload = response.json()
-    except (requests.RequestException, ValueError) as exc:
+    except requests.RequestException as exc:
         status = getattr(getattr(exc, "response", None), "status_code", None)
         logger.warning("MF proposal lookup failed for %s: %s%s", orcid, type(exc).__name__, f" {status}" if status else "")
+        raise ProposalServiceUnavailable from None
+    try:
+        payload = response.json()
+    except ValueError:
+        logger.warning("MF proposal lookup for %s returned no JSON: content type %s, %d bytes", orcid, response.headers.get("Content-Type") or "none", len(response.content))
         raise ProposalServiceUnavailable from None
 
     if not isinstance(payload, list) or any(not isinstance(item, dict) for item in payload):

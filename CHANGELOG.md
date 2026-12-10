@@ -5,6 +5,7 @@
 ### Changed
 
 - Passwords need 8 characters by default, down from 15, and `CRUCIBLE_AUTH_PASSWORD_MIN_LENGTH` can be set from 8 (was 12); the common-password list now also refuses the 100,000 most common passwords of 8 to 11 characters.
+- A proposal lookup answered with something other than JSON logs the answer's content type and size.
 
 ### Added
 

@@ -111,11 +111,15 @@ def _seed_sortable_datasets(db_engine, group_id):
         ("sort-a", None, "2026-01-05T00:00:00+00:00", "2026-03-01T00:00:00+00:00"),
     ]
     with Session(db_engine) as session:
-        for unique_id, name, created, updated in rows:
+        # Written in time order: on PostgreSQL a trigger stamps both times with the time of the write.
+        for unique_id, name, created, updated in sorted(rows, key=lambda row: row[2]):
             session.add(Dataset(unique_id=unique_id, dataset_name=name, owner_orcid=ALICE, owner_user_id=user_id_or_none(session, ALICE)))
             session.add(Resource(mfid=unique_id, resource_type="dataset", creation_time=_dt(created), modification_time=_dt(updated)))
             session.add(ResourceACL(mfid=unique_id, accessgroup_id=group_id, read=True, write=True, permission=Role.OWNER.db_value))
-        session.commit()
+            session.commit()
+        for unique_id, _, _, updated in sorted(rows, key=lambda row: row[3]):
+            session.exec(update(Resource).where(Resource.mfid == unique_id).values(modification_time=_dt(updated)))
+            session.commit()
         session.exec(update(Dataset).where(Dataset.unique_id == "sort-a").values(dataset_name=None))
         session.commit()
 

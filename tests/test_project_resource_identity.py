@@ -4,6 +4,7 @@ from datetime import datetime
 from sqlmodel import Session
 
 from app.api.routes.projects import read_project
+from app.auth.common import as_utc
 from app.tables import Project, Resource, User
 from app.models.query_params import ProjectDetailQuery
 from app.auth.permissions import Principal
@@ -35,6 +36,8 @@ def test_project_response_loads_resource_by_project_mfid(db_engine):
             modification_time=datetime.fromisoformat("2026-08-31T13:00:00+00:00"),
         ))
         session.commit()
+        stored = session.get(Resource, project_mfid)
+        creation_time, modification_time = as_utc(stored.creation_time), as_utc(stored.modification_time)
 
     result = read_project(
         project_ref=project_mfid,
@@ -43,8 +46,7 @@ def test_project_response_loads_resource_by_project_mfid(db_engine):
         params=ProjectDetailQuery(),
     )
 
-    assert result.creation_time == datetime.fromisoformat("2026-08-31T12:00:00+00:00")
-    assert result.modification_time == datetime.fromisoformat("2026-08-31T13:00:00+00:00")
+    assert (result.creation_time, result.modification_time) == (creation_time, modification_time)
     serialized = result.model_dump(mode="json")
-    assert serialized["creation_time"] == "2026-08-31T12:00:00.000000Z"
-    assert serialized["modification_time"] == "2026-08-31T13:00:00.000000Z"
+    assert serialized["creation_time"] == creation_time.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    assert serialized["modification_time"] == modification_time.strftime("%Y-%m-%dT%H:%M:%S.%fZ")

@@ -11,6 +11,8 @@
 ### Changed
 
 - Search queries may be 1 or 2 characters long (`/datasets/search`, `/samples/search`, `/projects/search`, `/users/search`, `/instruments/search` and the `q` filter of `/service_accounts`), so two-letter names such as "Wu" are found; the minimum was 3.
+- `/users/search` finds disabled accounts only for administrators in elevated mode, and its results carry `disabled_at`.
+- `/resources/metadata/search` accepts queries of 1 or 2 characters, refuses more than 200 characters or 10 terms like the other searches, and orders results of equal rank by MFID, so pages are stable.
 - Name searches match the start of a name through its trigram index, so dataset searches of 3 or more characters no longer read the whole table.
 - Passwords need 8 characters by default, down from 15, and `CRUCIBLE_AUTH_PASSWORD_MIN_LENGTH` can be set from 8 (was 12); the common-password list now also refuses the 100,000 most common passwords of 8 to 11 characters.
 - A proposal lookup answered with something other than JSON logs the answer's content type and size.

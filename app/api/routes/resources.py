@@ -31,6 +31,7 @@ from app.models.resource import (
 from app.models.samples import SampleResponse
 from app.models.users import UserPublicRead
 from app.models.search import ResourceSearchResult
+from app.utils.search_utils import MAX_SEARCH_QUERY_LENGTH, SEARCH_QUERY_LIMIT_DESCRIPTION, normalize_search_query
 from app.models.pagination import PaginatedResponse
 from app.models.query_params import (
     OWNER_REF_DESCRIPTION, OWNER_REF_MAX, RESOURCE_AFFILIATION_DESCRIPTION, ResourceAffiliation, ResourceDetailQuery,
@@ -271,7 +272,11 @@ def _metadata_owned_by_any(session, refs):
 @router.get("/resources/metadata/search", response_model=PaginatedResponse[ResourceSearchResult])
 def search_resource_metadata_v2(
     auth_res: Annotated[Principal, Depends(authorize_user)],
-    q: str = Query(min_length=3, description="Full-text search against scientific metadata content."),
+    q: str = Query(
+        min_length=1,
+        max_length=MAX_SEARCH_QUERY_LENGTH,
+        description=f"Full-text search against scientific metadata content. {SEARCH_QUERY_LIMIT_DESCRIPTION}",
+    ),
     limit: int = Query(default=20, ge=1, le=50),
     affiliation: Optional[List[ResourceAffiliation]] = Query(
         default=None,
@@ -286,7 +291,8 @@ def search_resource_metadata_v2(
     Returns a unified structure compatible with other search endpoints, including scientific_metadata.
     """
 
-    search_query = func.plainto_tsquery('english', q)
+    normalized_q, _ = normalize_search_query(q)
+    search_query = func.plainto_tsquery('english', normalized_q)
     metadata_vector = func.to_tsvector(
         'english',
         func.jsonb_path_query_array(ScientificMetadataBinary.scientific_metadata, text("'$[*]'")).cast(Text)
@@ -314,7 +320,7 @@ def search_resource_metadata_v2(
                 ) if affiliation else true(),
                 _metadata_owned_by_any(session, owner_ref) if owner_ref else true(),
             ))
-            .order_by(desc("rank"))
+            .order_by(desc("rank"), ScientificMetadataBinary.unique_id.desc())
             .limit(limit)
         ).all()
 

@@ -44,7 +44,7 @@ from app.services.resources.projects import project_fields, project_leads, resol
 from app.models.pagination import PaginatedResponse
 from app.services.resources.pagination import execute_resource_page, prepare_resource_pagination
 from app.api.routes.projects import PROJECT_PAGINATION
-from app.models.users import UserCreate, UserPublicRead, UserRead, UserUpdate
+from app.models.users import UserCreate, UserPublicRead, UserRead, UserSearchResult, UserUpdate
 from app.models.projects import ProjectWithLead
 from app.models.access import EffectiveAccess, EffectiveResourceAccessRead
 from app.models.query_params import SortDirection, UserListQuery, UserProjectListQuery, UserSearchField, UserSort
@@ -366,7 +366,7 @@ def resolve_users(
         return results
 
 
-@router.get("/users/search", response_model=PaginatedResponse[UserPublicRead])
+@router.get("/users/search", response_model=PaginatedResponse[UserSearchResult])
 def search_users(
     auth_res: Annotated[Principal, Depends(authorize_user)],
     q: str = Query(
@@ -386,10 +386,12 @@ def search_users(
     '''
     Search users by username, first name, or last name, ordered by match quality.
     Returns public profiles only (no email) in the shared paginated envelope.
-    Maximum results: 50.
+    Disabled accounts are found only by administrators in elevated mode. Maximum results: 50.
     '''
     with Session(get_engine()) as session:
         query = select(User).where(User.pending_at == None)  # noqa: E711
+        if not auth_res.is_platform_admin:
+            query = query.where(User.disabled_at == None)  # noqa: E711
         if is_service_account is not None:
             query = query.where(User.is_service_account == is_service_account)
         results = session.exec(name_search(session, query, NAME_SEARCHES["user"], q, limit)).all()

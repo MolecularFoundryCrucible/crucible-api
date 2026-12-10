@@ -17,6 +17,19 @@ def get_mfid_value():
     return(x)
 
 
+def _postgres_enum(name: str, *labels: str):
+    """A column that is a Postgres enum, declared as one so that a flush inserting several rows of a
+    table with a generated id casts each value to the enum; as plain VARCHAR, Postgres refuses that
+    batched insert. Other databases store text."""
+    return String().with_variant(postgresql.ENUM(*labels, name=name), "postgresql")
+
+
+ACCESS_GROUP_TYPE = _postgres_enum("access_group_type", "identity", "project", "instrument", "custom", "system", "instrument_member")
+PLATFORM_ROLE = _postgres_enum("platform_role", "none", "contributor", "support", "admin")
+RESOURCE_ROLE = _postgres_enum("resource_role", "viewer", "contributor", "editor", "admin", "owner")
+LINK_RELATIONSHIP_TYPE = _postgres_enum("link_relationship_type", "is_derived_from", "is_part_of")
+
+
 class DatasetKeywordLink(SQLModel, table=True):
     keyword_id: Optional[int] = Field(
         default=None, foreign_key="keyword.id", primary_key=True,
@@ -71,9 +84,9 @@ class AssociatedFile(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     mfid: str = Field(default_factory=get_mfid_value, unique=True, index=True)
     filename: str                        # path within the dataset; a canonical relative path for catalog-only files
-    storage_path: Optional[str] = None  # {bucket}/{key} for a stored file; a free-form location for a catalog-only one
-    storage_backend: str = Field(default="gcs")  # "gcs" on every stored file (responses show the store's type instead, and ck_associatedfile_stored_has_store relies on it); a free-text label on catalog-only ones
-    access_note: Optional[str] = None    # how to access a catalog-only file, which has no self-service path
+    storage_path: Optional[str] = Field(default=None, sa_type=Text)  # {bucket}/{key} for a stored file; a free-form location for a catalog-only one
+    storage_backend: str = Field(default="gcs", sa_type=Text)  # "gcs" on every stored file (responses show the store's type instead, and ck_associatedfile_stored_has_store relies on it); a free-text label on catalog-only ones
+    access_note: Optional[str] = Field(default=None, sa_type=Text)    # how to access a catalog-only file, which has no self-service path
     size: int = Field(sa_column=Column(BigInteger()))
     sha256_hash: str
     storage_version: Optional[str] = Field(default=None, sa_column=Column("storage_generation", String))  # the column keeps its earlier name
@@ -101,7 +114,7 @@ class DatasetLink(SQLModel, table = True):
     parent_dataset_id: Optional[int] = Field(
         default=None, foreign_key="dataset.id", primary_key=True, index = True
     )
-    relationship_type: Optional[str] = Field(default=None, index=True)
+    relationship_type: Optional[str] = Field(default=None, index=True, sa_type=LINK_RELATIONSHIP_TYPE)
 
 
 class DatasetSampleLink(SQLModel, table=True):
@@ -120,7 +133,7 @@ class SampleLink(SQLModel, table=True):
     parent_sample_id: Optional[int] = Field(
         default=None, foreign_key="sample.id", primary_key=True, index=True
     )
-    relationship_type: Optional[str] = Field(default=None, index=True)
+    relationship_type: Optional[str] = Field(default=None, index=True, sa_type=LINK_RELATIONSHIP_TYPE)
 
 # date_created >> timestamp : this is the user defined date when the sample was created (can be null)
 class Sample(SQLModel, table = True):
@@ -218,7 +231,7 @@ class ResourceACL(SQLModel, table=True):
         ),
     )
 
-    mfid: str = Field(foreign_key="idtype.mfid", primary_key=True, index=True)
+    mfid: str = Field(foreign_key="idtype.mfid", primary_key=True, index=True, sa_type=Text)
     accessgroup_id: Optional[int] = Field(
         default=None, foreign_key="accessgroup.id", primary_key=True
     )
@@ -229,7 +242,7 @@ class ResourceACL(SQLModel, table=True):
     # resource_role, shared with that column. Converted with
     # Role.from_db on read. read/write stay until phase 5 — see
     # docs/permissions.md.
-    permission: str
+    permission: str = Field(sa_type=RESOURCE_ROLE)
 
     accessgroup: "AccessGroup" = Relationship(back_populates="acl")
 
@@ -251,19 +264,7 @@ class UserAccessGroupLink(SQLModel, table=True):
         default=None, foreign_key="accessgroup.id", primary_key=True
     )
     # Standing in the group, not a grant. Postgres enum resource_role.
-    role: str
-
-
-def _postgres_enum(name: str, *labels: str):
-    """A column that is a Postgres enum, declared as one so that a flush inserting several rows of a
-    table with a generated id casts each value to the enum; as plain VARCHAR, Postgres refuses that
-    batched insert. Other databases store text."""
-    return String().with_variant(postgresql.ENUM(*labels, name=name), "postgresql")
-
-
-ACCESS_GROUP_TYPE = _postgres_enum("access_group_type", "identity", "project", "instrument", "custom", "system", "instrument_member")
-PLATFORM_ROLE = _postgres_enum("platform_role", "none", "contributor", "support", "admin")
-RESOURCE_ROLE = _postgres_enum("resource_role", "viewer", "contributor", "editor", "admin", "owner")
+    role: str = Field(sa_type=RESOURCE_ROLE)
 
 
 class AccessGroup(SQLModel, table=True):
@@ -278,16 +279,18 @@ class User(SQLModel, table=True):
     __table_args__ = (
         Index("ux_user_email_lower", func.lower(text("email")), unique=True, postgresql_where=text("email IS NOT NULL")),
         Index("ix_user_username", "username", unique=True, postgresql_where=text("username IS NOT NULL")),
+        Index("ix_user_pending_at", "pending_at", postgresql_where=text("pending_at IS NOT NULL")),
+        UniqueConstraint("email", name="uq_user_email"),
     )
     id: Optional[int] = Field(default=None, primary_key=True)
     first_name: str
     last_name: str
     email: Optional[str]
-    unique_id: str = Field(sa_column=Column("orcid", String, index=True, unique=True))
+    unique_id: str = Field(sa_column=Column("orcid", String, nullable=False, index=True, unique=True))
     is_service_account: Optional[bool] = Field(default=False)
     username: str = Field(max_length=32)
     # Platform-wide bypass, deliberately not a group. Postgres enum platform_role.
-    platform_role: Optional[str] = Field(default="none", sa_type=PLATFORM_ROLE)
+    platform_role: str = Field(default="none", sa_type=PLATFORM_ROLE)
     last_active_at: Optional[datetime] = Field(default=None, sa_column=Column(DateTime(timezone=True), index=True))
     disabled_at: Optional[datetime] = Field(default=None, sa_type=DateTime(timezone=True))
     pending_at: Optional[datetime] = Field(default=None, sa_type=DateTime(timezone=True))
@@ -631,7 +634,8 @@ class ScientificMetadataBinary(SQLModel, table = True):
 
 class Resource(SQLModel, table=True):
     __tablename__ = "idtype"
-    mfid: str = Field(default=None, primary_key=True, index=True)
+    __table_args__ = (Index("ix_idtype_unique_id", "mfid"),)
+    mfid: str = Field(default=None, primary_key=True)
     resource_type: str = Field(default=None)
     creation_time: Optional[datetime] = Field(
         default_factory=get_utc_datetime,
@@ -717,38 +721,41 @@ class AccessGroupJoinRequest(SQLModel, table=True):
             postgresql_where=text("status = 'pending'"),
         ),
         Index("ix_agjr_group_status_time", "accessgroup_id", "status", "request_time"),
+        Index("ix_agjr_accessgroup_id", "accessgroup_id"),
+        Index("ix_agjr_requester_id", "requester_id"),
+        Index("ix_agjr_status", "status"),
         CheckConstraint("status IN ('pending', 'approved', 'rejected', 'withdrawn')", name="ck_agjr_status"),
         CheckConstraint("length(reason) <= 2000", name="ck_agjr_reason_length"),
         CheckConstraint("length(reviewer_notes) <= 2000", name="ck_agjr_reviewer_notes_length"),
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
-    accessgroup_id: int = Field(foreign_key="accessgroup.id", index=True)
-    requester_id: str = Field(foreign_key="user.orcid", index=True)
+    accessgroup_id: int = Field(foreign_key="accessgroup.id")
+    requester_id: str = Field(foreign_key="user.orcid", sa_type=Text)
     requester_user_id: Optional[int] = Field(default=None, foreign_key="user.id", index=True)
-    reason: Optional[str] = Field(default=None)
-    status: str = Field(default="pending", index=True)
+    reason: Optional[str] = Field(default=None, sa_type=Text)
+    status: str = Field(default="pending", sa_type=Text)
     request_time: datetime = Field(default_factory=get_utc_datetime, sa_column=Column(DateTime(timezone=True), nullable=False))
     review_time: Optional[datetime] = Field(default=None, sa_type=DateTime(timezone=True))
-    reviewer_id: Optional[str] = Field(default=None, foreign_key="user.orcid")
+    reviewer_id: Optional[str] = Field(default=None, foreign_key="user.orcid", sa_type=Text)
     reviewer_user_id: Optional[int] = Field(default=None, foreign_key="user.id", index=True)
-    reviewer_notes: Optional[str] = Field(default=None)
+    reviewer_notes: Optional[str] = Field(default=None, sa_type=Text)
     granted_role: Optional[str] = Field(default=None, sa_type=RESOURCE_ROLE)
 
 
 class DeletionAuditLog(SQLModel, table=True):
     """Permanent record of every approved hard-deletion. Survives after the resource is gone."""
     id: Optional[int] = Field(default=None, primary_key=True)
-    resource_id: str = Field(index=True)       # no FK — the resource row will be deleted
-    resource_type: Optional[str] = Field(default=None)
-    resource_name: Optional[str] = Field(default=None)
-    requester_id: str = Field(index=True)
+    resource_id: str = Field(index=True, sa_type=Text)       # no FK — the resource row will be deleted
+    resource_type: Optional[str] = Field(default=None, sa_type=Text)
+    resource_name: Optional[str] = Field(default=None, sa_type=Text)
+    requester_id: str = Field(index=True, sa_type=Text)
     requester_user_id: Optional[int] = Field(default=None, foreign_key="user.id", index=True)
-    reason: Optional[str] = Field(default=None)
+    reason: Optional[str] = Field(default=None, sa_type=Text)
     request_time: Optional[datetime] = Field(default=None, sa_type=DateTime(timezone=True))
-    reviewer_id: str = Field(index=True)
+    reviewer_id: str = Field(index=True, sa_type=Text)
     reviewer_user_id: Optional[int] = Field(default=None, foreign_key="user.id", index=True)
-    reviewer_notes: Optional[str] = Field(default=None)
+    reviewer_notes: Optional[str] = Field(default=None, sa_type=Text)
     review_time: Optional[datetime] = Field(default=None, sa_type=DateTime(timezone=True))
     deleted_at: datetime = Field(sa_column=Column(DateTime(timezone=True), nullable=False, index=True))  # set by the API at deletion time
     project_id: Optional[str] = Field(default=None, index=True)
@@ -764,7 +771,7 @@ class Instrument(SQLModel, table=True):
     )
 
     id: int = Field(default=None, primary_key=True)
-    unique_id: Optional[str] = Field(default_factory=get_mfid_value, index=True, unique=True)
+    unique_id: str = Field(default_factory=get_mfid_value, index=True, unique=True)
     instrument_id: Optional[str] = Field(default=None)
     other_id: Optional[str]
     other_id_source: Optional[str]
@@ -779,7 +786,7 @@ class Instrument(SQLModel, table=True):
     # Instruments are not deleted; status tracks lifecycle. Changed through
     # POST /instruments/{id}/status, not PATCH — it is a lifecycle transition
     # with a higher bar than a metadata edit.
-    status: Optional[str] = Field(default="active")
+    status: str = Field(default="active")
     last_activity_at: Optional[datetime] = Field(default=None, sa_column=Column(DateTime(timezone=True), index=True))
 
 
@@ -790,7 +797,7 @@ class IngestionRequest(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     dataset_mfid: Optional[str] = Field(default=None, foreign_key="dataset.unique_id", index=True)
     file_mfid: Optional[str] = Field(default=None, foreign_key="associatedfile.mfid", index=True)
-    file_to_upload: Optional[str] = None
+    file_to_upload: str
     ingestion_githash: Optional[str] = None
     ingestion_class: Optional[str] = None
     time_created: Optional[datetime] = Field(default=None, sa_type=DateTime(timezone=True))
@@ -884,13 +891,14 @@ class UploadSession(SQLModel, table=True):
         CheckConstraint("protocol IS NULL OR (protocol = 'gcs_xml_v1' AND state IS NOT NULL AND state IN ('initiating', 'uploading', 'finalizing', 'verifying', 'completed', 'aborting', 'aborted', 'expired', 'failed'))", name="ck_upload_session_protocol_state"),
         CheckConstraint("part_size IS NULL OR part_size > 0", name="ck_upload_session_part_size"),
         CheckConstraint("part_count IS NULL OR (part_count BETWEEN 1 AND 10000)", name="ck_upload_session_part_count"),
+        UniqueConstraint("upload_id", name="upload_sessions_upload_id_key"),
     )
     id: Optional[int] = Field(default=None, primary_key=True)
-    upload_id: str = Field(default_factory=get_mfid_value, index=True, unique=True)
-    dataset_mfid: str
+    upload_id: str = Field(default_factory=get_mfid_value, sa_type=Text)
+    dataset_mfid: str = Field(sa_type=Text)
     object_key: str = Field(sa_column=Column("gcs_path", Text, nullable=False))
-    associated_file_name: str   # relative filename within the dataset: "{safe_filename}"
-    owner_user_id: str
+    associated_file_name: str = Field(sa_type=Text)   # relative filename within the dataset: "{safe_filename}"
+    owner_user_id: str = Field(sa_type=Text)
     user_id: Optional[int] = Field(default=None, foreign_key="user.id", index=True)
     expires_at: datetime = Field(sa_column=Column(DateTime(timezone=True), nullable=False))
     size: Optional[int] = Field(default=None, sa_column=Column(BigInteger()))

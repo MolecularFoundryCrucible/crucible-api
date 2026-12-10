@@ -20,4 +20,4 @@ def test_fields_keep_their_names(model, field):
 
 
 def test_ingestion_request_validates_by_field_name():
-    assert IngestionRequest.model_validate({"dataset_mfid": "ds"}).dataset_mfid == "ds"
+    assert IngestionRequest.model_validate({"dataset_mfid": "ds", "file_to_upload": "ds/a.txt"}).dataset_mfid == "ds"

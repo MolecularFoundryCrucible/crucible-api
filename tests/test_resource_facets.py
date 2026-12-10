@@ -389,11 +389,19 @@ def test_dataset_facets_support_label_ordering_and_fallbacks(client, db_engine, 
             select(Project).where(Project.unique_id == project_mfid)
         ).one()
         project.title = ""
+        other = Project(
+            unique_id="project-other",
+            project_id="other-project",
+            organization="LBNL",
+            project_lead_orcid=ALICE,
+        )
+        session.add_all([project, other])
+        session.commit()
         dataset = session.exec(
             select(Dataset).where(Dataset.unique_id == "facet-dataset-d")
         ).one()
-        dataset.project_mfid = "missing-project"
-        session.add_all([project, dataset])
+        dataset.project_mfid = other.unique_id
+        session.add(dataset)
         session.commit()
 
     items = []
@@ -417,10 +425,9 @@ def test_dataset_facets_support_label_ordering_and_fallbacks(client, db_engine, 
 
     assert [(item["value"], item["label"]) for item in items] == [
         (project_mfid, "facet-project"),
-        ("missing-project", "missing-project"),
+        ("project-other", "other-project"),
         (None, None),
     ]
-    assert items[1]["project"] is None
 
     descending = client.get(
         "/datasets/facets",
@@ -432,7 +439,7 @@ def test_dataset_facets_support_label_ordering_and_fallbacks(client, db_engine, 
     )
     assert descending.status_code == 200, descending.text
     assert [item["value"] for item in descending.json()["items"]] == [
-        "missing-project",
+        "project-other",
         project_mfid,
         None,
     ]

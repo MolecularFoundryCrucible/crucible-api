@@ -26,6 +26,7 @@ def me(client, db_engine, auth_as):
         session.add(AccessGroup(id=1, group_name="test_group"))
         session.add(User(first_name="Me", last_name="Caller", email="me@example.org", unique_id=ME, username="caller"))
         session.add(User(first_name="Ot", last_name="Her", email="other@example.org", unique_id=OTHER, username="other"))
+        session.flush()
         for mfid in ("ds1", "ds2", "ds3", "pending"):
             _resource(session, mfid, "dataset", dataset_name=mfid)
         _resource(session, "hidden", "dataset", readable=False, dataset_name="hidden")

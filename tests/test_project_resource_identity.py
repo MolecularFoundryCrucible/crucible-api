@@ -18,6 +18,7 @@ def test_project_response_loads_resource_by_project_mfid(db_engine):
             email="owner@example.org",
             unique_id=owner_id,
         ))
+        session.flush()
         project = Project(
             project_id="resource-identity",
             organization="LBNL",

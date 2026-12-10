@@ -14,6 +14,7 @@ from app.tables import (
     ResourceACL,
     Sample,
     SampleLink,
+    User,
 )
 from app.auth.permissions import GroupMembership, PlatformRole, Principal, Role
 
@@ -22,6 +23,8 @@ def _setup(db_engine):
     with Session(db_engine) as session:
         reader_group = AccessGroup(group_name="graph-readers")
         private_group = AccessGroup(group_name="graph-private")
+        session.add(User(first_name="Graph", last_name="User", unique_id="graph-user"))
+        session.flush()
         project = Project(
             unique_id="0tkvpezyr5w3b000stgq42knzr",
             project_id="project-graph-slug",

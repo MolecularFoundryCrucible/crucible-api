@@ -23,6 +23,7 @@ def world(db_engine):
                                    (ALICE, "Alice", "Zeta"), (BOB, "Bob", "Alpha"), (STRANGER, "Stan", "Ger")):
             people[orcid] = User(first_name=first, last_name=last, email=None, unique_id=orcid, username=first.lower())
             session.add(people[orcid])
+        session.flush()
         groups = {}
         for slug, title in (("films", "Thin films"), ("bulk", "Bulk crystals")):
             project = Project(project_id=slug, title=title, organization="MF", project_lead_orcid=OWNER)

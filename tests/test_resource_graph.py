@@ -14,6 +14,7 @@ from app.tables import (
     ResourceACL,
     Sample,
     SampleLink,
+    User,
 )
 from app.models.query_params import ResourceGraphQuery
 from app.models.resource_graph import (
@@ -30,6 +31,8 @@ def _setup(db_engine):
     with Session(db_engine) as session:
         reader_group = AccessGroup(group_name="resource-graph-readers")
         private_group = AccessGroup(group_name="resource-graph-private")
+        session.add(User(first_name="Graph", last_name="User", unique_id="graph-user"))
+        session.flush()
         project = Project(
             unique_id="0tm5hcgs6knza000zgnh65r6v8",
             project_id="resource-graph-project",

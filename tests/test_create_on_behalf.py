@@ -27,6 +27,9 @@ def _user(session, orcid):
 
 
 def _project_with_group(session, proj_id, lead_orcid):
+    if session.exec(select(User).where(User.unique_id == lead_orcid)).first() is None:
+        session.add(User(first_name="L", last_name=lead_orcid[-4:], unique_id=lead_orcid))
+        session.flush()
     proj = Project(project_id=proj_id, organization="LBNL", project_lead_orcid=lead_orcid)
     session.add(proj)
     session.commit()

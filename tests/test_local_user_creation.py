@@ -52,6 +52,8 @@ def test_user_schemas_reject_service_account_mutation():
 def _projects(db_engine):
     from app.tables import DeletionRequest, Project
     with Session(db_engine) as session:
+        session.add(User(first_name="L", last_name="Ead", unique_id="lead"))
+        session.flush()
         mfids = {}
         for slug in ("myproj", "doomed", "selfmade"):
             project = Project(project_id=slug, organization="MF", project_lead_orcid="lead", proposal_sync=slug != "selfmade")

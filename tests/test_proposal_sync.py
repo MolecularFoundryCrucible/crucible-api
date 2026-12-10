@@ -53,6 +53,9 @@ def person(db_engine, unique_id=ORCID, linked=None, **fields):
 def project(db_engine, project_id="MF-1", group=True, pending=False, proposal_sync=True):
     unique_id = project_id.lower().replace("-", "x").ljust(26, "0")
     with Session(db_engine) as session, session.begin():
+        if session.exec(select(User).where(User.unique_id == "lead")).first() is None:
+            session.add(User(first_name="L", last_name="Ead", unique_id="lead"))
+            session.flush()
         session.add(Project(project_id=project_id, unique_id=unique_id, organization="MF", project_lead_orcid="lead", proposal_sync=proposal_sync))
         if group:
             session.add(AccessGroup(group_name=unique_id, group_type="project"))

@@ -22,6 +22,7 @@ def _setup(db_engine, lead_orcid="0000-0001", member_orcid="0000-0002"):
         requester = User(first_name="B", last_name="Req", email="req@x.com", unique_id=member_orcid)
         session.add(lead)
         session.add(requester)
+        session.flush()
         proj = Project(project_id="proj_x", organization="LBNL", project_lead_orcid=lead_orcid)
         session.add(proj)
         session.commit()

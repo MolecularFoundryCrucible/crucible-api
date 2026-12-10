@@ -5,9 +5,11 @@ from app.auth.permissions import AccessGroupType, Role
 
 
 def _user(session, orcid):
-    u = User(first_name="T", last_name=orcid[-4:], email=f"{orcid}@x.com", unique_id=orcid)
-    session.add(u)
-    session.commit()
+    u = session.exec(select(User).where(User.unique_id == orcid)).first()
+    if u is None:
+        u = User(first_name="T", last_name=orcid[-4:], email=f"{orcid}@x.com", unique_id=orcid)
+        session.add(u)
+        session.commit()
     session.refresh(u)
     return u
 
@@ -121,6 +123,7 @@ def test_unknown_target_project_404s(client, db_engine, auth_as):
 
 def _share(db_engine, project_id, permission="viewer"):
     with Session(db_engine) as session:
+        _user(session, "0000-0031")
         project = Project(project_id=project_id, organization="LBNL", project_lead_orcid="0000-0031")
         session.add(project)
         session.commit()

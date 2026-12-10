@@ -18,6 +18,7 @@ from app.tables import (
     ResourceACL,
     Sample,
     SampleLink,
+    User,
 )
 from app.auth.permissions import Role
 
@@ -33,6 +34,8 @@ def _setup(db_engine):
     """
     with Session(db_engine) as session:
         group = AccessGroup(group_name=GROUP_NAME)
+        session.add(User(first_name="Link", last_name="Type", unique_id=USER))
+        session.flush()
         project = Project(
             project_id="link-type-project",
             organization="LBNL",

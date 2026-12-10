@@ -28,26 +28,16 @@ def _normalize(diff):
 
 
 KNOWN_DRIFT = {
-    ("remove_column", "dataset", "instrument_id"),
-    ("remove_column", "dataset", "instrument_name"),
-    ("remove_column", "dataset", "project_id"),
-    ("remove_column", "dataset", "sha256_hash_file_to_upload"),
-    ("remove_column", "project", "project_lead_name"),
-    ("remove_column", "sample", "project_id"),
     ("remove_index", "dataset", "idx_dataset_name_trgm"),
-    ("remove_index", "dataset", "ix_dataset_instrument_id"),
-    ("remove_index", "dataset", "ix_dataset_project_id"),
     ("remove_index", "instrument", "idx_instrument_mfr_trgm"),
     ("remove_index", "instrument", "idx_instrument_name_trgm"),
     ("remove_index", "instrument", "idx_instrument_type_trgm"),
     ("remove_index", "project", "idx_project_id_trgm"),
     ("remove_index", "project", "idx_project_title_trgm"),
     ("remove_index", "sample", "idx_sample_name_trgm"),
-    ("remove_index", "sample", "ix_sample_project_id"),
     ("remove_index", "user", "idx_user_firstname_trgm"),
     ("remove_index", "user", "idx_user_lastname_trgm"),
     ("remove_index", "user", "idx_user_username_trgm"),
-    ("remove_table", "userprojectlink", ""),
 }
 
 

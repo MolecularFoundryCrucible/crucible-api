@@ -33,7 +33,6 @@ def offers(session: Session, kind: str) -> dict[str, Offer]:
 
     def add(capability, declared_at, last_seen_at, buckets, deployment=None, scales_to_zero=False, running=False):
         offer = found.setdefault(capability["name"], Offer(name=capability["name"]))
-        declared_at, last_seen_at = declared_at, last_seen_at
         if offer.declared_at is None or declared_at >= offer.declared_at:
             offer.description, offer.file_extensions, offer.declared_at = capability.get("description"), list(capability.get("file_extensions") or []), declared_at
         if deployment is not None and deployment not in offer.deployments:

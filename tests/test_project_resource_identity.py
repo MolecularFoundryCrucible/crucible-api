@@ -33,11 +33,14 @@ def test_project_response_loads_resource_by_project_mfid(db_engine):
             mfid=project_mfid,
             resource_type="project",
             creation_time=datetime.fromisoformat("2026-08-31T12:00:00+00:00"),
-            modification_time=datetime.fromisoformat("2026-08-31T13:00:00+00:00"),
+            modification_time=datetime.fromisoformat("2026-08-31T12:00:00+00:00"),
         ))
         session.commit()
         stored = session.get(Resource, project_mfid)
+        stored.modification_time = datetime.fromisoformat("2026-08-31T13:00:00+00:00")
+        session.commit()
         creation_time, modification_time = as_utc(stored.creation_time), as_utc(stored.modification_time)
+        assert creation_time < modification_time
 
     result = read_project(
         project_ref=project_mfid,

@@ -13,12 +13,18 @@ from app.utils.general import get_utc_datetime, get_utc_isoformat
 
 
 # PostgreSQL's own default names, so constraints the database named itself match their declarations.
+# PostgreSQL truncates names to 63 characters; name a constraint explicitly where this pattern would exceed that.
 SQLModel.metadata.naming_convention = {
-    "ix": "ix_%(column_0_label)s",
-    "uq": "%(table_name)s_%(column_0_name)s_key",
-    "fk": "%(table_name)s_%(column_0_name)s_fkey",
+    "ix": "ix_%(column_0_N_label)s",
+    "uq": "%(table_name)s_%(column_0_N_name)s_key",
+    "fk": "%(table_name)s_%(column_0_N_name)s_fkey",
     "pk": "%(table_name)s_pkey",
 }
+
+
+def trigram_index(name: str, column: str) -> Index:
+    """The GIN index pg_trgm needs for a column the name searches match by similarity."""
+    return Index(name, column, postgresql_using="gin", postgresql_ops={column: "gin_trgm_ops"})
 
 
 def get_mfid_value():
@@ -148,6 +154,8 @@ class SampleLink(SQLModel, table=True):
 
 # date_created >> timestamp : this is the user defined date when the sample was created (can be null)
 class Sample(SQLModel, table = True):
+    __table_args__ = (trigram_index("idx_sample_name_trgm", "sample_name"),)
+
     id: Optional[int] = Field(default = None, primary_key = True)
     unique_id: str = Field(default_factory= get_mfid_value, index = True, unique = True)
     sample_name: str = Field(default = None) 
@@ -186,6 +194,8 @@ class Sample(SQLModel, table = True):
 
 # previous creation_time >> timestamp : this is the user defined date when the dataset was created (can be null)
 class Dataset(SQLModel, table=True):
+    __table_args__ = (trigram_index("idx_dataset_name_trgm", "dataset_name"),)
+
     id: Optional[int] = Field(default=None, primary_key=True)
     unique_id: str = Field(default_factory = get_mfid_value, index=True, unique=True)
     public: bool = Field(default = False, index = True)
@@ -292,6 +302,9 @@ class User(SQLModel, table=True):
         Index("ix_user_username", "username", unique=True, postgresql_where=text("username IS NOT NULL")),
         Index("ix_user_pending_at", "pending_at", postgresql_where=text("pending_at IS NOT NULL")),
         UniqueConstraint("email", name="uq_user_email"),
+        trigram_index("idx_user_firstname_trgm", "first_name"),
+        trigram_index("idx_user_lastname_trgm", "last_name"),
+        trigram_index("idx_user_username_trgm", "username"),
     )
     id: Optional[int] = Field(default=None, primary_key=True)
     first_name: str
@@ -603,6 +616,8 @@ class LoginCode(SQLModel, table=True):
 class Project(SQLModel, table=True):
     __table_args__ = (
         Index("ux_project_project_id_lower", func.lower(text("project_id")), unique=True),
+        trigram_index("idx_project_id_trgm", "project_id"),
+        trigram_index("idx_project_title_trgm", "title"),
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
@@ -782,6 +797,9 @@ class Instrument(SQLModel, table=True):
     __table_args__ = (
         Index("ux_instrument_instrument_id_lower", func.lower(text("instrument_id")), unique=True),
         Index("ix_instrument_instrument_id", "instrument_id", unique=True, postgresql_where=text("instrument_id IS NOT NULL")),
+        trigram_index("idx_instrument_name_trgm", "instrument_name"),
+        trigram_index("idx_instrument_type_trgm", "instrument_type"),
+        trigram_index("idx_instrument_mfr_trgm", "manufacturer"),
     )
 
     id: int = Field(default=None, primary_key=True)

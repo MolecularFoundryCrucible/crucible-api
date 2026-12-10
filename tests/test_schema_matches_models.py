@@ -3,46 +3,6 @@ from alembic.migration import MigrationContext
 from sqlmodel import SQLModel
 
 
-def _flatten(diffs):
-    for diff in diffs:
-        if isinstance(diff, list):
-            yield from _flatten(diff)
-        else:
-            yield diff
-
-
-def _normalize(diff):
-    kind = diff[0]
-    if kind in ("modify_type", "modify_nullable"):
-        return (kind, diff[2], diff[3])
-    if kind in ("add_column", "remove_column"):
-        return (kind, diff[2], diff[3].name)
-    if kind in ("add_index", "remove_index"):
-        return (kind, diff[1].table.name, diff[1].name)
-    if kind in ("add_fk", "remove_fk", "add_constraint", "remove_constraint"):
-        constraint = diff[1]
-        return (kind, constraint.table.name, constraint.name or ",".join(sorted(c.name for c in constraint.columns)))
-    if kind in ("add_table", "remove_table"):
-        return (kind, diff[1].name, "")
-    raise AssertionError(f"unhandled difference {diff!r}")
-
-
-KNOWN_DRIFT = {
-    ("remove_index", "dataset", "idx_dataset_name_trgm"),
-    ("remove_index", "instrument", "idx_instrument_mfr_trgm"),
-    ("remove_index", "instrument", "idx_instrument_name_trgm"),
-    ("remove_index", "instrument", "idx_instrument_type_trgm"),
-    ("remove_index", "project", "idx_project_id_trgm"),
-    ("remove_index", "project", "idx_project_title_trgm"),
-    ("remove_index", "sample", "idx_sample_name_trgm"),
-    ("remove_index", "user", "idx_user_firstname_trgm"),
-    ("remove_index", "user", "idx_user_lastname_trgm"),
-    ("remove_index", "user", "idx_user_username_trgm"),
-}
-
-
 def test_migrations_and_models_describe_the_same_schema(db_engine):
     with db_engine.connect() as connection:
-        diffs = compare_metadata(MigrationContext.configure(connection), SQLModel.metadata)
-    found = {_normalize(diff) for diff in _flatten(diffs)}
-    assert found == KNOWN_DRIFT
+        assert compare_metadata(MigrationContext.configure(connection), SQLModel.metadata) == []

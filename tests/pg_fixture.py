@@ -140,7 +140,7 @@ def seed_permissions(engine):
         public_id = session.execute(text("SELECT id FROM accessgroup WHERE group_name = 'public'")).scalar_one()
         for mfid, owner, public in (("ds-pub", LEAD, True), ("ds-priv", MEMBER, False)):
             session.add(Resource(mfid=mfid, resource_type="dataset", public=public))
-            session.add(Dataset(unique_id=mfid, dataset_name=mfid, public=public, project_mfid="proj_x", owner_orcid=owner))
+            session.add(Dataset(unique_id=mfid, dataset_name=mfid, public=public, project_mfid="proj_x", owner_user_id=users[owner].id))
         session.flush()
         grants = [
             ("ds-pub", groups[LEAD].id, "owner"), ("ds-pub", groups["proj_x"].id, "admin"),

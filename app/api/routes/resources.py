@@ -1011,7 +1011,6 @@ def _transfer_resource_owner_acl(session, resource: Resource, mfid: str, new_own
         entity_model = Dataset if resource.resource_type == "dataset" else Sample
         entity = session.exec(select(entity_model).where(entity_model.unique_id == mfid)).one_or_none()
         if entity is not None:
-            entity.owner_orcid = new_owner.unique_id
             entity.owner_user_id = new_owner.id
             session.add(entity)
 

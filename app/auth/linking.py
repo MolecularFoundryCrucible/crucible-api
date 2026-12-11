@@ -120,9 +120,10 @@ def _label(provider: OidcProvider, subject: str, claims_label: str | None) -> st
 
 def create_link_code(engine, transaction: LoginTransaction, provider: OidcProvider, subject: str, auth_time: datetime | None, label: str | None, *, now: datetime | None = None) -> str:
     """After the provider callback: a single-use code naming the login, for the Hub to preview and
-    confirm. Refuses a login whose provider did not ask the person to sign in again."""
+    confirm. Refuses a login whose provider did not ask the person to sign in again, unless the provider
+    cannot report that (max_age_supported false) and only had them pick the account."""
     current = now_or(now)
-    if auth_time is None or auth_time < transaction.created_at - AUTH_TIME_LEEWAY:
+    if provider.max_age_supported and (auth_time is None or auth_time < transaction.created_at - AUTH_TIME_LEEWAY):
         raise LoginRefused("login_required")
     code = secrets.token_urlsafe(48)
     with Session(engine) as session, session.begin():

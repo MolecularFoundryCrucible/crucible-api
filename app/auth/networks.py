@@ -20,6 +20,7 @@ def passwords_usable(address: str | None) -> bool:
     return auth.password_enabled and (auth.password_networks == "any" or trusted(address))
 
 
-def usable_providers(address: str | None) -> list[OidcProvider]:
+def usable_providers(address: str | None, *, max_age: int | None = None) -> list[OidcProvider]:
+    """The providers this address may sign in with; with max_age, only those that can confirm a fresh sign-in."""
     inside = trusted(address)
-    return [provider for provider in get_settings().auth.providers if provider.networks == "any" or inside]
+    return [provider for provider in get_settings().auth.providers if (provider.networks == "any" or inside) and (max_age is None or provider.max_age_supported)]

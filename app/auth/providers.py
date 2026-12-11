@@ -136,7 +136,12 @@ async def new_code_verifier(provider: OidcProvider) -> str | None:
 
 async def authorization_url(provider: OidcProvider, callback_uri: str, state: str, nonce: str, max_age: int | None = None, code_verifier: str | None = None) -> str:
     client = await _with_discovery(provider.key, await run_in_threadpool(_provider_app, provider), provider.issuer)
-    extra = {} if max_age is None else {"max_age": str(max_age), **({"prompt": "login"} if max_age == 0 else {})}
+    if max_age is None:
+        extra = {}
+    elif provider.max_age_supported:
+        extra = {"max_age": str(max_age), **({"prompt": "login"} if max_age == 0 else {})}
+    else:
+        extra = {"prompt": "select_account"}
     if code_verifier is not None:
         extra |= {"code_challenge": create_s256_code_challenge(code_verifier), "code_challenge_method": "S256"}
     created = await client.create_authorization_url(callback_uri, state=state, nonce=nonce, **extra)

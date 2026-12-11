@@ -261,6 +261,15 @@ def test_chooser_with_max_age_zero_forces_fresh_sign_in_for_each_method(client, 
         assert query["max_age"] == ["0"] and query["prompt"] == ["login"]
 
 
+def test_a_provider_without_max_age_is_not_offered_for_a_recent_sign_in(client, configure):
+    configure(ORCID_ENTRY, {**LAB_ENTRY, "max_age_supported": False})
+    fresh = client.get("/oauth/authorize", params={**LOGIN, "max_age": "0"}, follow_redirects=False)
+    assert urlparse(fresh.headers["location"]).hostname == "orcid.org"
+    denied = client.get("/oauth/authorize", params={**LOGIN, "max_age": "0", "provider": "lab"}, follow_redirects=False)
+    assert parse_qs(urlparse(denied.headers["location"]).query)["error"] == ["access_denied"]
+    assert [link["provider"] for link in chooser_links(client)] == [["orcid"], ["lab"]]
+
+
 def test_unknown_provider_is_refused(client):
     assert client.get("/oauth/authorize", params={**LOGIN, "provider": "nope"}, follow_redirects=False).status_code == 400
 

@@ -220,10 +220,9 @@ def create_sample(auth_res: Annotated[Principal, Depends(authorize_user)], S: Sa
         owner_user = resolve_create_owner(
             session,
             sample_details.get('owner'),
-            sample_details.get('owner_orcid'),
+            sample_details.pop('owner_orcid', None),
             user_unique_id,
         )
-        resolved_owner_orcid = owner_user.unique_id
 
         requested_project_id = sample_details.get('project_id')
         requested_project_mfid = sample_details.get('project_mfid')
@@ -251,7 +250,6 @@ def create_sample(auth_res: Annotated[Principal, Depends(authorize_user)], S: Sa
                         detail=f"Caller '{user_unique_id}' must be contributor or above in project '{project.project_id}' to create there")
 
         sample_details.pop('owner', None)
-        sample_details['owner_orcid'] = resolved_owner_orcid
         sample_details['owner_user_id'] = owner_user.id
         if project is not None:
             assert_parent_accepts_assignment(session, project.unique_id)
@@ -265,7 +263,7 @@ def create_sample(auth_res: Annotated[Principal, Depends(authorize_user)], S: Sa
         set_public(session, sample.unique_id, bool(S.public))
 
         create_standard_acls(session, sample.unique_id,
-                             owner_id=sample.owner_orcid,
+                             owner_id=owner_user.unique_id,
                              requestor_id=user_unique_id,
                              project_mfid=sample.project_mfid)
 

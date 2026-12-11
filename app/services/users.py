@@ -258,16 +258,14 @@ def owners_of(session, records) -> dict:
 
 
 def owner_reference(record, owner: Optional[User]) -> Optional[str]:
-    """For stored records: the owner's unique_id, or for a record not linked to a user, the owner
-    it stores, so rewriting the stored record does not erase an owner `owners backfill` could not match."""
+    """For stored records: the owner's unique_id, or for an instrument not linked to a user, the owner
+    it stores, so rewriting the stored record does not erase an owner no user matches."""
     if owner is not None:
         return owner.unique_id
     if record.owner_user_id is not None:
         return None
-    stored = getattr(record, "owner_orcid", None)
-    if stored is None and isinstance(getattr(record, "owner", None), str):
-        stored = record.owner
-    return stored
+    stored = getattr(record, "owner", None)
+    return stored if isinstance(stored, str) else None
 
 
 def owner_fields(record, owners: dict, include_owner: bool = False) -> dict:

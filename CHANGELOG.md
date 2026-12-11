@@ -6,7 +6,7 @@
 
 - If `CRUCIBLE_AUTH_IDENTITY_LOOKUP` is `false`, run `python -m app.cli identity backfill --issuer https://orcid.org --commit` before upgrading.
 - Remove `CRUCIBLE_AUTH_IDENTITY_LOOKUP`.
-- Run migration `32a5c0c808df`.
+- Run migrations `32a5c0c808df` and `2e65c154c37d`.
 
 ### Added
 
@@ -20,6 +20,7 @@
 
 ### Removed
 
+- The `dataset.owner_orcid` and `sample.owner_orcid` columns and the `owners backfill` command: owners are read from `owner_user_id`, and a dataset or sample whose stored owner named no user now shows no owner.
 - The `CRUCIBLE_AUTH_IDENTITY_LOOKUP` setting: sign-in always finds people by their linked logins, and the linking routes no longer answer `identity_lookup_off`.
 
 ## [4.3.2] - 2026-12-11

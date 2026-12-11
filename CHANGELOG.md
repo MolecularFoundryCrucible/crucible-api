@@ -10,21 +10,21 @@
 
 ### Added
 
-- Providers take `required_claims`, claim values the ID token must carry, such as `{"hd": "lbl.gov"}` to admit only one Google Workspace domain.
-- Providers take `max_age_supported`; with `false`, linking needs no fresh provider sign-in and the provider is not offered for a recent sign-in.
+- Providers take `required_claims`, claim values the ID token must carry.
+- Providers take `max_age_supported`; with `false`, the provider is linked without a fresh sign-in and is not offered for a recent sign-in.
 
 ### Changed
 
 - Link preview and confirm answer `linked_to_your_account` instead of `already_yours`, `linked_to_another_account` instead of `linked_elsewhere` and `orcid_of_another`, and `provider_already_linked` instead of `second_orcid`.
-- New accounts get an MFID as `unique_id`, also when created with an ORCID by ORCID sign-in, `POST /users` or `admin create`; the ORCID is linked as their ORCID login. Existing accounts keep their identifier.
+- New accounts get an MFID as `unique_id`, also when created with an ORCID, which is linked as their ORCID login.
 - `POST /users` takes the ORCID as `user_info.orcid`; `unique_id` is still accepted for it.
-- A person can link one login per provider, as for ORCID already; a second is refused as `provider_already_linked`.
-- `POST /account/sync-projects` looks up only a production ORCID login; a sandbox ORCID is not sent to the proposal database.
+- A person can link one login per provider; a second is refused as `provider_already_linked`.
+- `POST /account/sync-projects` uses only a production ORCID login.
 
 ### Removed
 
-- The `dataset.owner_orcid` and `sample.owner_orcid` columns and the `owners backfill` command: owners are read from `owner_user_id`, and a dataset or sample whose stored owner named no user now shows no owner.
-- The `CRUCIBLE_AUTH_IDENTITY_LOOKUP` setting: sign-in always finds people by their linked logins, and the linking routes no longer answer `identity_lookup_off`.
+- The `dataset.owner_orcid` and `sample.owner_orcid` columns and the `owners backfill` command; a dataset or sample whose stored owner named no user shows no owner.
+- The `CRUCIBLE_AUTH_IDENTITY_LOOKUP` setting and the `identity_lookup_off` answer of the linking routes.
 
 ## [4.3.2] - 2026-12-11
 

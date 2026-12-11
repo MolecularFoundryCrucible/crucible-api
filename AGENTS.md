@@ -8,7 +8,7 @@ FastAPI and SQLModel service on PostgreSQL that stores scientific records for th
 - Never run a migration or write data on staging or production unless the user authorizes that operation.
 - Every change to a table in `app/tables.py` needs an Alembic revision; keep a single head.
 - Routes never take or return a table class; each gets its own model in `app/models/`.
-- A change that API users, operators or clients can see gets one line under `Unreleased` in `CHANGELOG.md` ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/)); internal-only changes get none.
+- A change that API users, operators or clients can see gets one line under `Unreleased` in `CHANGELOG.md` ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/)). CHANGELOG lines explain what changed, not why (unless necessary). Internal-only changes get none.
 - Versions: the major follows the API version (`/api/vN`); a minor release may change deployment settings, add migrations and remove what the previous release deprecated, each listed under `Upgrade notes`.
 
 ## Where things are

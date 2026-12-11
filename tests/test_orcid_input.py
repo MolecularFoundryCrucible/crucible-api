@@ -4,8 +4,7 @@ from sqlmodel import Session
 from app.tables import Dataset, Resource, Sample, User, UserIdentity
 from app.auth.permissions import PlatformRole
 from app.services.users import person_by_reference, resolve_user, resolve_user_by_identifier, user_by_id_or_orcid
-from app.services.users import provision_user
-from tests.people import user_id_or_none
+from tests.people import user_id_or_none, provision_as
 
 ORCID = "0000-0002-1825-0097"
 OTHER_ORCID = "0000-0001-5109-3700"
@@ -17,14 +16,14 @@ ORCID_ISSUER = "https://orcid.org"
 @pytest.fixture
 def person(db_engine):
     with Session(db_engine) as session, session.begin():
-        user = provision_user(session, unique_id=MFID, first_name="Ada", last_name="Lovelace", email="ada@example.org", username="ada")
+        user = provision_as(session, MFID, first_name="Ada", last_name="Lovelace", email="ada@example.org", username="ada")
         session.add(UserIdentity(user_id=user.id, issuer=ORCID_ISSUER, subject=ORCID))
 
 
 @pytest.fixture
 def admin(client, auth_as, db_engine):
     with Session(db_engine) as session, session.begin():
-        provision_user(session, unique_id=ADMIN, first_name="A", last_name="B", email=None, username="admin")
+        provision_as(session, ADMIN, first_name="A", last_name="B", email=None, username="admin")
     auth_as(ADMIN, platform_role=PlatformRole.ADMIN)
 
 

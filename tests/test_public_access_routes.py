@@ -4,7 +4,7 @@ from sqlmodel import Session, select
 from app.tables import AccessGroup, Dataset, Resource, ResourceACL, Sample
 from app.auth.permissions import PUBLIC_GROUP_NAME, PlatformRole, Role
 from app.services.resources.access import is_public
-from app.services.users import provision_user
+from tests.people import provision_as
 
 OWNER = "0000-0000-0000-0001"
 KINDS = {"datasets": {"dataset_name": "x"}, "samples": {"sample_name": "x"}}
@@ -15,7 +15,7 @@ RENAME = {"datasets": {"dataset_name": "y"}, "samples": {"sample_name": "y"}}
 def setup(client, auth_as, db_engine):
     auth_as(OWNER, platform_role=PlatformRole.ADMIN)
     with Session(db_engine) as session:
-        provision_user(session, unique_id=OWNER, first_name="A", last_name="B", email=None, username="abc")
+        provision_as(session, OWNER, first_name="A", last_name="B", email=None, username="abc")
         session.commit()
 
 

@@ -25,7 +25,7 @@ from app.auth.login_transactions import (
     LoginRefused, SignInUnavailable, InvalidLoginRequest, check_login_request, consume_login, create_handoff_code,
     LOCAL_PROVIDER, client_redirect, create_local_code, create_login, sign_in_enabled, peek_login, error_destination, load_login_config, public_api_url,
 )
-from app.auth.linking import LinkRefused, LinkSessionStale, LinkingUnavailable, confirm_link, create_link_code, identity_read, open_link, preview_link, provider_fields
+from app.auth.linking import LinkRefused, LinkSessionStale, confirm_link, create_link_code, identity_read, open_link, preview_link, provider_fields
 from app.config import ORCID_ISSUERS
 from app.models.identities import IdentityRead, LinkCode, LinkPreviewRead
 from app.auth.tokens import InvalidGrant
@@ -270,7 +270,7 @@ async def link_start(request: Request, token: str = Query(min_length=1, max_leng
     return response
 
 
-_LINK_CODE_RESPONSES = {401: {"description": "Invalid client, link code or session, or `insufficient_user_authentication` when the session that started the link has no sign-in within 10 minutes"}, 409: {"description": "`identity_lookup_off`: linking waits for the identity lookup setting"}, 503: {"description": "Hub sign-in unavailable"}}
+_LINK_CODE_RESPONSES = {401: {"description": "Invalid client, link code or session, or `insufficient_user_authentication` when the session that started the link has no sign-in within 10 minutes"}, 503: {"description": "Hub sign-in unavailable"}}
 
 
 @link_router.post("/preview", response_model=LinkPreviewRead, responses=_LINK_CODE_RESPONSES)
@@ -278,8 +278,6 @@ def link_preview(body: LinkCode, response: Response, client_id: str = Depends(re
     """Name the login a link code would add, for the confirmation page. Changes nothing."""
     try:
         preview = preview_link(engine, body.code, body.code_verifier, client_id, body.redirect_uri, body.session_token)
-    except LinkingUnavailable:
-        raise HTTPException(status_code=409, detail={"code": "identity_lookup_off", "message": "Linking is not available yet on this server"})
     except LinkSessionStale:
         raise HTTPException(status_code=401, detail={"code": "insufficient_user_authentication", "message": "The session confirming this link needs a sign-in within the last 10 minutes"})
     except InvalidGrant:
@@ -288,13 +286,11 @@ def link_preview(body: LinkCode, response: Response, client_id: str = Depends(re
     return LinkPreviewRead(**provider_fields(preview.issuer), label=preview.label, orcid=preview.subject if preview.issuer in ORCID_ISSUERS else None, status=preview.status)
 
 
-@link_router.post("/confirm", response_model=IdentityRead, responses={**_LINK_CODE_RESPONSES, 409: {"description": "`identity_lookup_off`, or the preview status that refuses the link: `linked_elsewhere`, `second_orcid`, `orcid_of_another`"}})
+@link_router.post("/confirm", response_model=IdentityRead, responses={**_LINK_CODE_RESPONSES, 409: {"description": "The preview status that refuses the link: `linked_elsewhere`, `second_orcid`, `orcid_of_another`"}})
 def link_confirm(body: LinkCode, response: Response, client_id: str = Depends(require_client), engine=Depends(get_engine)) -> IdentityRead:
     """Add the login to the account of the person who started the link and is confirming it now."""
     try:
         identity = confirm_link(engine, body.code, body.code_verifier, client_id, body.redirect_uri, body.session_token)
-    except LinkingUnavailable:
-        raise HTTPException(status_code=409, detail={"code": "identity_lookup_off", "message": "Linking is not available yet on this server"})
     except LinkSessionStale:
         raise HTTPException(status_code=401, detail={"code": "insufficient_user_authentication", "message": "The session confirming this link needs a sign-in within the last 10 minutes"})
     except InvalidGrant:

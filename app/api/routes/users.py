@@ -12,10 +12,10 @@ from sqlmodel import Session, select
 
 from app.api.dependencies import get_engine
 from app.api.path_params import DatasetMfid, UserRef
-from app.utils.general import is_orcid, is_valid_mfid
+from app.utils.general import is_valid_mfid
 from app.tables import (
     UserIdentity,
-    AccessGroup, Dataset, Project, Resource, ScientificMetadataBinary, User, UserAccessGroupLink, get_mfid_value,
+    AccessGroup, Dataset, Project, Resource, ScientificMetadataBinary, User, UserAccessGroupLink,
 )
 from app.auth.authentication import forget_cached_keys, authorize_user
 from app.auth.authorization import caller_row, fetch_acl_rows, require_human_admin_safeguard, require_recent_authentication, require_platform_admin, require_self_or_platform_admin, resolve_access_principal
@@ -453,18 +453,14 @@ def create_user(auth_res: Annotated[Principal, Depends(authorize_user)], user_in
             detail=f"Missing required user information: {', '.join(missing_fields)}."
         )
 
-    unique_id = user_info.unique_id.strip() if user_info.unique_id else get_mfid_value()
+    orcid = user_info.orcid
     with Session(get_engine()) as session:
-        if session.exec(select(User).where(User.unique_id == unique_id)).one_or_none() is not None:
-            raise HTTPException(status_code=409, detail=f"unique_id '{unique_id}' already exists")
-        if session.exec(select(AccessGroup).where(AccessGroup.group_name == unique_id)).one_or_none() is not None:
-            raise HTTPException(status_code=409, detail=f"Identity group '{unique_id}' already exists")
-        if is_orcid(unique_id) and find_identity(session, default_orcid_issuer(), unique_id) is not None:
+        if orcid is not None and (find_identity(session, default_orcid_issuer(), orcid) is not None or session.exec(select(User.id).where(User.unique_id == orcid)).first() is not None):
             raise HTTPException(status_code=409, detail=IDENTITY_LINKED_ELSEWHERE)
         assert_profile_fields_available(session, username=user_info.username or None, email=user_info.email)
 
     explicit_project_ids = set(project_ids or [])
-    discovered_project_ids = set(find_mf_user_proposals(unique_id)) if is_orcid(unique_id) else set()
+    discovered_project_ids = set(find_mf_user_proposals(orcid)) if orcid is not None else set()
 
     with Session(get_engine()) as session:
         projects_by_mfid = {}
@@ -504,9 +500,9 @@ def create_user(auth_res: Annotated[Principal, Depends(authorize_user)], user_in
         assert_profile_fields_available(session, username=user_info.username or None, email=user_info.email)
         try:
             user = provision_user(
-                session, unique_id=unique_id, first_name=user_info.first_name, last_name=user_info.last_name,
+                session, first_name=user_info.first_name, last_name=user_info.last_name,
                 email=email, username=user_info.username,
-                project_groups=[groups_by_name[project.unique_id] for project in projects],
+                project_groups=[groups_by_name[project.unique_id] for project in projects], orcid=orcid,
             )
             session.commit()
         except IdentityTaken:

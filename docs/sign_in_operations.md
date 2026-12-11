@@ -11,7 +11,6 @@ This page is for operators. Client-side usage is covered in [Authentication](sig
 | `CRUCIBLE_AUTH_CLIENTS` | The client applications permitted to authenticate users: [the client list](#the-client-list) |
 | `CRUCIBLE_AUTH_PASSWORD_ENABLED` | Password authentication; disabled unless set. See [Passwords](#passwords). |
 | `CRUCIBLE_AUTH_TRUSTED_NETWORKS` | The networks from which methods limited to trusted networks may be used. See [Trusted networks](#trusted-networks). |
-| `CRUCIBLE_AUTH_IDENTITY_LOOKUP` | Resolves users by their recorded identities. Enabled on a new installation; an upgraded installation enables it after `python -m app.cli identity backfill`. Temporary: it will become permanently enabled. |
 | `CRUCIBLE_AUTH_EVENT_RETENTION_DAYS` | Retention period of the sign-in history, in days (365) |
 | `FORWARDED_ALLOW_IPS` | The proxies whose `X-Forwarded-For` header is trusted: addresses or ranges (`10.0.0.0/20`), comma separated, as seen by the API on the incoming connection. Attempt limits are counted per client address, so behind a proxy this must be set, or all requests share one address. The proxy must set the header to the client address rather than append to the value sent by the client; `*` is safe only when no host other than that proxy can reach the API, and is refused with `CRUCIBLE_AUTH_TRUSTED_NETWORKS`. |
 

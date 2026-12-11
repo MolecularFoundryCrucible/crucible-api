@@ -8,6 +8,7 @@ from app.api.routes import users as users_routes
 from app.auth.identity import IdentityTaken, ensure_identity
 from app.tables import User, UserIdentity
 from app.auth.permissions import PlatformRole
+from app.utils.general import is_valid_mfid
 from tests.people import internal_id
 
 ORCID = "0000-0002-1825-0097"
@@ -118,10 +119,7 @@ def test_hub_sign_in_writes_the_identity_row_for_new_and_existing_users(db_engin
         return LoginTransaction(state_hash=state, browser_secret_hash="b", client_id="crucible-hub", callback_uri="https://hub.example/cb", hub_state="h" * 16, code_challenge="c" * 43, nonce="n", created_at=now, expires_at=now + timedelta(minutes=10))
     create_handoff_code(db_engine, transaction("s1"), ORCID_PROVIDER, ORCID, "Ada", "Lovelace")
     create_handoff_code(db_engine, transaction("s2"), ORCID_PROVIDER, ORCID, "Ada", "Lovelace")
-    with Session(db_engine) as session, session.begin():
-        add_user(session, unique_id=OTHER_ORCID)
-    create_handoff_code(db_engine, transaction("s3"), ORCID_PROVIDER, OTHER_ORCID, "Grace", "Hopper")
-    assert identities(db_engine) == [(ISSUER, ORCID), (ISSUER, OTHER_ORCID)]
+    assert identities(db_engine) == [(ISSUER, ORCID)]
 
 
 def test_hub_sign_in_uses_the_hub_issuer(db_engine, monkeypatch, orcid_provider_settings):
@@ -139,8 +137,9 @@ def test_hub_sign_in_uses_the_hub_issuer(db_engine, monkeypatch, orcid_provider_
 
 def test_post_users_with_orcid_writes_the_identity_row(client, db_engine, auth_as, monkeypatch):
     auth_as("platform-admin", platform_role=PlatformRole.ADMIN)
-    response = client.post("/users", json={"user_info": {"first_name": "Ada", "last_name": "Lovelace", "username": "ada", "unique_id": ORCID}, "project_ids": []})
+    response = client.post("/users", json={"user_info": {"first_name": "Ada", "last_name": "Lovelace", "username": "ada", "orcid": ORCID}, "project_ids": []})
     assert response.status_code == 200, response.text
+    assert is_valid_mfid(response.json()["unique_id"])
     assert identities(db_engine) == [(ISSUER, ORCID)]
 
 
@@ -179,7 +178,7 @@ def test_a_first_sign_in_retries_when_a_simultaneous_one_got_there_first(db_engi
         return real(*args, **kwargs)
 
     monkeypatch.setattr(sign_in_module, "ensure_identity", lose_once)
-    assert retry_after_concurrent_first_write(lambda: first_sign_in(db_engine)) == ORCID
+    assert is_valid_mfid(retry_after_concurrent_first_write(lambda: first_sign_in(db_engine)))
     assert len(calls) == 2
     assert identities(db_engine) == [(ISSUER, ORCID)]
 
@@ -299,7 +298,7 @@ def test_provisioning_uses_the_older_flows_issuer_when_the_hub_is_off(db_engine,
 
     monkeypatch.setenv("ORCID_ISSUER", SANDBOX)
     with Session(db_engine) as session, session.begin():
-        provision_user(session, unique_id=ORCID, first_name="Ada", last_name="Lovelace", email=None, username=None)
+        provision_user(session, first_name="Ada", last_name="Lovelace", email=None, username=None, orcid=ORCID)
     assert identities(db_engine) == [(SANDBOX, ORCID)]
 
 
@@ -309,7 +308,7 @@ def test_provisioning_uses_the_hub_issuer_when_the_hub_is_on(db_engine, monkeypa
     monkeypatch.setenv("HUB_AUTH_ENABLED", "true")
     orcid_provider_settings(issuer=SANDBOX)
     with Session(db_engine) as session, session.begin():
-        provision_user(session, unique_id=ORCID, first_name="Ada", last_name="Lovelace", email=None, username=None)
+        provision_user(session, first_name="Ada", last_name="Lovelace", email=None, username=None, orcid=ORCID)
     assert identities(db_engine) == [(SANDBOX, ORCID)]
 
 
@@ -509,8 +508,8 @@ def assert_one_person(engine):
     from app.tables import AccessGroup, UserAccessGroupLink
 
     with Session(engine) as session:
-        assert session.exec(select(User.unique_id)).all() == [ORCID]
-        assert session.exec(select(AccessGroup.group_name).where(AccessGroup.group_name != "public")).all() == [ORCID]
+        [unique_id] = session.exec(select(User.unique_id)).all()
+        assert session.exec(select(AccessGroup.group_name).where(AccessGroup.group_name != "public")).all() == [unique_id]
         assert len(session.exec(select(UserAccessGroupLink)).all()) == 1
     assert identities(engine) == [(ISSUER, ORCID)]
 
@@ -566,15 +565,10 @@ def test_two_new_people_with_the_same_name_get_different_usernames_on_postgres(d
     assert len(usernames) == 2 and len(set(usernames)) == 2 and all(usernames)
 
 
-@pytest.mark.parametrize("lookup", ["false", "true"])
-def test_simultaneous_first_hub_sign_ins_create_one_person_on_postgres(db_engine, monkeypatch, lookup):
+def test_simultaneous_first_hub_sign_ins_create_one_person_on_postgres(db_engine):
     from types import SimpleNamespace
 
-    from app.config import get_settings
     from app.auth.login_transactions import create_handoff_code
-
-    monkeypatch.setenv("CRUCIBLE_AUTH_IDENTITY_LOOKUP", lookup)
-    get_settings.cache_clear()
 
     transaction = SimpleNamespace(client_id="crucible-hub", callback_uri="https://hub.example/callback", code_challenge="c", hub_state="s", required_user=None)
     results = race(8, lambda: create_handoff_code(db_engine, transaction, ORCID_PROVIDER, ORCID, "Ada", "Lovelace"))
@@ -586,11 +580,8 @@ def test_first_sign_in_committed_between_the_two_lookups_is_found_on_postgres(db
     from types import SimpleNamespace
 
     from app.auth import sign_in as sign_in_module
-    from app.config import get_settings
     from app.auth.login_transactions import create_handoff_code
 
-    monkeypatch.setenv("CRUCIBLE_AUTH_IDENTITY_LOOKUP", "true")
-    get_settings.cache_clear()
     real_find_identity = sign_in_module.find_identity
     other_signed_in = []
 

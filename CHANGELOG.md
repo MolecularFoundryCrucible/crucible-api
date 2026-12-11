@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- If `CRUCIBLE_AUTH_IDENTITY_LOOKUP` is `false`, run `python -m app.cli identity backfill --issuer https://orcid.org --commit` before upgrading.
+- Remove `CRUCIBLE_AUTH_IDENTITY_LOOKUP`.
+
+### Changed
+
+- New accounts get an MFID as `unique_id`, also when created with an ORCID by ORCID sign-in, `POST /users` or `admin create`; the ORCID is linked as their ORCID login. Existing accounts keep their identifier.
+- `POST /users` takes the ORCID as `user_info.orcid`; `unique_id` is still accepted for it.
+
+### Removed
+
+- The `CRUCIBLE_AUTH_IDENTITY_LOOKUP` setting: sign-in always finds people by their linked logins, and the linking routes no longer answer `identity_lookup_off`.
+
 ## [4.3.2] - 2026-12-11
 
 ### Upgrade notes

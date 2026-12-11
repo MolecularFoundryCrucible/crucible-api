@@ -112,4 +112,4 @@ def test_proposal_projects_skip_unknown_and_pending_deletion(client, db_engine, 
 
     response = client.post("/users", json={"user_info": {"unique_id": "0000-0001-0000-0042", "first_name": "T", "last_name": "U", "username": "proposal-user"}})
     assert response.status_code == 200, response.text
-    assert _memberships(db_engine, "0000-0001-0000-0042") == [mfids["myproj"]]
+    assert _memberships(db_engine, response.json()["unique_id"]) == [mfids["myproj"]]

@@ -22,6 +22,7 @@ from app.api.routes import oauth as oauth_routes
 from app.api.routes import browser_sign_in as routes
 from app.config import get_settings, missing_required_settings
 from app.tables import LoginCode, LoginTransaction, User, UserIdentity
+from app.utils.general import is_valid_mfid
 from tests.test_auth_providers import LAB_ENTRY, ORCID_ENTRY, FakeProvider
 
 HUB_CALLBACK = "https://hub.example/hub/auth/callback"
@@ -315,9 +316,10 @@ def test_pkce_omitted_unless_s256_is_advertised(client, remote, db_engine, adver
     assert "code_verifier" not in parse_qs(remote["login.example.org"].token_requests[0].content.decode())
 
 
-def test_orcid_sign_in_still_creates_the_account(client, remote, db_engine):
+def test_orcid_sign_in_creates_an_account_with_an_mfid(client, remote, db_engine):
     assert "code" in hub_answer(orcid_sign_in(client, remote))
-    assert people(db_engine) == [ORCID]
+    [unique_id] = people(db_engine)
+    assert is_valid_mfid(unique_id)
     with Session(db_engine) as session:
         assert session.exec(select(UserIdentity.issuer, UserIdentity.subject)).all() == [("https://orcid.org", ORCID)]
 
@@ -353,11 +355,6 @@ def test_linked_service_account_is_refused(client, remote, db_engine):
     assert hub_answer(lab_sign_in(client, remote))["error"] == "access_denied"
 
 
-def test_orcid_already_on_another_account_is_denied(client, remote, db_engine):
-    link(db_engine, "https://orcid.org", ORCID)
-    assert hub_answer(orcid_sign_in(client, remote))["error"] == "access_denied"
-
-
 def test_required_user_match_issues_a_code(client, remote, db_engine):
     unique_id = link(db_engine, LAB_ISSUER, "lab-user")
     assert "code" in hub_answer(lab_sign_in(client, remote, required_user=unique_id))
@@ -380,7 +377,8 @@ def test_step_up_with_unknown_login_creates_nothing(client, remote, db_engine):
 
 def test_required_user_with_orcid_account(client, remote, db_engine):
     assert "code" in hub_answer(orcid_sign_in(client, remote))
-    assert "code" in hub_answer(orcid_sign_in(client, remote, required_user=ORCID))
+    [unique_id] = people(db_engine)
+    assert "code" in hub_answer(orcid_sign_in(client, remote, required_user=unique_id))
     assert hub_answer(orcid_sign_in(client, remote, required_user="someone-else"))["error"] == "login_required"
 
 

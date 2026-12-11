@@ -6,7 +6,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlmodel import Session
 
 from app.api.dependencies import get_engine
-from app.auth.linking import LastSignInMethod, LinkingUnavailable, TooManyLinks, begin_link, identity_read, require_linking_available, sign_in_methods, unlink_identity
+from app.auth.linking import LastSignInMethod, TooManyLinks, begin_link, identity_read, sign_in_methods, unlink_identity
 from app.auth.providers import ProviderUnavailable, new_code_verifier
 from app.config import ConfigurationError, get_settings
 from app.models.identities import IdentityRead, LinkStart, LinkStartRead
@@ -20,7 +20,6 @@ from app.auth.permissions import Principal
 router = APIRouter(tags=["account"])
 
 SESSION_ONLY = "Changing how you sign in needs a browser sign-in, not an API key"
-LOOKUP_OFF = {"code": "identity_lookup_off", "message": "Linking is not available yet on this server"}
 _STEP_UP = {401: {"description": "A session needs a recent sign-in (`insufficient_user_authentication`)"}, 403: {"description": "`hub_session_required`: API keys cannot change how you sign in; `browser_sign_in_required`: nor can a session approved with a device code"}}
 
 
@@ -34,17 +33,14 @@ def list_account_identities(auth_res: Annotated[Principal, Depends(authorize_use
         return [identity_read(identity) for identity in sign_in_methods(session, user)]
 
 
-@router.post("/account/identities/{provider_key}/link", response_model=LinkStartRead, responses={**_STEP_UP, 400: {"description": "Unknown provider or invalid link request"}, 409: {"description": "`identity_lookup_off`"}, 429: {"description": "`too_many_links`: more than 5 links started in 10 minutes"}, 503: {"description": "Hub sign-in unavailable, or the provider cannot be reached"}})
+@router.post("/account/identities/{provider_key}/link", response_model=LinkStartRead, responses={**_STEP_UP, 400: {"description": "Unknown provider or invalid link request"}, 429: {"description": "`too_many_links`: more than 5 links started in 10 minutes"}, 503: {"description": "Hub sign-in unavailable, or the provider cannot be reached"}})
 async def start_account_link(provider_key: Annotated[str, Path(max_length=32)], body: LinkStart, auth_res: Annotated[Principal, Depends(authorize_user)]):
     """Start adding another way to sign in. Returns a one-time address on the API to send the
     person's browser to; the provider asks them to sign in, and the Hub then previews and confirms
     the link with POST /oauth/link/preview and /oauth/link/confirm."""
     require_recent_session(auth_res, SESSION_ONLY)
     try:
-        require_linking_available()
         config = await run_in_threadpool(load_login_config)
-    except LinkingUnavailable:
-        raise HTTPException(status_code=409, detail=LOOKUP_OFF)
     except SignInUnavailable:
         raise HTTPException(status_code=503, detail="Hub sign-in is unavailable")
     provider = get_settings().auth.provider(provider_key)
@@ -62,16 +58,12 @@ async def start_account_link(provider_key: Annotated[str, Path(max_length=32)], 
     return LinkStartRead(authorization_url=f"{config.public_api_url}/oauth/link/start?token={start}")
 
 
-@router.delete("/account/identities/{identity_id}", status_code=204, responses={**_STEP_UP, 404: {"description": "Not one of your logins"}, 409: {"description": "`last_sign_in_method`, or `identity_lookup_off`"}})
+@router.delete("/account/identities/{identity_id}", status_code=204, responses={**_STEP_UP, 404: {"description": "Not one of your logins"}, 409: {"description": "`last_sign_in_method`"}})
 def unlink_account_identity(identity_id: int, auth_res: Annotated[Principal, Depends(authorize_user)]):
     """Remove one of your ways to sign in. Your other sessions end; this one stays. Your last
     way to sign in cannot be removed. Signing in again with a removed login from a provider that
     lets anyone register creates a new, separate account."""
     require_recent_session(auth_res, SESSION_ONLY)
-    try:
-        require_linking_available()
-    except LinkingUnavailable:
-        raise HTTPException(status_code=409, detail=LOOKUP_OFF)
     with Session(get_engine()) as session:
         user = caller_row(session, auth_res, for_update=True)
         if user is None:
@@ -91,10 +83,6 @@ ADMIN_SESSION_ONLY = "Changing how someone signs in needs a browser sign-in, not
 def _admin_target(session: Session, user_ref: str, auth_res: Principal):
     require_platform_admin(auth_res)
     require_recent_session(auth_res, ADMIN_SESSION_ONLY)
-    try:
-        require_linking_available()
-    except LinkingUnavailable:
-        raise HTTPException(status_code=409, detail=LOOKUP_OFF)
     user = resolve_user_by_identifier(session, user_ref)
     if user.is_service_account:
         raise HTTPException(status_code=409, detail={"code": "service_account", "message": "Service accounts sign in with API keys, not logins"})
@@ -112,7 +100,7 @@ def list_user_identities(user_ref: UserRef, auth_res: Annotated[Principal, Depen
         return [identity_read(identity) for identity in sign_in_methods(session, user)]
 
 
-@router.delete("/users/{user_ref}/identities/{identity_id}", status_code=204, responses={**_STEP_UP, 404: {"description": "Not one of this person's logins"}, 409: {"description": "`last_sign_in_method`, `service_account`, or `identity_lookup_off`"}})
+@router.delete("/users/{user_ref}/identities/{identity_id}", status_code=204, responses={**_STEP_UP, 404: {"description": "Not one of this person's logins"}, 409: {"description": "`last_sign_in_method` or `service_account`"}})
 def remove_user_identity(user_ref: UserRef, identity_id: int, auth_res: Annotated[Principal, Depends(authorize_user)]):
     """Remove one of a person's logins, never their last. Ends all their sessions. Platform
     administrators, from a recent browser sign-in."""

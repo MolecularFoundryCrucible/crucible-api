@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 from sqlmodel import Session, select
 
 from app.tables import User
@@ -47,3 +49,11 @@ def add_old_style_key(session: Session, user_id, token: str, token_created: str,
     for name, value in fields.items():
         setattr(row, name, value)
     return row
+
+
+def provision_as(session: Session, unique_id: str, **fields) -> User:
+    """provision_user, for tests that name the person by a fixed unique_id."""
+    from app.services.users import provision_user
+
+    with patch("app.services.users.get_mfid_value", return_value=unique_id):
+        return provision_user(session, **fields)

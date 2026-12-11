@@ -3,10 +3,10 @@ from datetime import datetime, timezone
 from sqlmodel import Session, select
 
 from app.auth.events import AuthEventType, record_event
-from app.auth.identity import IdentityTaken, ensure_identity, find_identity
-from app.config import ORCID_ISSUERS, get_settings
+from app.auth.identity import FirstSignInLost, IdentityTaken, ensure_identity, find_identity
+from app.config import ORCID_ISSUERS
 from app.utils.general import is_orcid
-from app.tables import User, get_mfid_value
+from app.tables import User
 from app.auth.permissions import AccessGroupType, Role
 from app.services.users import provision_user, sql_add_user_to_access_group
 
@@ -30,11 +30,8 @@ class SignInRefused(Exception):
 
 
 def _existing_person(session: Session, issuer: str, subject: str) -> User | None:
-    """Who this login belongs to. With the lookup setting off, ORCID sign-in still finds people by
-    `unique_id`, for the rollout before the backfill has run."""
+    """Who this login belongs to."""
     orcid_provider = issuer in ORCID_ISSUERS
-    if orcid_provider and not get_settings().auth.identity_lookup:
-        return session.exec(select(User).where(User.unique_id == subject)).one_or_none()
     # Read the user row first: a simultaneous first sign-in commits the user and identity together,
     # so once its user is visible, the identity read below sees its identity too.
     unlinked = orcid_provider and session.exec(select(User.id).where(User.unique_id == subject)).first() is not None
@@ -66,12 +63,12 @@ def resolve_sign_in(session: Session, issuer: str, subject: str, given_name: str
     registered = user is None
     try:
         if user is None:
-            user = provision_user(session, unique_id=subject if orcid_login else get_mfid_value(), first_name=given_name or "", last_name=family_name or "", email=None, username=None, orcid_issuer=issuer if orcid_login else None)
+            user = provision_user(session, first_name=given_name or "", last_name=family_name or "", email=None, username=None)
             if registration == "approval":
                 user.pending_at = now
         identity = ensure_identity(session, user, issuer, subject)
     except IdentityTaken:
-        raise SignInRefused(IDENTITY_TAKEN) from None
+        raise (FirstSignInLost if registered else SignInRefused(IDENTITY_TAKEN)) from None
     if not user.first_name and given_name:
         user.first_name = given_name
     if not user.last_name and family_name:

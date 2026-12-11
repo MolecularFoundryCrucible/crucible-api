@@ -149,7 +149,7 @@ def test_one_owner_per_group_is_enforced(db_engine):
 
     with Session(db_engine) as session:
         gid = session.execute(text("SELECT id FROM accessgroup WHERE group_name = 'proj_x'")).scalar()
-        uid = session.execute(text('SELECT id FROM "user" WHERE orcid = :o'), {"o": STAFF}).scalar()
+        uid = session.execute(text('SELECT id FROM "user" WHERE unique_id = :o'), {"o": STAFF}).scalar()
         with pytest.raises(IntegrityError):
             session.execute(text("INSERT INTO useraccessgrouplink (user_id, accessgroup_id, role) VALUES (:u, :g, 'owner')"), {"u": uid, "g": gid})
             session.flush()

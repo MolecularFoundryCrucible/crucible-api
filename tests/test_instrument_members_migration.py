@@ -6,7 +6,7 @@ from sqlmodel import Session, select
 from app.cli import db
 from app.services.instrument_members import grant_problems, repair_grants
 from tests.pg_fixture import throwaway_database
-from app.tables import AccessGroup, Dataset, Instrument, Resource, ResourceACL, User, UserAccessGroupLink
+from app.tables import AccessGroup, Dataset, Instrument, Resource, ResourceACL, UserAccessGroupLink
 
 
 
@@ -26,10 +26,10 @@ def _seed(engine):
 
         people = {}
         for unique_id, is_sa in (("owner", False), ("editor", False), ("sa", True), ("contrib", False), ("pm_admin", False), ("pm_viewer", False)):
-            user = add(User(unique_id=unique_id, first_name="T", last_name=unique_id, is_service_account=is_sa))
+            user_id = session.execute(text("""INSERT INTO "user" (orcid, first_name, last_name, is_service_account) VALUES (:unique_id, 'T', :unique_id, :is_sa) RETURNING id"""), {"unique_id": unique_id, "is_sa": is_sa}).scalar_one()
             group = add(AccessGroup(group_name=unique_id, group_type="identity"))
-            add(UserAccessGroupLink(user_id=user.id, accessgroup_id=group.id, role="owner"))
-            people[unique_id] = (user.id, group.id)
+            add(UserAccessGroupLink(user_id=user_id, accessgroup_id=group.id, role="owner"))
+            people[unique_id] = (user_id, group.id)
         operators = {}
         for mfid in ("inst-1", "inst-2"):
             add(Resource(mfid=mfid, resource_type="instrument"))
@@ -59,7 +59,7 @@ def _grants(connection, sql):
 
 GRANTS = """SELECT acl.mfid, g.group_name, g.group_type, acl.permission::text FROM resourceacl acl
             JOIN accessgroup g ON g.id = acl.accessgroup_id WHERE acl.mfid IN ('inst-1', 'inst-2', 'ds-1', 'ds-2', 'ds-3', 'gone')"""
-MEMBERS = """SELECT g.group_name, u.orcid, link.role::text FROM useraccessgrouplink link
+MEMBERS = """SELECT g.group_name, u.unique_id, link.role::text FROM useraccessgrouplink link
              JOIN accessgroup g ON g.id = link.accessgroup_id JOIN "user" u ON u.id = link.user_id
              WHERE g.group_type = 'instrument_member'"""
 

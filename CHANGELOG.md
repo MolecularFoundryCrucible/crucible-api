@@ -6,7 +6,7 @@
 
 - If `CRUCIBLE_AUTH_IDENTITY_LOOKUP` is `false`, run `python -m app.cli identity backfill --issuer https://orcid.org --commit` before upgrading.
 - Remove `CRUCIBLE_AUTH_IDENTITY_LOOKUP`.
-- Run migrations `32a5c0c808df` and `2e65c154c37d`.
+- Run migrations `32a5c0c808df`, `2e65c154c37d` and `626f0f9eccf1`.
 
 ### Added
 

@@ -308,7 +308,7 @@ class User(SQLModel, table=True):
     first_name: str
     last_name: str
     email: Optional[str]
-    unique_id: str = Field(sa_column=Column("orcid", String, nullable=False, index=True, unique=True))
+    unique_id: str = Field(sa_column=Column(String, nullable=False, index=True, unique=True))
     is_service_account: Optional[bool] = Field(default=False)
     username: str = Field(max_length=32)
     # Platform-wide bypass, deliberately not a group. Postgres enum platform_role.

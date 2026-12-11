@@ -160,7 +160,6 @@ class Sample(SQLModel, table = True):
     unique_id: str = Field(default_factory= get_mfid_value, index = True, unique = True)
     sample_name: str = Field(default = None) 
     sample_type: Optional[str] = Field(default = None)
-    owner_orcid: Optional[str] = Field(default=None, index=True)
     owner_user_id: Optional[int] = Field(default=None, index=True, foreign_key="user.id")
     timestamp: Optional[str] = Field(default_factory=get_utc_isoformat)
     project_mfid: Optional[str] = Field(default=None, index=True, foreign_key="project.unique_id")
@@ -201,7 +200,6 @@ class Dataset(SQLModel, table=True):
     public: bool = Field(default = False, index = True)
     dataset_name: Optional[str] = Field(default = "")   
     owner_user_id: Optional[int] = Field(default=None, index=True, foreign_key="user.id")
-    owner_orcid: Optional[str] = Field(default=None, index=True)
     project_mfid: Optional[str] = Field(default=None, index=True, foreign_key="project.unique_id")
     instrument_mfid: Optional[str] = Field(default=None, index=True, foreign_key="instrument.unique_id")
     source_folder: Optional[str]

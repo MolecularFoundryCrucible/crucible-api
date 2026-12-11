@@ -1,7 +1,7 @@
 import argparse
 import sys
 
-from app.cli import admin, auth, db, files, identity, instruments, messaging, owners, settings, storage, workers
+from app.cli import admin, auth, db, files, identity, instruments, messaging, settings, storage, workers
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -12,7 +12,6 @@ def build_parser() -> argparse.ArgumentParser:
     auth.register(groups)
     identity.register(groups)
     instruments.register(groups)
-    owners.register(groups)
     settings.register(groups)
     storage.register(groups)
     files.register(groups)

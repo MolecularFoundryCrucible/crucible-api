@@ -82,7 +82,7 @@ class TestCreateDataset:
 
         with Session(db_engine) as session:
             ds = session.exec(select(Dataset).where(Dataset.dataset_name == "d3")).one()
-            assert ds.owner_orcid == "0000-0003"
+            assert session.get(User, ds.owner_user_id).unique_id == "0000-0003"
 
     def test_platform_contributor_may_create_for_a_non_member(self, client, db_engine, auth_as):
         with Session(db_engine) as session:
@@ -96,7 +96,7 @@ class TestCreateDataset:
         })
         assert resp.status_code == 200, resp.text
         with Session(db_engine) as session:
-            assert session.exec(select(Dataset).where(Dataset.dataset_name == "d4")).one().owner_orcid == "0000-0004"
+            assert session.get(User, session.exec(select(Dataset).where(Dataset.dataset_name == "d4")).one().owner_user_id).unique_id == "0000-0004"
 
     def test_service_account_may_create_its_own_dataset_in_a_project_it_is_not_in(self, client, db_engine, auth_as):
         with Session(db_engine) as session:
@@ -109,7 +109,7 @@ class TestCreateDataset:
         resp = client.post("/datasets", json={"dataset_name": "d4a", "project_id": "proj_sa_own"})
         assert resp.status_code == 200, resp.text
         with Session(db_engine) as session:
-            assert session.exec(select(Dataset).where(Dataset.dataset_name == "d4a")).one().owner_orcid == "sa-own-dataset"
+            assert session.get(User, session.exec(select(Dataset).where(Dataset.dataset_name == "d4a")).one().owner_user_id).unique_id == "sa-own-dataset"
 
     def test_no_project_and_different_owner_is_rejected(self, client, db_engine, auth_as):
         with Session(db_engine) as session:
@@ -178,7 +178,7 @@ class TestCreateDataset:
 
         with Session(db_engine) as session:
             ds = session.exec(select(Dataset).where(Dataset.dataset_name == "d8")).one()
-            assert ds.owner_orcid == "0000-0008"
+            assert session.get(User, ds.owner_user_id).unique_id == "0000-0008"
 
     def test_service_account_no_project_and_nonexistent_owner_is_rejected(self, client, db_engine, auth_as):
         auth_as("sa-instrument-6", groups=[], platform_role=PlatformRole.CONTRIBUTOR, is_service_account=True)
@@ -220,7 +220,7 @@ class TestCreateSample:
         resp = client.post("/samples", json={"sample_name": "s1c", "project_id": "proj_s_other", "owner_orcid": "0000-0011c"})
         assert resp.status_code == 200, resp.text
         with Session(db_engine) as session:
-            assert session.exec(select(Sample).where(Sample.sample_name == "s1c")).one().owner_orcid == "0000-0011c"
+            assert session.get(User, session.exec(select(Sample).where(Sample.sample_name == "s1c")).one().owner_user_id).unique_id == "0000-0011c"
 
     def test_create_on_behalf_checks_the_named_owner(self, client, db_engine, auth_as):
         with Session(db_engine) as session:
@@ -237,7 +237,7 @@ class TestCreateSample:
 
         with Session(db_engine) as session:
             samp = session.exec(select(Sample).where(Sample.sample_name == "s2")).one()
-            assert samp.owner_orcid == "0000-0012"
+            assert session.get(User, samp.owner_user_id).unique_id == "0000-0012"
 
     def test_create_sample_with_project_id_sets_project_mfid(self, client, db_engine, auth_as):
         with Session(db_engine) as session:
@@ -324,7 +324,7 @@ class TestCreateSample:
 
         with Session(db_engine) as session:
             samp = session.exec(select(Sample).where(Sample.sample_name == "s4")).one()
-            assert samp.owner_orcid == "0000-0014"
+            assert session.get(User, samp.owner_user_id).unique_id == "0000-0014"
 
     def test_service_account_no_project_and_nonexistent_owner_is_rejected(self, client, db_engine, auth_as):
         auth_as("sa-instrument-9", groups=[], platform_role=PlatformRole.CONTRIBUTOR, is_service_account=True)
@@ -351,7 +351,7 @@ class TestCreateOnBehalfByIdentifier:
         assert resp.status_code == 200, resp.text
         with Session(db_engine) as session:
             ds = session.exec(select(Dataset).where(Dataset.dataset_name == "d20")).one()
-            assert ds.owner_orcid == "0000-0021"
+            assert session.get(User, ds.owner_user_id).unique_id == "0000-0021"
 
     def test_dataset_owner_by_username_resolves(self, client, db_engine, auth_as):
         with Session(db_engine) as session:
@@ -382,7 +382,7 @@ class TestCreateOnBehalfByIdentifier:
         assert resp.status_code == 200, resp.text
         with Session(db_engine) as session:
             ds = session.exec(select(Dataset).where(Dataset.dataset_name == "d21")).one()
-            assert ds.owner_orcid == "0000-0022"
+            assert session.get(User, ds.owner_user_id).unique_id == "0000-0022"
 
     def test_owner_without_standing_is_allowed_for_platform_contributors(self, client, db_engine, auth_as):
         with Session(db_engine) as session:
@@ -425,7 +425,7 @@ class TestCreateOnBehalfByIdentifier:
         assert resp.status_code == 200, resp.text
         with Session(db_engine) as session:
             samp = session.exec(select(Sample).where(Sample.sample_name == "s20")).one()
-            assert samp.owner_orcid == "0000-0025"
+            assert session.get(User, samp.owner_user_id).unique_id == "0000-0025"
 
     def test_sample_owner_and_owner_orcid_together_is_rejected(self, client, db_engine, auth_as):
         with Session(db_engine) as session:

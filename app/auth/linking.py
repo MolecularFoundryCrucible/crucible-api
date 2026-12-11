@@ -1,7 +1,6 @@
 """Linking another sign-in method to an account, and removing one. A link is started by the Hub
 with the person's session, finished in their browser at the provider, and written only when the
 same person confirms it, so neither side of a forged request can attach a login to an account."""
-import logging
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -19,8 +18,6 @@ from app.auth.login_transactions import LoginConfig, LoginRefused, InvalidLoginR
 from app.auth.tokens import InvalidGrant, access_token_family, revoke_all_tokens
 from authlib.oauth2.rfc7636 import create_s256_code_challenge
 from app.auth.common import now_or, sha256_hex
-
-logger = logging.getLogger(__name__)
 
 LINK_LIFETIME = timedelta(minutes=10)
 START_LIFETIME = timedelta(seconds=120)
@@ -159,7 +156,6 @@ def link_status(session: Session, user: User, issuer: str, subject: str) -> str:
     if issuer in ORCID_ISSUERS:
         holder = session.exec(select(User.id).where(User.unique_id == subject)).first()
         if holder is not None and holder != user.id:
-            logger.info("Linking an ORCID that is the ID of account %s", holder)
             return LINKED_ELSEWHERE
     return AVAILABLE
 

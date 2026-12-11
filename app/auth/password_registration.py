@@ -7,7 +7,7 @@ from email_validator import EmailNotValidError, validate_email
 from fastapi import HTTPException
 from sqlmodel import Session, select
 
-from app.tables import User, get_mfid_value
+from app.tables import User
 
 LIST_FULL = "Account requests are not being accepted right now. Try again later, or contact an administrator."
 IN_USE = "This username or email is already in use. Choose another username, or ask an administrator if you already have an account."
@@ -81,7 +81,7 @@ def register(session: Session, *, username: str, first_name: str, last_name: str
     from app.services.users import provision_user
 
     refuse_when_list_full(session)
-    user = provision_user(session, unique_id=get_mfid_value(), first_name=first_name, last_name=last_name, email=email, username=username)
+    user = provision_user(session, first_name=first_name, last_name=last_name, email=email, username=username)
     user.pending_at = now or datetime.now(timezone.utc)
     session.add(user)
     session.flush()

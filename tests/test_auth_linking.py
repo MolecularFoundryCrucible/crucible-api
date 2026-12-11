@@ -32,7 +32,7 @@ def world(remote, client, db_engine, monkeypatch):  # noqa: F811
     import app.api.routes.browser_sign_in as hub_routes
 
     for name, value in {"HUB_AUTH_CALLBACK_URI": f"{SIGN_IN_CALLBACK},{LINK_CALLBACK}", "HUB_AUTH_PUBLIC_API_URL": "http://localhost:7777",
-                        "HUB_AUTH_ENABLED": "true", "HUB_AUTH_CLIENT_SECRET": HUB[1], "HUB_AUTH_CLIENT_ID": HUB[0], "CRUCIBLE_AUTH_IDENTITY_LOOKUP": "true"}.items():
+                        "HUB_AUTH_ENABLED": "true", "HUB_AUTH_CLIENT_SECRET": HUB[1], "HUB_AUTH_CLIENT_ID": HUB[0]}.items():
         monkeypatch.setenv(name, value)
     from app.config import get_settings
     get_settings.cache_clear()
@@ -262,16 +262,6 @@ def test_unlink_ends_other_sessions_keeps_this_one_and_voids_live_links(world):
     assert linked(world, ORCID_ISSUER) == [(user_id(engine, BOB), BOB_ORCID, True)]
     with Session(engine) as session:
         assert session.exec(select(AuthEvent.event)).all() == ["identity_linked", "identity_unlinked"]
-
-
-def test_linking_waits_for_the_identity_lookup_setting(world, monkeypatch):
-    _, client, engine = world
-    ada = hub_session(engine, ADA)
-    from app.config import get_settings
-    monkeypatch.setenv("CRUCIBLE_AUTH_IDENTITY_LOOKUP", "false")
-    get_settings.cache_clear()
-    response = client.post("/account/identities/lab/link", headers=bearer(ada), json={"callback_uri": LINK_CALLBACK, "state": "link-hub-state-0001", "code_challenge": CHALLENGE})
-    assert (response.status_code, response.json()["detail"]["code"]) == (409, "identity_lookup_off")
 
 
 def test_a_link_belongs_to_the_client_whose_session_started_it(world, monkeypatch):

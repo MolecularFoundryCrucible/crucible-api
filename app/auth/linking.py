@@ -34,10 +34,6 @@ ORCID_OF_ANOTHER = "orcid_of_another"
 LINKABLE = (AVAILABLE, ALREADY_YOURS)
 
 
-class LinkingUnavailable(Exception):
-    """Linking is refused while sign-in still finds people by unique_id rather than by their logins."""
-
-
 class LinkRefused(Exception):
     def __init__(self, reason: str):
         super().__init__(reason)
@@ -64,16 +60,10 @@ class LinkPreview:
     status: str
 
 
-def require_linking_available() -> None:
-    if not get_settings().auth.identity_lookup:
-        raise LinkingUnavailable
-
-
 def begin_link(engine, config: LoginConfig, user_id: int, client_id: str, session_family_id: str, provider: OidcProvider, callback_uri: str, hub_state: str, challenge: str, *, code_verifier: str | None = None, now: datetime | None = None) -> str:
     """Record a link for this person, for the client and the session that started it, and return
     the one-time token of its start address. Raises TooManyLinks after LINK_STARTS_ALLOWED starts
     within LINK_START_WINDOW."""
-    require_linking_available()
     check_login_request(config, client_id, callback_uri, hub_state, challenge)
     current = now_or(now)
     start = secrets.token_urlsafe(32)
@@ -192,7 +182,6 @@ def _link_grant(session: Session, code: str, verifier: str, client_id: str, call
 
 def preview_link(engine, code: str, verifier: str, client_id: str, callback_uri: str, session_token: str, *, now: datetime | None = None) -> LinkPreview:
     """What a link code would add, for the Hub's confirmation page. Changes nothing."""
-    require_linking_available()
     current = now_or(now)
     with Session(engine) as session:
         grant, user = _link_grant(session, code, verifier, client_id, callback_uri, session_token, current, lock=False)
@@ -202,7 +191,6 @@ def preview_link(engine, code: str, verifier: str, client_id: str, callback_uri:
 def confirm_link(engine, code: str, verifier: str, client_id: str, callback_uri: str, session_token: str, *, now: datetime | None = None) -> UserIdentity:
     """Write the link, only for the person who started it. Raises LinkRefused with the status when
     the login cannot be added."""
-    require_linking_available()
     current = now_or(now)
     with Session(engine) as session, session.begin():
         grant, user = _link_grant(session, code, verifier, client_id, callback_uri, session_token, current, lock=True)

@@ -328,22 +328,11 @@ class User(SQLModel, table=True):
 
     @property
     def profile_orcid(self) -> Optional[str]:
-        """The ORCID to show for this person: their linked one. Until the backfill has run and the
-        lookup setting is on, an ORCID-shaped `unique_id` still counts, unverified."""
-        if self.orcid_identity is not None:
-            return self.orcid_identity.subject
-        from app.config import get_settings
-        from app.utils.general import is_orcid
-
-        if get_settings().auth.identity_lookup or self.is_service_account or not is_orcid(self.unique_id):
-            return None
-        return self.unique_id
+        return self.orcid_identity.subject if self.orcid_identity is not None else None
 
     @property
     def profile_orcid_verified(self) -> Optional[bool]:
-        if self.orcid_identity is not None:
-            return self.orcid_identity.verified_at is not None
-        return False if self.profile_orcid is not None else None
+        return self.orcid_identity.verified_at is not None if self.orcid_identity is not None else None
 
 
 _IS_ORCID_ISSUER = "issuer IN ({})".format(", ".join(f"'{issuer}'" for issuer in sorted(ORCID_ISSUERS)))

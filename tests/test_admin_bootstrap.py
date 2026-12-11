@@ -7,7 +7,9 @@ from sqlmodel import Session, select
 from app.cli.__main__ import main
 from app.auth.api_keys import key_hash
 from app.tables import AccessGroup, ApiKey, User, UserAccessGroupLink
+from app.auth.identity import orcid_of
 from app.auth.permissions import AccessGroupType, PlatformRole, Role
+from app.utils.general import is_valid_mfid
 
 
 def _create(*args):
@@ -36,9 +38,12 @@ def test_create_admin_creates_user_group_and_key(db_engine, capsys):
         assert [key.key_hash for key in session.exec(select(ApiKey).where(ApiKey.user_id == user.id)).all()] == [key_hash(output["api_key"])]
 
 
-def test_orcid_becomes_the_identifier(db_engine, capsys):
+def test_orcid_is_linked_to_an_mfid_account(db_engine, capsys):
     assert _create("--first-name", "A", "--last-name", "B", "--orcid", "0000-0002-1825-0097", "--username", "orcid-admin") == 0
-    assert json.loads(capsys.readouterr().out)["unique_id"] == "0000-0002-1825-0097"
+    unique_id = json.loads(capsys.readouterr().out)["unique_id"]
+    assert is_valid_mfid(unique_id)
+    with Session(db_engine) as session:
+        assert orcid_of(session, session.exec(select(User).where(User.unique_id == unique_id)).one()) == "0000-0002-1825-0097"
 
 
 def test_second_admin_refused(db_engine, capsys):
@@ -136,8 +141,8 @@ def test_admin_service_account_does_not_block_the_first_person(db_engine):
     assert _create("--first-name", "A", "--last-name", "B") == 0
 
 
-def test_taken_identifier_refused(db_engine, capsys):
+def test_taken_orcid_refused(db_engine, capsys):
     assert _create("--first-name", "A", "--last-name", "One", "--orcid", "0000-0002-1825-0097") == 0
     assert _create("--first-name", "B", "--last-name", "Two", "--orcid", "0000-0002-1825-0097", "--allow-additional") == 1
-    assert "0000-0002-1825-0097 already exists" in capsys.readouterr().err
+    assert "0000-0002-1825-0097 is already linked to another user" in capsys.readouterr().err
     assert len(_admins(db_engine)) == 1

@@ -4,7 +4,7 @@ import pytest
 import requests
 from sqlmodel import Session, select
 
-from app.auth.identity import linked_orcid
+from app.auth.identity import orcid_of
 from app.config import get_settings
 from app.tables import AccessGroup, DeletionRequest, Project, Resource, User, UserAccessGroupLink, UserIdentity
 from app.services import proposals
@@ -21,12 +21,6 @@ def service(monkeypatch):
     monkeypatch.setenv("PROPOSAL_SYNC_ENABLED", "true")
     monkeypatch.setenv("PROPOSAL_DB_URL", "https://proposals.example/api")
     monkeypatch.setenv("PROPDB_APIKEY", "key")
-    get_settings.cache_clear()
-
-
-@pytest.fixture
-def lookup_on(monkeypatch):
-    monkeypatch.setenv("CRUCIBLE_AUTH_IDENTITY_LOOKUP", "true")
     get_settings.cache_clear()
 
 
@@ -77,7 +71,7 @@ def sync(client, auth_as, caller=CALLER):
     return client.post("/account/sync-projects")
 
 
-def test_sync_adds_projects_from_the_linked_orcid(client, auth_as, db_engine, monkeypatch, lookup_on):
+def test_sync_adds_projects_from_the_orcid_of(client, auth_as, db_engine, monkeypatch):
     person(db_engine, MFID, linked=ORCID)
     group = project(db_engine)
     seen = answers(monkeypatch, "MF-1")
@@ -88,7 +82,7 @@ def test_sync_adds_projects_from_the_linked_orcid(client, auth_as, db_engine, mo
     assert group in memberships(db_engine, MFID)
 
 
-def test_sync_works_for_an_unverified_orcid(client, auth_as, db_engine, monkeypatch, lookup_on):
+def test_sync_works_for_an_unverified_orcid(client, auth_as, db_engine, monkeypatch):
     person(db_engine, ORCID, linked=ORCID)
     project(db_engine)
     answers(monkeypatch, "MF-1")
@@ -97,7 +91,7 @@ def test_sync_works_for_an_unverified_orcid(client, auth_as, db_engine, monkeypa
     assert sync(client, auth_as).json()["projects_added"] == ["MF-1"]
 
 
-def test_second_sync_reports_already_member(client, auth_as, db_engine, monkeypatch, lookup_on):
+def test_second_sync_reports_already_member(client, auth_as, db_engine, monkeypatch):
     person(db_engine, ORCID, linked=ORCID)
     project(db_engine)
     answers(monkeypatch, "MF-1")
@@ -105,7 +99,7 @@ def test_second_sync_reports_already_member(client, auth_as, db_engine, monkeypa
     assert sync(client, auth_as).json()["projects_already_member"] == ["MF-1"]
 
 
-def test_sync_finds_nothing_after_unlink(client, auth_as, db_engine, monkeypatch, lookup_on):
+def test_sync_finds_nothing_after_unlink(client, auth_as, db_engine, monkeypatch):
     person(db_engine, ORCID)
     project(db_engine)
     seen = answers(monkeypatch, "MF-1")
@@ -114,21 +108,13 @@ def test_sync_finds_nothing_after_unlink(client, auth_as, db_engine, monkeypatch
     assert response.json() == {"orcid": None, "projects_added": [], "projects_already_member": [], "projects_not_found": []}
 
 
-def test_sync_before_the_backfill_still_uses_an_orcid_shaped_id(client, auth_as, db_engine, monkeypatch):
-    person(db_engine, ORCID)
-    project(db_engine)
-    seen = answers(monkeypatch, "MF-1")
-    assert sync(client, auth_as).json()["orcid"] == ORCID
-    assert seen == [ORCID]
-
-
 def test_sync_ignores_an_orcid_shaped_service_account_id(db_engine):
     person(db_engine, ORCID, is_service_account=True)
     with Session(db_engine) as session:
-        assert linked_orcid(session, session.exec(select(User)).one()) is None
+        assert orcid_of(session, session.exec(select(User)).one()) is None
 
 
-def test_person_with_no_orcid_gets_an_empty_result(client, auth_as, db_engine, monkeypatch, lookup_on):
+def test_person_with_no_orcid_gets_an_empty_result(client, auth_as, db_engine, monkeypatch):
     person(db_engine, MFID)
     seen = answers(monkeypatch, "MF-1")
     assert sync(client, auth_as, MFID).json()["projects_added"] == []
@@ -136,14 +122,14 @@ def test_person_with_no_orcid_gets_an_empty_result(client, auth_as, db_engine, m
 
 
 def test_sync_returns_502_when_the_proposal_service_is_down(client, auth_as, db_engine, monkeypatch):
-    person(db_engine, ORCID)
+    person(db_engine, ORCID, linked=ORCID)
     monkeypatch.setattr(proposals.requests, "get", MagicMock(side_effect=requests.ConnectionError("down")))
     response = sync(client, auth_as)
     assert response.status_code == 502
     assert "key" not in response.text.replace("detail", "")
 
 
-def test_sync_skips_projects_pending_deletion(client, auth_as, db_engine, monkeypatch, lookup_on):
+def test_sync_skips_projects_pending_deletion(client, auth_as, db_engine, monkeypatch):
     person(db_engine, ORCID, linked=ORCID)
     group = project(db_engine, pending=True)
     answers(monkeypatch, "MF-1")
@@ -152,7 +138,7 @@ def test_sync_skips_projects_pending_deletion(client, auth_as, db_engine, monkey
     assert group not in memberships(db_engine)
 
 
-def test_sync_skips_projects_an_administrator_did_not_create(client, auth_as, db_engine, monkeypatch, lookup_on):
+def test_sync_skips_projects_an_administrator_did_not_create(client, auth_as, db_engine, monkeypatch):
     person(db_engine, ORCID, linked=ORCID)
     group = project(db_engine, proposal_sync=False)
     answers(monkeypatch, "MF-1")
@@ -161,7 +147,7 @@ def test_sync_skips_projects_an_administrator_did_not_create(client, auth_as, db
     assert group not in memberships(db_engine)
 
 
-def test_sync_skips_projects_outside_the_reserved_pattern(client, auth_as, db_engine, monkeypatch, lookup_on):
+def test_sync_skips_projects_outside_the_reserved_pattern(client, auth_as, db_engine, monkeypatch):
     monkeypatch.setenv("RESERVED_PROJECT_ID_PATTERN", r"MFP\d{5}")
     get_settings.cache_clear()
     person(db_engine, ORCID, linked=ORCID)
@@ -172,13 +158,13 @@ def test_sync_skips_projects_outside_the_reserved_pattern(client, auth_as, db_en
     assert inside in memberships(db_engine) and outside not in memberships(db_engine)
 
 
-def test_sync_reports_unknown_projects(client, auth_as, db_engine, monkeypatch, lookup_on):
+def test_sync_reports_unknown_projects(client, auth_as, db_engine, monkeypatch):
     person(db_engine, ORCID, linked=ORCID)
     answers(monkeypatch, "MF-404")
     assert sync(client, auth_as).json()["projects_not_found"] == ["MF-404"]
 
 
-def test_sync_does_not_invent_a_missing_access_group(client, auth_as, db_engine, monkeypatch, lookup_on):
+def test_sync_does_not_invent_a_missing_access_group(client, auth_as, db_engine, monkeypatch):
     person(db_engine, ORCID, linked=ORCID)
     project(db_engine, group=False)
     answers(monkeypatch, "MF-1")
@@ -187,7 +173,7 @@ def test_sync_does_not_invent_a_missing_access_group(client, auth_as, db_engine,
         assert session.exec(select(AccessGroup).where(AccessGroup.group_name != "public")).all() == []
 
 
-def test_sync_never_removes_a_membership(client, auth_as, db_engine, monkeypatch, lookup_on):
+def test_sync_never_removes_a_membership(client, auth_as, db_engine, monkeypatch):
     person(db_engine, ORCID, linked=ORCID)
     group = project(db_engine)
     answers(monkeypatch, "MF-1")

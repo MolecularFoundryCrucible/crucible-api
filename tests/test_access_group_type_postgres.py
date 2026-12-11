@@ -12,10 +12,10 @@ def test_several_access_groups_are_written_in_one_flush(db_engine):
 
 def test_an_instrument_is_created_on_postgres(client, auth_as, db_engine):
     from app.tables import User
-    from app.services.users import provision_user
+    from tests.people import provision_as
 
     with Session(db_engine) as session:
-        provision_user(session, unique_id="0000-0001-0000-0001", first_name="Ada", last_name="Lovelace", email=None, username="ada")
+        provision_as(session, "0000-0001-0000-0001", first_name="Ada", last_name="Lovelace", email=None, username="ada")
         session.commit()
     auth_as("0000-0001-0000-0001")
     created = client.post("/instruments", json={"instrument_id": "pg-inst", "instrument_name": "PG instrument", "location": "b30"})

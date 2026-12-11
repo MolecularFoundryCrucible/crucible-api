@@ -12,7 +12,7 @@ from sqlmodel import Session, select
 from app import config
 from app.api.routes.browser_sign_in import require_client
 from app.auth.clients import registered_clients
-from app.tables import RefreshToken, User
+from app.tables import RefreshToken, User, UserIdentity
 from app.config import ConfigurationError, OidcProvider, check_settings, get_secret, get_settings
 from app.auth import authentication
 from app.auth.login_transactions import InvalidLoginRequest, consume_login, create_handoff_code, create_login, exchange_handoff_code, load_login_config
@@ -34,7 +34,10 @@ SECRETS = {"OAUTH_HUB_CLIENT_SECRET": "h" * 40, "OAUTH_NOTES_CLIENT_SECRET": "n"
 @pytest.fixture(autouse=True)
 def human(db_engine):
     with Session(db_engine) as session:
-        session.add(User(first_name="Test", last_name="Human", unique_id="0000-0000-0000-0001"))
+        user = User(first_name="Test", last_name="Human", unique_id="0000-0000-0000-0001")
+        session.add(user)
+        session.flush()
+        session.add(UserIdentity(user_id=user.id, issuer="https://orcid.org", subject="0000-0000-0000-0001"))
         session.commit()
 
 

@@ -33,10 +33,10 @@ class UserCreate(SQLModel):
 
     first_name: str
     last_name: str
-    unique_id: Optional[str] = Field(
+    orcid: Optional[str] = Field(
         default=None,
-        validation_alias=AliasChoices("unique_id", "orcid"),
-        description="Human ORCID. When omitted, the server assigns an MFID.",
+        validation_alias=AliasChoices("orcid", "unique_id"),
+        description="The person's ORCID, linked as their ORCID login. The server assigns every new user an MFID as `unique_id`; `unique_id` is accepted here as an older name for this field.",
     )
     email: Optional[str] = None
     username: str
@@ -46,14 +46,14 @@ class UserCreate(SQLModel):
     def check_username(cls, v):
         return validate_username_format(str(v))
 
-    @field_validator("unique_id", mode="before")
+    @field_validator("orcid", mode="before")
     @classmethod
-    def check_unique_id(cls, v):
+    def check_orcid(cls, v):
         if v is None:
             return None
         value = str(v).strip()
         if not is_orcid(value):
-            raise ValueError("unique_id must be an ORCID when supplied; omit it to generate an MFID")
+            raise ValueError("orcid must be an ORCID such as 0000-0002-1825-0097")
         return value
 
     @field_validator("email", mode="before")

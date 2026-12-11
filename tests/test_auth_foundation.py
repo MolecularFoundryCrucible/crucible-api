@@ -8,6 +8,8 @@ from app.auth.events import AuthEventType, record_event
 from app.auth.identity import orcid_of
 from app.tables import AccessGroup, AuthEvent, LoginTransaction, User, UserIdentity
 from app.services.users import generate_unique_username, provision_user
+from app.utils.general import is_valid_mfid
+from tests.people import provision_as
 from tests.test_hub_tokens import ORCID_PROVIDER
 
 ORCID = "0000-0002-1825-0097"
@@ -80,36 +82,45 @@ def test_orcid_of_ignores_other_issuers(db_engine):
 @pytest.mark.parametrize("first_name,last_name,given", [("Ada", "Lovelace", None), ("Ada", "Lovelace", ""), ("", "", None)])
 def test_provision_generates_a_username_when_none_is_given(db_engine, first_name, last_name, given):
     with Session(db_engine) as session:
-        user = provision_user(session, unique_id=MFID, first_name=first_name, last_name=last_name, email=None, username=given)
+        user = provision_as(session, MFID, first_name=first_name, last_name=last_name, email=None, username=given)
         assert user.username
 
 
 def test_provision_keeps_a_given_username(db_engine):
     with Session(db_engine) as session:
-        assert provision_user(session, unique_id=MFID, first_name="Ada", last_name="Lovelace", email=None, username="countess").username == "countess"
+        assert provision_as(session, MFID, first_name="Ada", last_name="Lovelace", email=None, username="countess").username == "countess"
 
 
 def test_provision_avoids_a_taken_username(db_engine):
     with Session(db_engine) as session:
-        first = provision_user(session, unique_id=MFID, first_name="Ada", last_name="Lovelace", email=None, username=None)
-        second = provision_user(session, unique_id="0tmnyhfztdwc1000w2kspzsnh1", first_name="Ada", last_name="Lovelace", email=None, username=None)
+        first = provision_as(session, MFID, first_name="Ada", last_name="Lovelace", email=None, username=None)
+        second = provision_as(session, "0tmnyhfztdwc1000w2kspzsnh1", first_name="Ada", last_name="Lovelace", email=None, username=None)
         assert first.username != second.username
 
 
-def test_provision_uses_the_given_orcid_issuer(db_engine):
+def test_provision_assigns_an_mfid_and_links_the_orcid(db_engine):
     with Session(db_engine) as session:
-        provision_user(session, unique_id=ORCID, first_name="Ada", last_name="L", email=None, username=None, orcid_issuer="https://sandbox.orcid.org")
+        user = provision_user(session, first_name="Ada", last_name="L", email=None, username=None, orcid=ORCID)
         session.commit()
-        assert session.exec(select(UserIdentity.issuer)).all() == ["https://sandbox.orcid.org"]
+        assert is_valid_mfid(user.unique_id)
+        assert orcid_of(session, user) == ORCID
 
 
 def test_provision_reuses_an_existing_identity_group(db_engine):
     with Session(db_engine) as session:
         session.add(AccessGroup(group_name=ORCID, group_type="identity"))
         session.commit()
-        provision_user(session, unique_id=ORCID, first_name="Ada", last_name="L", email=None, username=None)
+        provision_as(session, ORCID, first_name="Ada", last_name="L", email=None, username=None)
         session.commit()
         assert len(session.exec(select(AccessGroup).where(AccessGroup.group_name == ORCID)).all()) == 1
+
+
+def orcid_person(session, **fields):
+    user = User(unique_id=MFID, **fields)
+    session.add(user)
+    session.flush()
+    session.add(UserIdentity(user_id=user.id, issuer=ORCID_PROVIDER.issuer, subject=ORCID))
+    session.commit()
 
 
 def login_record(state="s"):
@@ -123,16 +134,17 @@ def test_new_person_from_hub_sign_in_gets_a_username_and_identity_group(db_engin
     create_handoff_code(db_engine, login_record(), ORCID_PROVIDER, ORCID, "Ada", "Lovelace")
     with Session(db_engine) as session:
         user = session.exec(select(User)).one()
+        assert is_valid_mfid(user.unique_id)
+        assert orcid_of(session, user) == ORCID
         assert user.username == generate_unique_username(session, "Ada", "Lovelace").removesuffix("_2")
-        assert session.exec(select(AccessGroup.group_type).where(AccessGroup.group_name == ORCID)).one() == "identity"
+        assert session.exec(select(AccessGroup.group_type).where(AccessGroup.group_name == user.unique_id)).one() == "identity"
 
 
 def test_existing_person_from_hub_sign_in_keeps_their_username(db_engine):
     from app.auth.login_transactions import create_handoff_code
 
     with Session(db_engine) as session:
-        session.add(User(unique_id=ORCID, first_name="Ada", last_name="Lovelace", username="countess"))
-        session.commit()
+        orcid_person(session, first_name="Ada", last_name="Lovelace", username="countess")
     create_handoff_code(db_engine, login_record(), ORCID_PROVIDER, ORCID, "Ada", "Lovelace")
     with Session(db_engine) as session:
         assert session.exec(select(User)).one().username == "countess"
@@ -142,8 +154,7 @@ def test_existing_person_from_hub_sign_in_only_fills_empty_names(db_engine):
     from app.auth.login_transactions import create_handoff_code
 
     with Session(db_engine) as session:
-        session.add(User(unique_id=ORCID, first_name="Kept", last_name=""))
-        session.commit()
+        orcid_person(session, first_name="Kept", last_name="")
     create_handoff_code(db_engine, login_record(), ORCID_PROVIDER, ORCID, "Ada", "Lovelace")
     with Session(db_engine) as session:
         user = session.exec(select(User)).one()

@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 from app.api.dependencies import get_engine
 from app.auth.api_keys import store_key
 from app.api.routes import oauth as oauth_routes
-from app.tables import AccessToken, RefreshToken, TokenFamily, User
+from app.tables import AccessToken, RefreshToken, TokenFamily, User, UserIdentity
 from tests.hub_clients import HUB_TEST_CALLBACK, hub_login_config
 from app.auth import authentication
 from app.auth.tokens import (
@@ -67,8 +67,11 @@ def access_user(engine, token, *, now):
 def engine(db_engine):
     engine = db_engine
     with Session(engine) as session:
-        session.add(User(first_name="Test", last_name="Human", unique_id="0000-0000-0000-0001"))
+        human = User(first_name="Test", last_name="Human", unique_id="0000-0000-0000-0001")
+        session.add(human)
         session.add(User(first_name="Test", last_name="Service", unique_id="sa-test", is_service_account=True))
+        session.flush()
+        session.add(UserIdentity(user_id=human.id, issuer=ORCID_PROVIDER.issuer, subject="0000-0000-0000-0001"))
         session.commit()
     return engine
 

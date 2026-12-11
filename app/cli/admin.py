@@ -29,7 +29,7 @@ def register(groups: argparse._SubParsersAction) -> None:
     create.add_argument("--first-name")
     create.add_argument("--last-name")
     create.add_argument("--email")
-    create.add_argument("--orcid", help="Use this ORCID as the identifier; without it the user gets a Crucible MFID")
+    create.add_argument("--orcid", help="Link this ORCID as the person's ORCID login")
     create.add_argument("--username", help="Generated from the name when omitted")
     create.add_argument("--allow-additional", action="store_true", help="Create the administrator even if one already exists")
     create.add_argument("--no-input", action="store_true", help="Never prompt")
@@ -87,7 +87,7 @@ FIELDS: list[tuple[str, str, Callable[[str], Optional[str]], bool]] = [
     ("first_name", "First name", _name, True),
     ("last_name", "Last name", _name, True),
     ("email", "Email (optional)", _email, False),
-    ("orcid", "ORCID (optional; leave empty to assign a Crucible MFID)", _orcid, False),
+    ("orcid", "ORCID (optional; linked as their ORCID login)", _orcid, False),
     ("username", "Username (optional; leave empty to generate one)", _username, False),
 ]
 
@@ -127,34 +127,32 @@ def _create(values: dict, allow_additional: bool) -> tuple[str, str, str]:
     """Create the administrator and their API key in one transaction."""
     from app.api.dependencies import get_engine
     from app.auth.identity import IdentityTaken
-    from app.tables import AccessGroup, User, get_mfid_value
+    from app.tables import User
     from app.auth.api_keys import DEFAULT_KEY_NAME, create_key
     from app.services.users import assert_profile_fields_available, commit_user, generate_unique_username, provision_user
 
-    unique_id = values["orcid"] or get_mfid_value()
     with Session(get_engine()) as session:
         existing = session.exec(select(User).where(User.platform_role == PlatformRole.ADMIN.value, User.is_service_account.is_(False))).all()
         if existing and not allow_additional:
             names = ", ".join(user.username or user.unique_id for user in existing)
             raise Refused(f"A platform administrator already exists ({names}); pass --allow-additional to create another")
-        if session.exec(select(User).where(User.unique_id == unique_id)).one_or_none() is not None:
-            raise Refused(f"A user with identifier {unique_id} already exists")
-        if session.exec(select(AccessGroup).where(AccessGroup.group_name == unique_id)).one_or_none() is not None:
-            raise Refused(f"An access group named {unique_id} already exists")
         try:
             assert_profile_fields_available(session, username=values["username"], email=values["email"])
         except HTTPException as error:
             raise Refused(f"Already in use: {_detail(error)}") from None
+        if values["orcid"] and session.exec(select(User.id).where(User.unique_id == values["orcid"])).first() is not None:
+            raise Refused(f"ORCID {values['orcid']} is already another user's identifier")
         username = values["username"] or generate_unique_username(session, values["first_name"], values["last_name"])
         try:
             user = provision_user(
-                session, unique_id=unique_id, first_name=values["first_name"], last_name=values["last_name"],
-                email=values["email"], username=username, platform_role=PlatformRole.ADMIN,
+                session, first_name=values["first_name"], last_name=values["last_name"],
+                email=values["email"], username=username, platform_role=PlatformRole.ADMIN, orcid=values["orcid"],
             )
             api_key = create_key(session, user, name=DEFAULT_KEY_NAME)[1]
+            unique_id = user.unique_id
             commit_user(session)
         except IdentityTaken:
-            raise Refused(f"ORCID {unique_id} is already linked to another user; nothing created") from None
+            raise Refused(f"ORCID {values['orcid']} is already linked to another user; nothing created") from None
         except HTTPException as error:
             raise Refused(f"Already in use: {_detail(error)}") from None
         except IntegrityError:
@@ -164,9 +162,9 @@ def _create(values: dict, allow_additional: bool) -> tuple[str, str, str]:
 
 def _summary(values: dict) -> str:
     username = values["username"] or "generated from the name"
-    identifier = values["orcid"] or "a new Crucible MFID"
+    orcid = values["orcid"] or "none"
     email = values["email"] or "none"
-    return f"{values['first_name']} {values['last_name']}, username {username}, identifier {identifier}, email {email}"
+    return f"{values['first_name']} {values['last_name']}, username {username}, ORCID {orcid}, email {email}"
 
 
 def _ask(question: str) -> bool:

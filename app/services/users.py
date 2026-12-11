@@ -9,7 +9,7 @@ from anyascii import anyascii
 from sqlmodel import select
 from app.auth.identity import default_orcid_issuer, ensure_identity, find_identity
 from app.utils.general import is_orcid, is_valid_mfid
-from app.tables import AccessGroup, User, UserAccessGroupLink
+from app.tables import AccessGroup, User, UserAccessGroupLink, get_mfid_value
 from app.auth.permissions import AccessGroupType, PlatformRole, Role
 from app.models.users import USERNAME_MAX_LENGTH
 
@@ -147,11 +147,12 @@ def commit_user(session) -> None:
         raise
 
 
-def provision_user(session, *, unique_id: str, first_name: str, last_name: str, email: Optional[str], username: Optional[str],
-                   project_groups: Sequence[AccessGroup] = (), platform_role: Optional[PlatformRole] = None, orcid_issuer: Optional[str] = None) -> User:
-    """Add a person, always with a username, with their identity group (as owner) and contributor
-    membership of the given project groups. The caller checks availability and commits. Every path
-    that creates a person comes through here."""
+def provision_user(session, *, first_name: str, last_name: str, email: Optional[str], username: Optional[str],
+                   project_groups: Sequence[AccessGroup] = (), platform_role: Optional[PlatformRole] = None, orcid: Optional[str] = None) -> User:
+    """Add a person under a new MFID, always with a username, with their identity group (as owner),
+    contributor membership of the given project groups and `orcid` as a linked login. The caller
+    checks availability and commits. Every path that creates a person comes through here."""
+    unique_id = get_mfid_value()
     username = username or generate_unique_username(session, first_name, last_name)
     user = User(unique_id=unique_id, first_name=first_name, last_name=last_name, email=email, username=username, is_service_account=False)
     if platform_role is not None:
@@ -167,8 +168,8 @@ def provision_user(session, *, unique_id: str, first_name: str, last_name: str, 
         UserAccessGroupLink(user_id=user.id, accessgroup_id=group.id, role=Role.CONTRIBUTOR.db_value)
         for group in project_groups
     ])
-    if is_orcid(unique_id):
-        ensure_identity(session, user, orcid_issuer or default_orcid_issuer(), unique_id)
+    if orcid is not None:
+        ensure_identity(session, user, default_orcid_issuer(), orcid)
     return user
 
 

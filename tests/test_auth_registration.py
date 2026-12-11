@@ -51,7 +51,7 @@ def test_approval_creates_a_waiting_account_with_its_login(db_engine):
     unique_id, pending = sign_in(db_engine, LAB_ISSUER, "newcomer", "approval")
     assert pending and len(unique_id) == 26
     orcid_id, orcid_pending = sign_in(db_engine, "https://orcid.org", "0000-0002-1825-0097", "approval")
-    assert (orcid_id, orcid_pending) == ("0000-0002-1825-0097", True)
+    assert orcid_pending and len(orcid_id) == 26
     with Session(db_engine) as session:
         assert {(row.issuer, row.subject) for row in session.exec(select(UserIdentity)).all()} == {(LAB_ISSUER, "newcomer"), ("https://orcid.org", "0000-0002-1825-0097")}
     assert events(db_engine) == ["registered", "registered"]
@@ -90,7 +90,7 @@ def hub(remote, client, db_engine, monkeypatch):
     import app.api.routes.browser_sign_in as hub_routes
 
     for name, value in {"HUB_AUTH_CALLBACK_URI": SIGN_IN_CALLBACK, "HUB_AUTH_PUBLIC_API_URL": "http://localhost:7777", "HUB_AUTH_ENABLED": "true",
-                        "HUB_AUTH_CLIENT_SECRET": "test-only-secret-padded-to-32-characters", "CRUCIBLE_AUTH_IDENTITY_LOOKUP": "true"}.items():
+                        "HUB_AUTH_CLIENT_SECRET": "test-only-secret-padded-to-32-characters"}.items():
         monkeypatch.setenv(name, value)
     set_providers(monkeypatch, ORCID_ENTRY, {**LAB_ENTRY, "registration": "approval"})
     monkeypatch.setattr(hub_routes, "get_api_root_path", lambda: "")

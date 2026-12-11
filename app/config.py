@@ -337,7 +337,6 @@ class AuthSettings(SettingsGroup):
 
     providers: list[OidcProvider] = Field(default_factory=list)
     clients: list[OAuthClient] = Field(default_factory=list)
-    identity_lookup: bool = False
     event_retention_days: int = Field(365, ge=1, description="Days the sign-in history is kept before the cleanup job removes it.")
     password_enabled: bool = False
     password_min_length: int = Field(8, ge=8, le=64, description="NIST SP 800-63B-4 sets 8 as the floor and asks 15 where the password is the only factor; raise it to 15 for that.")

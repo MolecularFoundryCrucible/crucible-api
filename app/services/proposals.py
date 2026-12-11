@@ -4,7 +4,7 @@ import requests
 from sqlmodel import Session, select
 
 from app.config import ConfigurationError, get_secret, get_settings
-from app.tables import AccessGroup, Project, User, UserAccessGroupLink
+from app.tables import AccessGroup, Project, User, UserAccessGroupLink, UserIdentity
 from app.auth.permissions import AccessGroupType, Role
 from app.services.resources.projects import project_id_is_reserved, resolve_project_reference
 from app.services.resources.pending_deletion import get_active_deletion_request
@@ -13,6 +13,7 @@ from app.services.users import sql_add_user_to_access_group
 logger = logging.getLogger(__name__)
 
 MF_PROPOSAL_DB_TIMEOUT = 10
+PROPOSAL_ORCID_ISSUER = "https://orcid.org"
 
 
 class ProposalServiceUnavailable(Exception):
@@ -113,3 +114,20 @@ def assign_discovered_projects(session: Session, user: User, proposal_ids: list[
         (already_member if member is not None else added).append(project.project_id)
         sql_add_user_to_access_group(user.unique_id, project.unique_id, session, role=Role.CONTRIBUTOR, group_type=AccessGroupType.PROJECT)
     return {"projects_added": added, "projects_already_member": already_member, "projects_not_found": not_found}
+
+
+def proposal_orcid(session: Session, user_id: int) -> str | None:
+    """The person's ORCID login, by which the MF proposal database knows them. A sandbox ORCID never matches it."""
+    return session.exec(select(UserIdentity.subject).where(UserIdentity.user_id == user_id, UserIdentity.issuer == PROPOSAL_ORCID_ISSUER)).one_or_none()
+
+
+def sync_projects(engine, user_id: int) -> dict:
+    """Add the person to the projects of their proposals, holding no transaction during the lookup.
+    Raises ProposalServiceUnavailable when the service cannot answer."""
+    with Session(engine) as session:
+        orcid = proposal_orcid(session, user_id)
+    proposal_ids = lookup_proposals(orcid) if orcid else []
+    with Session(engine) as session:
+        result = assign_discovered_projects(session, session.get(User, user_id), proposal_ids)
+        session.commit()
+    return {"orcid": orcid, **result}

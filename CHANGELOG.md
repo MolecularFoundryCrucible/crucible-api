@@ -18,6 +18,7 @@
 - New accounts get an MFID as `unique_id`, also when created with an ORCID by ORCID sign-in, `POST /users` or `admin create`; the ORCID is linked as their ORCID login. Existing accounts keep their identifier.
 - `POST /users` takes the ORCID as `user_info.orcid`; `unique_id` is still accepted for it.
 - A person can link one login per provider, as for ORCID already; a second is refused as `provider_already_linked`.
+- `POST /account/sync-projects` looks up only a production ORCID login; a sandbox ORCID is not sent to the proposal database.
 
 ### Removed
 

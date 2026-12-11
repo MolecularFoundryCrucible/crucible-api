@@ -30,17 +30,17 @@ def answers(monkeypatch, *proposal_ids):
         seen.append(orcid)
         return sorted(proposal_ids)
 
-    monkeypatch.setattr("app.api.routes.account.lookup_proposals", lookup)
+    monkeypatch.setattr("app.services.proposals.lookup_proposals", lookup)
     return seen
 
 
-def person(db_engine, unique_id=ORCID, linked=None, **fields):
+def person(db_engine, unique_id=ORCID, linked=None, issuer=ISSUER, **fields):
     with Session(db_engine) as session, session.begin():
         user = User(**{"unique_id": unique_id, "first_name": "Ada", "last_name": "Lovelace", "email": None, **fields})
         session.add(user)
         session.flush()
         if linked:
-            session.add(UserIdentity(user_id=user.id, issuer=ISSUER, subject=linked))
+            session.add(UserIdentity(user_id=user.id, issuer=issuer, subject=linked))
 
 
 def project(db_engine, project_id="MF-1", group=True, pending=False, proposal_sync=True):
@@ -111,6 +111,13 @@ def test_person_with_no_orcid_gets_an_empty_result(client, auth_as, db_engine, m
     person(db_engine, MFID)
     seen = answers(monkeypatch, "MF-1")
     assert sync(client, auth_as, MFID).json()["projects_added"] == []
+    assert seen == []
+
+
+def test_a_sandbox_orcid_is_not_looked_up(client, auth_as, db_engine, monkeypatch):
+    person(db_engine, MFID, linked=ORCID, issuer="https://sandbox.orcid.org")
+    seen = answers(monkeypatch, "MF-1")
+    assert sync(client, auth_as, MFID).json()["orcid"] is None
     assert seen == []
 
 

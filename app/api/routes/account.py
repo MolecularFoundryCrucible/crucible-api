@@ -36,7 +36,7 @@ from app.api.errors import feature_disabled_response
 from app.config import require_feature
 from app.auth.linking import sign_in_labels
 from app.auth.api_keys import find_api_key, key_status, newest_key
-from app.services.proposals import ProposalServiceUnavailable, assign_discovered_projects, lookup_proposals
+from app.services.proposals import ProposalServiceUnavailable, sync_projects
 from app.services.users import assert_profile_fields_available, assert_username_kept_for_password, assert_self_chosen_username_allowed, commit_user
 
 
@@ -128,16 +128,11 @@ def update_account_profile(auth_res: Annotated[Principal, Depends(authorize_user
 def sync_account_projects(auth_res: Annotated[Principal, Depends(authorize_user)]):
     """Add project memberships discovered from the MF proposal database."""
     require_feature("proposal_sync")
-    with Session(get_engine()) as session:
-        orcid = caller_row(session, auth_res).profile_orcid
     try:
-        proposal_ids = lookup_proposals(orcid) if orcid else []
+        result = sync_projects(get_engine(), auth_res.internal_user_id)
     except ProposalServiceUnavailable:
         raise HTTPException(status_code=502, detail="The proposal service could not be reached; try again.") from None
-    with Session(get_engine()) as session:
-        result = assign_discovered_projects(session, caller_row(session, auth_res), proposal_ids)
-        session.commit()
-    return ProjectSyncResult(orcid=orcid, **result)
+    return ProjectSyncResult(**result)
 
 
 @router.get("/account/verify", response_model=ApiKeyVerify, responses={404: {"description": "A session's account has no API key"}})

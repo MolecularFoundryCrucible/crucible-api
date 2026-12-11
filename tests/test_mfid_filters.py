@@ -17,7 +17,7 @@ def _resource(session, group_id, mfid, resource_type, readable=True, **fields):
 
 
 def _project(session, group_id, mfid, slug):
-    _resource(session, group_id, mfid, "project", readable=False, project_id=slug, title=slug, organization="MF", status="active", project_lead_orcid=OTHER, project_lead_email="lead@example.org")
+    _resource(session, group_id, mfid, "project", readable=False, project_id=slug, title=slug, organization="MF", status="active", project_lead_email="lead@example.org")
 
 
 @pytest.fixture

@@ -26,7 +26,7 @@ def _setup(db_engine):
         session.flush()
         inst = Instrument(instrument_id="xrd-1", instrument_name="xrd-1", owner="facility", location="b30")
         session.add(inst)
-        proj = Project(project_id="proj_old", organization="LBNL", project_lead_orcid="0000-0001")
+        proj = Project(project_id="proj_old", organization="LBNL")
         session.add(proj)
         session.commit()
         session.refresh(inst)

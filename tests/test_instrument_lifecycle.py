@@ -410,7 +410,7 @@ class TestProjectMfidOnDataset:
     def test_create_dataset_with_project_id_sets_project_mfid(self, client, db_engine, auth_as):
         with Session(db_engine) as session:
             user = _user(session, "0000-0015")
-            proj = Project(project_id="proj_mfid_1", organization="LBNL", project_lead_orcid="0000-0015")
+            proj = Project(project_id="proj_mfid_1", organization="LBNL")
             session.add(proj)
             session.commit()
             session.refresh(proj)
@@ -437,7 +437,6 @@ class TestProjectMfidOnDataset:
             project = Project(
                 project_id="proj_mfid_only_1",
                 organization="LBNL",
-                project_lead_orcid="0000-0015b",
             )
             session.add(project)
             session.commit()

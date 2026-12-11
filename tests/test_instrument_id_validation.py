@@ -60,7 +60,7 @@ class TestCollision:
     def test_collides_with_an_existing_project_id(self, session):
         session.add(User(first_name="L", last_name="Lead", email="lead@x", unique_id="0000-0001"))
         session.flush()
-        session.add(Project(project_id="proj-x", organization="LBNL", project_lead_orcid="0000-0001"))
+        session.add(Project(project_id="proj-x", organization="LBNL"))
         session.commit()
         with pytest.raises(HTTPException) as exc:
             assert_instrument_id_available(session, "proj-x")
@@ -69,7 +69,7 @@ class TestCollision:
     def test_project_id_collision_is_case_insensitive(self, session):
         session.add(User(first_name="L", last_name="Lead", email="lead@x", unique_id="0000-0001"))
         session.flush()
-        session.add(Project(project_id="Proj-X", organization="LBNL", project_lead_orcid="0000-0001"))
+        session.add(Project(project_id="Proj-X", organization="LBNL"))
         session.commit()
         with pytest.raises(HTTPException):
             assert_instrument_id_available(session, "proj-x")

@@ -20,7 +20,7 @@ def lineage(request, client, db_engine, auth_as):
         hidden_group = AccessGroup(group_name="lineage-hidden")
         session.add(User(first_name="Lineage", last_name="User", unique_id=USER))
         session.flush()
-        project = Project(project_id="lineage-project", organization="LBNL", project_lead_orcid=USER)
+        project = Project(project_id="lineage-project", organization="LBNL")
         session.add_all([group, hidden_group, project])
         session.commit()
         for row in (group, hidden_group, project):

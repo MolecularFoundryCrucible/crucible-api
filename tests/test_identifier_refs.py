@@ -22,8 +22,8 @@ def _setup(db_engine):
                   username="beamline_sa", is_service_account=True)
         session.add_all([owner, member, sa])
         session.flush()
-        project = Project(project_id="Proj-Slug", organization="LBNL", project_lead_orcid=OWNER)
-        other = Project(project_id="other-proj", organization="LBNL", project_lead_orcid=OWNER)
+        project = Project(project_id="Proj-Slug", organization="LBNL")
+        other = Project(project_id="other-proj", organization="LBNL")
         instrument = Instrument(instrument_id="XRD_1", instrument_name="XRD", owner=OWNER,
                                 location="b2", status="active")
         session.add_all([project, other, instrument])

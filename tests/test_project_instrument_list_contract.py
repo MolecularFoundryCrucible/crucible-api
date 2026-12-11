@@ -48,7 +48,7 @@ def _seed(db_engine):
 
         # Written in time order: on PostgreSQL a trigger stamps both times with the time of the write.
         for slug, title, created, modified in sorted(PROJECTS, key=lambda project: project[2]):
-            project = Project(project_id=slug, title=title, organization="LBNL", project_lead_orcid=ALICE)
+            project = Project(project_id=slug, title=title, organization="LBNL")
             session.add(project)
             session.commit()
             session.refresh(project)

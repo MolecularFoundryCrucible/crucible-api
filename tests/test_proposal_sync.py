@@ -56,7 +56,7 @@ def project(db_engine, project_id="MF-1", group=True, pending=False, proposal_sy
         if session.exec(select(User).where(User.unique_id == "lead")).first() is None:
             session.add(User(first_name="L", last_name="Ead", unique_id="lead"))
             session.flush()
-        session.add(Project(project_id=project_id, unique_id=unique_id, organization="MF", project_lead_orcid="lead", proposal_sync=proposal_sync))
+        session.add(Project(project_id=project_id, unique_id=unique_id, organization="MF", proposal_sync=proposal_sync))
         if group:
             session.add(AccessGroup(group_name=unique_id, group_type="project"))
         if pending:

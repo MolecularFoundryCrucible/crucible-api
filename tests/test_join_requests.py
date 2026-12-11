@@ -23,7 +23,7 @@ def _setup(db_engine, lead_orcid="0000-0001", member_orcid="0000-0002"):
         session.add(lead)
         session.add(requester)
         session.flush()
-        proj = Project(project_id="proj_x", organization="LBNL", project_lead_orcid=lead_orcid)
+        proj = Project(project_id="proj_x", organization="LBNL")
         session.add(proj)
         session.commit()
         session.refresh(proj)

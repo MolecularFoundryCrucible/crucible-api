@@ -74,7 +74,6 @@ def test_dataset_creation_rolls_back_when_project_group_is_missing(
         session.add(Project(
             project_id="missing-project-group",
             organization="LBNL",
-            project_lead_orcid=owner_id,
         ))
         session.commit()
 

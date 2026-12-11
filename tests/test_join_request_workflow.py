@@ -26,7 +26,7 @@ def world(db_engine):
         session.flush()
         groups = {}
         for slug, title in (("films", "Thin films"), ("bulk", "Bulk crystals")):
-            project = Project(project_id=slug, title=title, organization="MF", project_lead_orcid=OWNER)
+            project = Project(project_id=slug, title=title, organization="MF")
             session.add(project)
             session.commit()
             session.refresh(project)

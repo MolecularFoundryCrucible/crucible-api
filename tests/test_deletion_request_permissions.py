@@ -376,7 +376,7 @@ def test_project_filter_returns_canonical_project_reference(db_engine):
         session.flush()
         for suffix in ("one", "two"):
             resource_id = f"dataset-{suffix}"
-            session.add(Project(unique_id=f"project-mfid-{suffix}", project_id=f"project-{suffix}", organization="MF", project_lead_orcid="project-lead"))
+            session.add(Project(unique_id=f"project-mfid-{suffix}", project_id=f"project-{suffix}", organization="MF"))
             session.flush()
             session.add_all([
                 Dataset(
@@ -643,7 +643,7 @@ def test_deletion_request_sort_modes_and_cursors(db_engine):
         session.add(User(first_name="Project", last_name="Lead", unique_id="project-lead"))
         session.flush()
         for project_id in {request[2] for request in requests if request[2]}:
-            session.add(Project(unique_id=f"mfid-{project_id}", project_id=project_id, organization="MF", project_lead_orcid="project-lead"))
+            session.add(Project(unique_id=f"mfid-{project_id}", project_id=project_id, organization="MF"))
         for resource_id, resource_name, project_id, requester_id, status in requests:
             session.add_all([
                 Resource(mfid=resource_id, resource_type="dataset"),

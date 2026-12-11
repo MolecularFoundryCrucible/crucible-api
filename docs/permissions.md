@@ -88,7 +88,7 @@ Any authenticated caller can read a project's basic details. Scientific metadata
 
 ### The project lead
 
-The lead is the member holding `owner` in the project group. Authorization reads that membership (`is_project_owner`). `Project.project_lead_orcid` and `lead_user_id` are display copies written only at creation and by ownership transfer; `PATCH /projects/{project_ref}` rejects lead fields. A group has at most one `owner` (unique index `one_owner_per_group`), so co-leads hold `admin`. A record has at most one `owner` grant (`one_owner_acl_per_resource`).
+The lead is the member holding `owner` in the project group. Authorization reads that membership (`is_project_owner`). `Project.lead_user_id` is a display copy written only at creation and by ownership transfer; `PATCH /projects/{project_ref}` rejects lead fields. A group has at most one `owner` (unique index `one_owner_per_group`), so co-leads hold `admin`. A record has at most one `owner` grant (`one_owner_acl_per_resource`).
 
 ### Project identity: MFID and `project_id`
 

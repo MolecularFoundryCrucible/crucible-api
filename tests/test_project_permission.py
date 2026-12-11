@@ -18,7 +18,7 @@ def session(db_engine):
         s.add(User(first_name="L", last_name="Lead", email="lead@x", unique_id="0-1"))
         s.flush()
         s.add(AccessGroup(id=GID, group_name=PROJ))
-        s.add(Project(project_id=PROJ, organization="LBNL", project_lead_orcid="0-1"))
+        s.add(Project(project_id=PROJ, organization="LBNL"))
         s.commit()
         yield s
 

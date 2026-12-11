@@ -9,7 +9,7 @@ from app.auth.permissions import Principal
 
 
 def _project(session, project_id, lead_orcid):
-    proj = Project(project_id=project_id, organization="LBNL", project_lead_orcid=lead_orcid)
+    proj = Project(project_id=project_id, organization="LBNL")
     session.add(proj)
     session.commit()
     session.refresh(proj)

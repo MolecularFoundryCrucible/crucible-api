@@ -69,7 +69,6 @@ def _seed_facets(db_engine):
             project_id="facet-project",
             title="Facet Project",
             organization="LBNL",
-            project_lead_orcid=ALICE,
         )
         instrument = Instrument(
             unique_id="instrument-facet",
@@ -393,7 +392,6 @@ def test_dataset_facets_support_label_ordering_and_fallbacks(client, db_engine, 
             unique_id="project-other",
             project_id="other-project",
             organization="LBNL",
-            project_lead_orcid=ALICE,
         )
         session.add_all([project, other])
         session.commit()

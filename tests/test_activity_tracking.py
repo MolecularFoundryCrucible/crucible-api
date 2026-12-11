@@ -108,8 +108,8 @@ def test_api_key_authentication_records_activity(use_engine, people, monkeypatch
 @pytest.fixture
 def records(people):
     with Session(people) as session:
-        session.add(Project(project_id="proj-a", unique_id="pa", organization="MF", project_lead_orcid=ALICE))
-        session.add(Project(project_id="proj-b", unique_id="pb", organization="MF", project_lead_orcid=ALICE))
+        session.add(Project(project_id="proj-a", unique_id="pa", organization="MF"))
+        session.add(Project(project_id="proj-b", unique_id="pb", organization="MF"))
         session.add(Instrument(unique_id="in1", instrument_name="TEM", owner=ALICE, location="B67"))
         for mfid, kind in (("pa", "project"), ("pb", "project"), ("in1", "instrument")):
             session.add(Resource(mfid=mfid, resource_type=kind))

@@ -33,7 +33,7 @@ def test_exchange_rolls_back_code_and_family_on_issuance_failure(db_engine, monk
     callback = "https://example.test/hub/auth/callback"
     with Session(db_engine) as session, session.begin():
         session.add(LoginCode(
-            code_hash=code_hash, user_id=internal_id(session, USER), user_unique_id=USER, client_id="crucible-hub", callback_uri=callback,
+            code_hash=code_hash, user_id=internal_id(session, USER), client_id="crucible-hub", callback_uri=callback,
             code_challenge=base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode(),
             created_at=NOW, expires_at=NOW + timedelta(minutes=1),
         ))

@@ -37,7 +37,6 @@ def _setup(db_engine):
         project = Project(
             project_id="link-type-project",
             organization="LBNL",
-            project_lead_orcid=USER,
         )
         session.add_all([group, project])
         session.commit()

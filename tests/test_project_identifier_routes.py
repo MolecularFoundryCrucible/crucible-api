@@ -26,7 +26,6 @@ def _setup(db_engine):
         project = Project(
             project_id="project-slug",
             organization="LBNL",
-            project_lead_orcid=lead.unique_id,
             lead_user_id=lead.id,
         )
         session.add(project)

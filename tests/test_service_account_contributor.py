@@ -11,7 +11,7 @@ def _project(session, mfid):
         lead = User(first_name="Project", last_name="Lead", unique_id="project-lead")
         session.add(lead)
         session.flush()
-    session.add(Project(unique_id=mfid, project_id=mfid, organization="MF", project_lead_orcid=lead.unique_id))
+    session.add(Project(unique_id=mfid, project_id=mfid, organization="MF"))
     session.flush()
 
 

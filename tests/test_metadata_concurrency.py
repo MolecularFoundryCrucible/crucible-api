@@ -78,7 +78,7 @@ def test_deletion_request_and_new_dataset_cannot_both_succeed(db_engine, monkeyp
     with Session(db_engine) as session:
         session.add_all([User(unique_id="lead", first_name="L", last_name="D", email=None), User(unique_id="admin", first_name="A", last_name="D", email=None)])
         session.flush()
-        project = Project(project_id="racing", organization="MF", project_lead_orcid="lead")
+        project = Project(project_id="racing", organization="MF")
         session.add(project)
         session.flush()
         session.add_all([Resource(mfid=project.unique_id, resource_type="project"),

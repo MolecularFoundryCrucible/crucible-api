@@ -31,7 +31,7 @@ def me(client, db_engine, auth_as):
         group_id = group.id
         _resource(session, group_id, "ds1", "dataset", dataset_name="Spectra", project_mfid="pr1")
         _resource(session, group_id, "sm1", "sample", sample_name="Film 7", project_mfid="pr1")
-        _resource(session, group_id, "pr1", "project", project_id="proj-a", title="Project A", organization="MF", status="active", project_lead_orcid=ME, project_lead_email="lead@example.org")
+        _resource(session, group_id, "pr1", "project", project_id="proj-a", title="Project A", organization="MF", status="active", project_lead_email="lead@example.org")
         _resource(session, group_id, "in1", "instrument", instrument_id="tem-1", instrument_name="TEM", owner="facility", location="B67")
         _resource(session, group_id, "hidden", "dataset", readable=False, dataset_name="Secret")
         session.commit()

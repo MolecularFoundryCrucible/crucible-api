@@ -4,11 +4,11 @@
 
 ### Upgrade notes
 
-- Run migration `8face9ea4092`.
+- Run migrations `8face9ea4092` and `633efc2e0d22`.
 
-### Changed
+### Removed
 
-- Hub sessions, sign-in codes, join requests, project leads and postprocessing runs store their person by internal user id only; the columns that held the person's ORCID or MFID (`hubtokenfamily.user_unique_id`, `hublogincode.user_unique_id`, `accessgroupjoinrequest.requester_id` and `reviewer_id`, `project.project_lead_orcid`, `postprocessingrun.requested_by`) stay empty for new rows and are dropped in a later release.
+- The database columns that named a person by ORCID or MFID, now stored by internal user id only: `hubtokenfamily.user_unique_id`, `hublogincode.user_unique_id`, `accessgroupjoinrequest.requester_id` and `reviewer_id`, `project.project_lead_orcid` and `postprocessingrun.requested_by`, with their foreign keys and the triggers that copied them.
 
 ## [4.3.1] - 2026-12-10
 

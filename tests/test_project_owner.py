@@ -31,7 +31,7 @@ def _user(session, orcid):
 
 def _project(session, project_id, lead_orcid):
     _user(session, lead_orcid)
-    proj = Project(project_id=project_id, organization="org", project_lead_orcid=lead_orcid)
+    proj = Project(project_id=project_id, organization="org")
     session.add(proj)
     session.commit()
     session.refresh(proj)

@@ -33,8 +33,8 @@ def _seed(db_engine):
 
         alice_group = AccessGroup(group_name=alice.unique_id, group_type=AccessGroupType.IDENTITY.value)
         bob_group = AccessGroup(group_name=bob.unique_id, group_type=AccessGroupType.IDENTITY.value)
-        project_x = Project(project_id="project-x", organization="LBNL", project_lead_orcid=alice.unique_id)
-        project_y = Project(project_id="project-y", organization="LBNL", project_lead_orcid=alice.unique_id)
+        project_x = Project(project_id="project-x", organization="LBNL")
+        project_y = Project(project_id="project-y", organization="LBNL")
         session.add_all([alice_group, bob_group, project_x, project_y])
         session.commit()
         session.refresh(alice_group)

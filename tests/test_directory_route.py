@@ -18,7 +18,7 @@ def _user(session, orcid):
 def _setup(db_engine):
     with Session(db_engine) as session:
         target = _user(session, "0000-0001")
-        proj = Project(project_id="proj_a", organization="LBNL", project_lead_orcid="0000-0001", title="Alpha")
+        proj = Project(project_id="proj_a", organization="LBNL", title="Alpha")
         session.add(proj)
         session.commit()
         session.refresh(proj)

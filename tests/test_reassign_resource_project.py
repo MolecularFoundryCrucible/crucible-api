@@ -25,8 +25,8 @@ def _group(session, name):
 def _setup(db_engine):
     with Session(db_engine) as session:
         caller = _user(session, "0000-0031")
-        proj_old = Project(project_id="proj_old", organization="LBNL", project_lead_orcid="0000-0031")
-        proj_new = Project(project_id="proj_new", organization="LBNL", project_lead_orcid="0000-0031")
+        proj_old = Project(project_id="proj_old", organization="LBNL")
+        proj_new = Project(project_id="proj_new", organization="LBNL")
         session.add(proj_old)
         session.add(proj_new)
         session.commit()
@@ -124,7 +124,7 @@ def test_unknown_target_project_404s(client, db_engine, auth_as):
 def _share(db_engine, project_id, permission="viewer"):
     with Session(db_engine) as session:
         _user(session, "0000-0031")
-        project = Project(project_id=project_id, organization="LBNL", project_lead_orcid="0000-0031")
+        project = Project(project_id=project_id, organization="LBNL")
         session.add(project)
         session.commit()
         session.refresh(project)

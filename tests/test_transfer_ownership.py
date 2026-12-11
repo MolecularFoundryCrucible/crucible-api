@@ -39,7 +39,7 @@ class TestProjectTransfer:
         with Session(db_engine) as session:
             old_owner = _user(session, "0000-0001")
             _user(session, "0000-0002", username="newlead")
-            proj = Project(project_id="proj_x", organization="LBNL", project_lead_orcid="0000-0001")
+            proj = Project(project_id="proj_x", organization="LBNL", lead_user_id=old_owner.id)
             session.add(proj)
             session.commit()
             session.refresh(proj)

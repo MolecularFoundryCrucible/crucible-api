@@ -51,7 +51,6 @@ def test_join_request_collection_uses_three_queries(db_engine):
         project = Project(
             project_id="join-project",
             organization="LBNL",
-            project_lead_orcid="join-requester",
         )
         session.add(project)
         session.commit()
@@ -94,8 +93,8 @@ def test_deletion_request_collection_uses_two_queries(db_engine):
     with Session(db_engine) as session:
         session.add(User(first_name="Project", last_name="Lead", unique_id="project-lead"))
         session.flush()
-        dataset_project = Project(project_id="dataset-project", organization="MF", project_lead_orcid="project-lead")
-        sample_project = Project(project_id="sample-project", organization="MF", project_lead_orcid="project-lead")
+        dataset_project = Project(project_id="dataset-project", organization="MF")
+        sample_project = Project(project_id="sample-project", organization="MF")
         session.add_all([
             dataset_project,
             sample_project,
@@ -206,7 +205,7 @@ def _grants_world(db_engine, people, projects):
             session.flush()
             session.add(ResourceACL(mfid="shared-ds", accessgroup_id=group.id, read=True, write=False, permission="viewer"))
         for n in range(projects):
-            project = Project(project_id=f"grant-proj-{n}", organization="MF", project_lead_orcid="0000-0010-0000-0000")
+            project = Project(project_id=f"grant-proj-{n}", organization="MF")
             session.add(project)
             session.flush()
             group = AccessGroup(group_name=project.unique_id, group_type=AccessGroupType.PROJECT.value)

@@ -15,7 +15,7 @@ def _project(session, project_id, lead_orcid):
     if not session.exec(select(User).where(User.unique_id == lead_orcid)).first():
         session.add(User(first_name="L", last_name="Lead", email=f"{lead_orcid}@x", unique_id=lead_orcid))
         session.commit()
-    proj = Project(project_id=project_id, organization="LBNL", project_lead_orcid=lead_orcid)
+    proj = Project(project_id=project_id, organization="LBNL")
     session.add(proj)
     session.commit()
     session.refresh(proj)

@@ -332,7 +332,8 @@ def test_non_orcid_login_for_a_stranger_is_denied_and_creates_nothing(client, re
 def test_linked_person_with_an_mfid_can_finish(client, remote, db_engine):
     unique_id = link(db_engine, LAB_ISSUER, "lab-user")
     assert "code" in hub_answer(lab_sign_in(client, remote))
-    assert [row.user_unique_id for row in issued_codes(db_engine)] == [unique_id]
+    with Session(db_engine) as session:
+        assert [session.get(User, row.user_id).unique_id for row in issued_codes(db_engine)] == [unique_id]
 
 
 def test_same_subject_at_another_issuer_stays_separate(client, remote, db_engine):

@@ -110,7 +110,6 @@ def create_project(auth_res: Annotated[Principal, Depends(authorize_user)], P: P
             organization=P.organization,
             status=P.status,
             title=P.title,
-            project_lead_orcid=project_lead.unique_id,
             lead_user_id=project_lead.id,
             project_lead_email=project_lead.email,
             proposal_sync=auth_res.is_platform_admin,

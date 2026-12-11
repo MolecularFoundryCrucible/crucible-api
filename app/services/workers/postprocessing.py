@@ -99,7 +99,7 @@ def start_postprocessing_run(principal: Principal, dataset_mfid: str, pipeline_n
             errors = [{"path": [], "message": str(error) or type(error).__name__}]
         if errors:
             raise HTTPException(status_code=422, detail={"code": "invalid_parameters", "errors": errors})
-        run = PostprocessingRun(dataset_mfid=dataset.unique_id, pipeline=pipeline.name, parameters=parameters, requested_by=principal.user_id,
+        run = PostprocessingRun(dataset_mfid=dataset.unique_id, pipeline=pipeline.name, parameters=parameters,
                                 requested_by_user_id=principal.internal_user_id, requested_at=get_utc_datetime(), idempotency_key=idempotency_key, request_fingerprint=fingerprint,
                                 parameters_schema_hash=pipeline.schema_hash)
         if offer.unattended:

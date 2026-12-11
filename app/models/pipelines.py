@@ -37,7 +37,7 @@ class PostprocessingRunRead(BaseModel):
     parameters: dict[str, Any]
     status: PostprocessingRunStatus
     error: Optional[str] = None
-    requested_by: Optional[str] = None
+    requested_by: Optional[str] = Field(default=None, validation_alias="requester_unique_id")
     requested_at: UtcDatetime
     started_at: Optional[UtcDatetime] = None
     finished_at: Optional[UtcDatetime] = None

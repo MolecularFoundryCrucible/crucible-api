@@ -50,7 +50,7 @@ def _ingestion_message(session: Session, request: IngestionRequest):
 
 def _run_message(session: Session, run: PostprocessingRun):
     key = routing_key(run.pipeline)
-    body = {"run_id": run.id, "dataset_mfid": run.dataset_mfid, "dsid": run.dataset_mfid, "pipeline": run.pipeline, "parameters": run.parameters, "requested_by": run.requested_by}
+    body = {"run_id": run.id, "dataset_mfid": run.dataset_mfid, "dsid": run.dataset_mfid, "pipeline": run.pipeline, "parameters": run.parameters, "requested_by": run.requester_unique_id}
     return _route("postprocessing", key, lambda: key), f"postprocessing-run:{run.id}", "crucible.postprocessing.requested.v1", json.dumps(body)
 
 

@@ -72,7 +72,7 @@ class TestProjectTransfer:
             ).one()
             assert link.role == "owner"  # unchanged — preview must not write
             proj = session.exec(select(Project).where(Project.project_id == "proj_x")).one()
-            assert proj.project_lead_orcid == "0000-0001"  # unchanged
+            assert proj.lead_user_id == link.user_id  # unchanged
 
     def test_confirm_transfers_standing_and_syncs_lead_pointer(self, client, db_engine, auth_as):
         ag_id, mfid = self._setup(db_engine)
@@ -94,7 +94,7 @@ class TestProjectTransfer:
             assert links[new_owner.id] == "owner"
 
             proj = session.exec(select(Project).where(Project.project_id == "proj_x")).one()
-            assert proj.project_lead_orcid == "0000-0002"
+            assert proj.lead_user_id == new_owner.id
 
     def test_non_owner_cannot_transfer(self, client, db_engine, auth_as):
         ag_id, mfid = self._setup(db_engine)

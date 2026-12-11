@@ -109,7 +109,6 @@ def issue_tokens_in_session(
     family = TokenFamily(
         id=str(uuid.uuid4()),
         user_id=user.id,
-        user_unique_id=user.unique_id,
         client_id=client_id,
         created_at=current,
         expires_at=current + session_lifetimes(client_id)[0],

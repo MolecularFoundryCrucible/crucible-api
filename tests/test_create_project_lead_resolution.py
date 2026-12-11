@@ -29,7 +29,7 @@ def test_project_lead_by_orcid_resolves(client, db_engine, auth_as):
 
     with Session(db_engine) as session:
         proj = session.exec(select(Project).where(Project.project_id == "proj_a")).one()
-        assert proj.project_lead_orcid == "0000-0001-1111-1111"
+        assert session.get(User, proj.lead_user_id).unique_id == "0000-0001-1111-1111"
 
 
 def test_project_lead_by_email_resolves(client, db_engine, auth_as):
@@ -44,7 +44,7 @@ def test_project_lead_by_email_resolves(client, db_engine, auth_as):
 
     with Session(db_engine) as session:
         proj = session.exec(select(Project).where(Project.project_id == "proj_b")).one()
-        assert proj.project_lead_orcid == "0000-0002-2222-2222"
+        assert session.get(User, proj.lead_user_id).unique_id == "0000-0002-2222-2222"
 
 
 def test_project_lead_by_username_resolves(client, db_engine, auth_as):
@@ -59,7 +59,7 @@ def test_project_lead_by_username_resolves(client, db_engine, auth_as):
 
     with Session(db_engine) as session:
         proj = session.exec(select(Project).where(Project.project_id == "proj_c")).one()
-        assert proj.project_lead_orcid == "0000-0003-3333-3333"
+        assert session.get(User, proj.lead_user_id).unique_id == "0000-0003-3333-3333"
 
 
 def test_project_lead_and_project_lead_orcid_together_is_rejected(client, db_engine, auth_as):

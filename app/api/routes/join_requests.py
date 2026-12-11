@@ -303,7 +303,7 @@ def create_join_request(session, principal: Principal, project_ref: str, reason:
     if len(pending().all()) >= MAX_PENDING_PER_REQUESTER:
         raise _error(409, "too_many_pending_requests", f"At most {MAX_PENDING_PER_REQUESTER} join requests can be pending at once; withdraw one first")
 
-    req = AccessGroupJoinRequest(accessgroup_id=group.id, requester_id=user.unique_id, requester_user_id=user.id, reason=reason)
+    req = AccessGroupJoinRequest(accessgroup_id=group.id, requester_user_id=user.id, reason=reason)
     session.add(req)
     try:
         session.commit()
@@ -417,7 +417,6 @@ def review_join_request(request_id: int, body: JoinRequestReview, auth_res: Anno
         req.status = body.status
         req.review_time = get_utc_datetime()
         reviewer = caller_row(session, auth_res)
-        req.reviewer_id = reviewer.unique_id
         req.reviewer_user_id = reviewer.id
         req.reviewer_notes = body.reviewer_notes
         req.granted_role = role.db_value if role else None

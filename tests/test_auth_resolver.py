@@ -201,7 +201,7 @@ def test_hub_uses_the_resolver_for_an_mfid_person(db_engine, lookup_on):
     person(db_engine, MFID, ORCID_ISSUER, ORCID)
     create_handoff_code(db_engine, transaction(), ORCID_PROVIDER, ORCID, None, None)
     with Session(db_engine) as session:
-        assert session.exec(select(LoginCode.user_unique_id)).one() == MFID
+        assert session.exec(select(User.unique_id).join(LoginCode, LoginCode.user_id == User.id)).one() == MFID
 
 
 @pytest.mark.parametrize("required, error", [(None, "access_denied"), ("someone-else", "login_required")])

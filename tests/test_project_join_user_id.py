@@ -1,5 +1,5 @@
 
-from sqlalchemy import update
+from sqlalchemy import text, update
 from sqlmodel import Session, select
 
 from app.tables import AccessGroup, AccessGroupJoinRequest, Project, Resource, ResourceACL, User, UserAccessGroupLink
@@ -28,18 +28,13 @@ def _setup(db_engine):
         return project.unique_id
 
 
-ID_COLUMNS = {"requester_id": "requester_user_id", "reviewer_id": "reviewer_user_id", "project_lead_orcid": "lead_user_id"}
-
-
 def _make_stale(db_engine, model, where, **text_values):
     """Point legacy unique_id columns at someone else while the user.id columns keep the real person.
-    PostgreSQL's rollout triggers refill an id column when only its text column changes, so the ids are
-    cleared with the text and put back after."""
-    ids = [ID_COLUMNS[name] for name in text_values]
+    PostgreSQL's rollout triggers would refill an id column from its changed text column, so they are
+    switched off for this write."""
     with Session(db_engine) as session, session.begin():
-        kept = [session.exec(select(getattr(model, name)).where(where)).one() for name in ids]
-        session.exec(update(model).where(where).values(**text_values, **dict.fromkeys(ids)))
-        session.exec(update(model).where(where).values(**dict(zip(ids, kept))))
+        session.exec(text("SET LOCAL session_replication_role = replica"))
+        session.exec(update(model).where(where).values(**text_values))
 
 
 def test_join_request_names_the_people_by_internal_id(client, db_engine, auth_as):
@@ -92,4 +87,4 @@ def test_adding_a_requester_directly_closes_their_request_by_internal_id(client,
     with Session(db_engine) as session:
         row = session.get(AccessGroupJoinRequest, request_id)
         admin_id = session.exec(select(User.id).where(User.unique_id == ADMIN)).one()
-        assert (row.status, row.reviewer_user_id, row.reviewer_id) == ("approved", admin_id, ADMIN)
+        assert (row.status, row.reviewer_user_id) == ("approved", admin_id)

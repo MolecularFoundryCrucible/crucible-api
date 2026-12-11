@@ -50,7 +50,7 @@ def test_new_keys_and_hub_sessions_name_the_person_by_internal_id(db_engine, per
     user_id, _, _ = person_with_key_and_hub_session
     with Session(db_engine) as session:
         assert [k.user_id for k in session.exec(select(ApiKey)).all()] == [user_id]
-        assert [(f.user_id, f.user_unique_id) for f in session.exec(select(TokenFamily)).all()] == [(user_id, ORCID)]
+        assert [f.user_id for f in session.exec(select(TokenFamily)).all()] == [user_id]
 
 
 def test_key_and_hub_session_resolve_the_person_despite_a_stale_hub_unique_id(db_engine, person_with_key_and_hub_session):

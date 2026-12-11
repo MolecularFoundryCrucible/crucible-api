@@ -404,7 +404,6 @@ def close_pending_join_requests(session, accessgroup_id, user, granted_role, act
         .values(
             status="approved",
             review_time=get_utc_datetime(),
-            reviewer_id=actor.unique_id if actor is not None else None,
             reviewer_user_id=actor.id if actor is not None else None,
             reviewer_notes="Added to the project directly",
             granted_role=granted_role,

@@ -441,7 +441,7 @@ def test_backfill_retries_a_batch_when_a_sign_in_wrote_the_row_first(db_engine, 
     def sign_in_first(conn, clauseelement, multiparams, params, execution_options):
         if not signed_in and clauseelement.is_insert:
             signed_in.append(True)
-            conn.execute(text("""INSERT INTO user_identity (user_id, issuer, subject, created_at) SELECT id, :issuer, :subject, '2026-01-01' FROM "user" WHERE orcid = :subject"""), {"issuer": ISSUER, "subject": subject})
+            conn.execute(text("""INSERT INTO user_identity (user_id, issuer, subject, created_at) SELECT id, :issuer, :subject, '2026-01-01' FROM "user" WHERE unique_id = :subject"""), {"issuer": ISSUER, "subject": subject})
             conn.connection.commit()
 
     event.listen(db_engine, "before_execute", sign_in_first)

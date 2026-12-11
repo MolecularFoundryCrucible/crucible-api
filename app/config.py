@@ -239,8 +239,8 @@ class ApiSettings(SettingsGroup):
 
 
 class OidcProvider(BaseModel):
-    """One entry of CRUCIBLE_AUTH_PROVIDERS. Every field but networks is required, so a deployment states
-    what it runs. The client secret stays out of this list, in OIDC_{KEY}_CLIENT_SECRET."""
+    """One entry of CRUCIBLE_AUTH_PROVIDERS. Every field but networks and required_claims is required, so a
+    deployment states what it runs. The client secret stays out of this list, in OIDC_{KEY}_CLIENT_SECRET."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
 
@@ -252,6 +252,7 @@ class OidcProvider(BaseModel):
     token_endpoint_auth_method: Literal["client_secret_basic", "client_secret_post"]
     registration: Literal["closed", "approval", "open"]
     networks: Literal["any", "trusted"] = Field("any", description="Where this provider may be used to sign in: any network, or only CRUCIBLE_AUTH_TRUSTED_NETWORKS.")
+    required_claims: dict[str, str] = Field(default_factory=dict, description="Claims the ID token must carry with exactly these values, as Kubernetes' --oidc-required-claim: {\"hd\": \"lbl.gov\"} admits only that Google Workspace domain.")
     legacy_callback: bool = Field(default=False, exclude=True)
 
     @field_validator("issuer")

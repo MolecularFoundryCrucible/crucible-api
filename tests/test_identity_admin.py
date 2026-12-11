@@ -105,7 +105,7 @@ def test_move_refuses_a_second_orcid_and_unknown_people(world, use_engine, capsy
         session.add(UserIdentity(user_id=user_id(engine, NEWCOMER), issuer=ORCID_ISSUER, subject="0000-0004-0000-0004"))
         session.commit()
     assert move("0000-0004-0000-0004", BOB, issuer=ORCID_ISSUER) == 1
-    assert "already has an ORCID" in capsys.readouterr().err
+    assert "already has a login from this provider" in capsys.readouterr().err
     assert move("0000-0004-0000-0004", ADA, issuer=ORCID_ISSUER) == 1
     assert move("no-such-login", ADA) == 1
     assert move("newcomer-lab", "nobody") == 1

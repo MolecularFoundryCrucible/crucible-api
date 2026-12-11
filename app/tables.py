@@ -343,10 +343,11 @@ class UserIdentity(SQLModel, table=True):
     __table_args__ = (
         UniqueConstraint("issuer", "subject", name="uq_user_identity_issuer_subject"),
         Index("ux_user_identity_one_orcid", "user_id", unique=True, postgresql_where=text(_IS_ORCID_ISSUER)),
+        Index("ux_user_identity_one_per_issuer", "user_id", "issuer", unique=True),
     )
 
     id: Optional[int] = Field(default=None, sa_column=Column(BigInteger(), primary_key=True))
-    user_id: int = Field(sa_column=Column(Integer, ForeignKey("user.id", ondelete="CASCADE"), nullable=False, index=True))
+    user_id: int = Field(sa_column=Column(Integer, ForeignKey("user.id", ondelete="CASCADE"), nullable=False))
     issuer: str = Field(sa_column=Column(Text, nullable=False))
     subject: str = Field(sa_column=Column(String(255), nullable=False))
     label: Optional[str] = Field(default=None, sa_column=Column(String(255)))

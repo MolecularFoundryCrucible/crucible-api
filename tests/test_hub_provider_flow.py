@@ -21,7 +21,7 @@ from app.api.routes import auth as auth_routes
 from app.api.routes import oauth as oauth_routes
 from app.api.routes import browser_sign_in as routes
 from app.config import get_settings, missing_required_settings
-from app.tables import LoginCode, LoginTransaction, User, UserIdentity
+from app.tables import AuthEvent, LoginCode, LoginTransaction, User, UserIdentity
 from app.utils.general import is_valid_mfid
 from tests.test_auth_providers import LAB_ENTRY, ORCID_ENTRY, FakeProvider
 
@@ -329,6 +329,18 @@ def test_non_orcid_login_for_a_stranger_is_denied_and_creates_nothing(client, re
     assert answer == {"error": "access_denied", "state": LOGIN["state"]}
     assert people(db_engine) == []
     assert issued_codes(db_engine) == []
+
+
+@pytest.mark.parametrize("claims, admitted", [({}, False), ({"hd": "gmail.com"}, False), ({"hd": "lab.example"}, True)])
+def test_required_claims_admit_only_a_matching_id_token(client, remote, db_engine, configure, claims, admitted):
+    configure(ORCID_ENTRY, {**LAB_ENTRY, "required_claims": {"hd": "lab.example"}})
+    link(db_engine, LAB_ISSUER, "lab-user")
+    query = start(client, remote, "lab")
+    remote["login.example.org"].claims = {"nonce": query["nonce"][0], "sub": "lab-user", **claims}
+    answer = hub_answer(finish(client, "/oauth/callback/lab", query))
+    assert ("code" in answer, answer.get("error")) == ((True, None) if admitted else (False, "access_denied"))
+    with Session(db_engine) as session:
+        assert session.exec(select(AuthEvent.event)).all() == (["sign_in"] if admitted else ["provider_refused"])
 
 
 def test_linked_person_with_an_mfid_can_finish(client, remote, db_engine):

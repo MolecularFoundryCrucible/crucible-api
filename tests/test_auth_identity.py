@@ -80,12 +80,13 @@ def test_same_subject_at_another_issuer_is_a_different_identity(db_engine):
     assert len(identities(db_engine)) == 2
 
 
-def test_several_identities_at_a_non_orcid_issuer_are_allowed(db_engine):
+def test_a_second_identity_at_the_same_issuer_is_refused_in_the_database(db_engine):
     with Session(db_engine) as session, session.begin():
         user = add_user(session, unique_id=MFID)
         ensure_identity(session, user, "https://cilogon.example", "one")
-        ensure_identity(session, user, "https://cilogon.example", "two")
-    assert len(identities(db_engine)) == 2
+        with pytest.raises(IdentityTaken):
+            ensure_identity(session, user, "https://cilogon.example", "two")
+    assert identities(db_engine) == [("https://cilogon.example", "one")]
 
 
 def test_issuer_and_subject_are_unique_in_the_database(db_engine):

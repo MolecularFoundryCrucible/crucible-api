@@ -31,6 +31,7 @@ ALREADY_YOURS = "already_yours"
 LINKED_ELSEWHERE = "linked_elsewhere"
 SECOND_ORCID = "second_orcid"
 ORCID_OF_ANOTHER = "orcid_of_another"
+PROVIDER_ALREADY_LINKED = "provider_already_linked"
 LINKABLE = (AVAILABLE, ALREADY_YOURS)
 
 
@@ -158,6 +159,8 @@ def link_status(session: Session, user: User, issuer: str, subject: str) -> str:
         holder = session.exec(select(User.id).where(User.unique_id == subject)).first()
         if holder is not None and holder != user.id:
             return ORCID_OF_ANOTHER
+    elif session.exec(select(UserIdentity.id).where(UserIdentity.user_id == user.id, UserIdentity.issuer == issuer)).first() is not None:
+        return PROVIDER_ALREADY_LINKED
     return AVAILABLE
 
 
@@ -328,8 +331,9 @@ def move_identity(session: Session, identity: UserIdentity, target: User, *, now
         raise MoveRefused(["the login already belongs to that account"])
     if target.is_service_account or target.disabled_at is not None:
         raise MoveRefused(["the target is a service account or switched off"])
-    if identity.issuer in ORCID_ISSUERS and session.exec(select(UserIdentity.id).where(UserIdentity.user_id == target.id, UserIdentity.issuer.in_(ORCID_ISSUERS))).first() is not None:
-        raise MoveRefused(["the target already has an ORCID"])
+    same_provider = UserIdentity.issuer.in_(ORCID_ISSUERS) if identity.issuer in ORCID_ISSUERS else UserIdentity.issuer == identity.issuer
+    if session.exec(select(UserIdentity.id).where(UserIdentity.user_id == target.id, same_provider)).first() is not None:
+        raise MoveRefused(["the target already has a login from this provider"])
     reasons = holdings(session, source)
     if reasons:
         raise MoveRefused([f"the source account holds {reason}" for reason in reasons])

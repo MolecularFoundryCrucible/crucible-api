@@ -5,7 +5,6 @@ import pytest
 from sqlmodel import Session, select
 
 from app.auth.events import AuthEventType, record_event
-from app.auth.identity import orcid_of
 from app.tables import AccessGroup, AuthEvent, LoginTransaction, User, UserIdentity
 from app.services.users import generate_unique_username, provision_user
 from app.utils.general import is_valid_mfid
@@ -58,25 +57,25 @@ def test_every_event_name_fits_the_column():
     assert all(len(event.value) <= 32 for event in AuthEventType)
 
 
-def test_orcid_of_reads_the_linked_orcid(db_engine):
+def test_profile_orcid_is_the_linked_orcid(db_engine):
     with Session(db_engine) as session:
         user = person(session)
         session.add(UserIdentity(user_id=user.id, issuer="https://orcid.org", subject=ORCID))
         session.commit()
-        assert orcid_of(session, user) == ORCID
+        assert user.profile_orcid == ORCID
 
 
-def test_orcid_of_ignores_orcid_shaped_unique_id(db_engine):
+def test_profile_orcid_ignores_an_orcid_shaped_unique_id(db_engine):
     with Session(db_engine) as session:
-        assert orcid_of(session, person(session, unique_id=ORCID)) is None
+        assert person(session, unique_id=ORCID).profile_orcid is None
 
 
-def test_orcid_of_ignores_other_issuers(db_engine):
+def test_profile_orcid_ignores_other_issuers(db_engine):
     with Session(db_engine) as session:
         user = person(session)
         session.add(UserIdentity(user_id=user.id, issuer="https://login.example.org", subject=ORCID))
         session.commit()
-        assert orcid_of(session, user) is None
+        assert user.profile_orcid is None
 
 
 @pytest.mark.parametrize("first_name,last_name,given", [("Ada", "Lovelace", None), ("Ada", "Lovelace", ""), ("", "", None)])
@@ -103,7 +102,7 @@ def test_provision_assigns_an_mfid_and_links_the_orcid(db_engine):
         user = provision_user(session, first_name="Ada", last_name="L", email=None, username=None, orcid=ORCID)
         session.commit()
         assert is_valid_mfid(user.unique_id)
-        assert orcid_of(session, user) == ORCID
+        assert user.profile_orcid == ORCID
 
 
 def test_provision_reuses_an_existing_identity_group(db_engine):
@@ -135,7 +134,7 @@ def test_new_person_from_hub_sign_in_gets_a_username_and_identity_group(db_engin
     with Session(db_engine) as session:
         user = session.exec(select(User)).one()
         assert is_valid_mfid(user.unique_id)
-        assert orcid_of(session, user) == ORCID
+        assert user.profile_orcid == ORCID
         assert user.username == generate_unique_username(session, "Ada", "Lovelace").removesuffix("_2")
         assert session.exec(select(AccessGroup.group_type).where(AccessGroup.group_name == user.unique_id)).one() == "identity"
 

@@ -6,11 +6,17 @@
 
 - If `CRUCIBLE_AUTH_IDENTITY_LOOKUP` is `false`, run `python -m app.cli identity backfill --issuer https://orcid.org --commit` before upgrading.
 - Remove `CRUCIBLE_AUTH_IDENTITY_LOOKUP`.
+- Run migration `32a5c0c808df`.
+
+### Added
+
+- Providers take `required_claims`, claim values the ID token must carry, such as `{"hd": "lbl.gov"}` to admit only one Google Workspace domain.
 
 ### Changed
 
 - New accounts get an MFID as `unique_id`, also when created with an ORCID by ORCID sign-in, `POST /users` or `admin create`; the ORCID is linked as their ORCID login. Existing accounts keep their identifier.
 - `POST /users` takes the ORCID as `user_info.orcid`; `unique_id` is still accepted for it.
+- A person can link one login per provider, as for ORCID already; a second is refused as `provider_already_linked`.
 
 ### Removed
 

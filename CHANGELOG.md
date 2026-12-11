@@ -14,7 +14,7 @@
 
 ### Changed
 
-- Link preview and confirm answer `provider_already_linked` instead of `second_orcid`, and `linked_elsewhere` instead of `orcid_of_another`.
+- Link preview and confirm answer `linked_to_your_account` instead of `already_yours`, `linked_to_another_account` instead of `linked_elsewhere` and `orcid_of_another`, and `provider_already_linked` instead of `second_orcid`.
 - New accounts get an MFID as `unique_id`, also when created with an ORCID by ORCID sign-in, `POST /users` or `admin create`; the ORCID is linked as their ORCID login. Existing accounts keep their identifier.
 - `POST /users` takes the ORCID as `user_info.orcid`; `unique_id` is still accepted for it.
 - A person can link one login per provider, as for ORCID already; a second is refused as `provider_already_linked`.

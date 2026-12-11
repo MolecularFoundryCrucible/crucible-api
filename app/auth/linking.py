@@ -27,10 +27,10 @@ LINK_CODE_LIFETIME = timedelta(minutes=10)
 AUTH_TIME_LEEWAY = timedelta(seconds=60)
 
 AVAILABLE = "available"
-ALREADY_YOURS = "already_yours"
-LINKED_ELSEWHERE = "linked_elsewhere"
+LINKED_TO_YOUR_ACCOUNT = "linked_to_your_account"
+LINKED_TO_ANOTHER_ACCOUNT = "linked_to_another_account"
 PROVIDER_ALREADY_LINKED = "provider_already_linked"
-LINKABLE = (AVAILABLE, ALREADY_YOURS)
+LINKABLE = (AVAILABLE, LINKED_TO_YOUR_ACCOUNT)
 
 
 class LinkRefused(Exception):
@@ -150,13 +150,13 @@ def create_link_code(engine, transaction: LoginTransaction, provider: OidcProvid
 def link_status(session: Session, user: User, issuer: str, subject: str) -> str:
     existing = find_identity(session, issuer, subject)
     if existing is not None:
-        return ALREADY_YOURS if existing.user_id == user.id else LINKED_ELSEWHERE
+        return LINKED_TO_YOUR_ACCOUNT if existing.user_id == user.id else LINKED_TO_ANOTHER_ACCOUNT
     if session.exec(select(UserIdentity.id).where(UserIdentity.user_id == user.id, same_provider(issuer))).first() is not None:
         return PROVIDER_ALREADY_LINKED
     if issuer in ORCID_ISSUERS:
         holder = session.exec(select(User.id).where(User.unique_id == subject)).first()
         if holder is not None and holder != user.id:
-            return LINKED_ELSEWHERE
+            return LINKED_TO_ANOTHER_ACCOUNT
     return AVAILABLE
 
 
@@ -207,7 +207,7 @@ def confirm_link(engine, code: str, verifier: str, client_id: str, callback_uri:
             try:
                 identity = ensure_identity(session, user, grant.issuer, grant.subject, label=grant.label)
             except IdentityTaken:
-                refusal = LinkRefused(LINKED_ELSEWHERE)
+                refusal = LinkRefused(LINKED_TO_ANOTHER_ACCOUNT)
             else:
                 identity.verified_at = identity.verified_at or current
                 identity.last_used_at = current

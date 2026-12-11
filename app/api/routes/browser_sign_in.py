@@ -290,7 +290,7 @@ def link_preview(body: LinkCode, response: Response, client_id: str = Depends(re
     return LinkPreviewRead(**provider_fields(preview.issuer), label=preview.label, orcid=preview.subject if preview.issuer in ORCID_ISSUERS else None, status=preview.status)
 
 
-@link_router.post("/confirm", response_model=IdentityRead, responses={**_LINK_CODE_RESPONSES, 409: {"description": "The preview status that refuses the link: `linked_elsewhere`, `provider_already_linked`"}})
+@link_router.post("/confirm", response_model=IdentityRead, responses={**_LINK_CODE_RESPONSES, 409: {"description": "The preview status that refuses the link: `linked_to_another_account`, `provider_already_linked`"}})
 def link_confirm(body: LinkCode, response: Response, client_id: str = Depends(require_client), engine=Depends(get_engine)) -> IdentityRead:
     """Add the login to the account of the person who started the link and is confirming it now."""
     try:

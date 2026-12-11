@@ -187,9 +187,9 @@ def test_provider_must_have_asked_to_sign_in_again(world):
 
 
 @pytest.mark.parametrize("subject, provider, status", [
-    ("bob-lab", "lab", "linked_elsewhere"),
-    (BOB_ORCID, "orcid", "linked_elsewhere"),
-    (ADA_ORCID, "orcid", "already_yours"),
+    ("bob-lab", "lab", "linked_to_another_account"),
+    (BOB_ORCID, "orcid", "linked_to_another_account"),
+    (ADA_ORCID, "orcid", "linked_to_your_account"),
     ("ada-second-lab", "lab", "provider_already_linked"),
 ])
 def test_preview_names_the_status(world, subject, provider, status):
@@ -202,7 +202,7 @@ def test_preview_names_the_status(world, subject, provider, status):
     code = link_code(provider_sign_in(world, start_link(world, ada, provider), subject=subject, provider=provider))
     assert client.post("/oauth/link/preview", auth=HUB, json=code_body(code, ada)).json()["status"] == status
     confirm = client.post("/oauth/link/confirm", auth=HUB, json=code_body(code, ada))
-    assert confirm.status_code == (200 if status == "already_yours" else 409)
+    assert confirm.status_code == (200 if status == "linked_to_your_account" else 409)
 
 
 def test_a_second_orcid_is_refused_even_when_it_is_another_persons_id(world):
@@ -211,12 +211,12 @@ def test_a_second_orcid_is_refused_even_when_it_is_another_persons_id(world):
         session.add(User(unique_id="0000-0003-0000-0003", username="carl", first_name="C", last_name="D", email=None))
         session.commit()
     ada = hub_session(engine, ADA)
-    for subject, status in (("0000-0004-0000-0004", "second_orcid"), ("0000-0003-0000-0003", "second_orcid")):
+    for subject, status in (("0000-0004-0000-0004", "provider_already_linked"), ("0000-0003-0000-0003", "provider_already_linked")):
         code = link_code(provider_sign_in(world, start_link(world, ada, "orcid"), subject=subject, provider="orcid"))
         assert client.post("/oauth/link/confirm", auth=HUB, json=code_body(code, ada)).json()["detail"]["code"] == status
 
 
-def test_orcid_of_another_person_is_refused_for_someone_without_an_orcid(world):
+def test_another_accounts_orcid_id_is_linked_elsewhere(world):
     _, client, engine = world
     with Session(engine) as session:
         session.add(User(unique_id="0000-0003-0000-0003", username="carl", first_name="C", last_name="D", email=None))
@@ -227,7 +227,7 @@ def test_orcid_of_another_person_is_refused_for_someone_without_an_orcid(world):
         session.commit()
     dana = hub_session(engine, "0tmnyhfztdwc1000w2kspzsnh2")
     code = link_code(provider_sign_in(world, start_link(world, dana, "orcid"), subject="0000-0003-0000-0003", provider="orcid"))
-    assert client.post("/oauth/link/confirm", auth=HUB, json=code_body(code, dana)).json()["detail"]["code"] == "orcid_of_another"
+    assert client.post("/oauth/link/confirm", auth=HUB, json=code_body(code, dana)).json()["detail"]["code"] == "linked_to_another_account"
 
 
 def test_linking_an_unverified_orcid_verifies_it(world):

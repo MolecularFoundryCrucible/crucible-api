@@ -208,7 +208,7 @@ def test_post_users_refuses_an_orcid_linked_to_another_user(client, db_engine, a
     auth_as("platform-admin", platform_role=PlatformRole.ADMIN)
     response = client.post("/users", json=new_user_body())
     assert response.status_code == 409
-    assert response.json()["detail"] == "This ORCID is already linked to another user"
+    assert response.json()["detail"] == "This ORCID is already linked to another account"
     assert ORCID not in users(db_engine)
 
 

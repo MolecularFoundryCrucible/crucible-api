@@ -57,7 +57,7 @@ from app.models.users import (
 router = APIRouter(tags=["users"])
 USER_PROJECT_PAGINATION = replace(PROJECT_PAGINATION, kind="user_project")
 
-IDENTITY_LINKED_ELSEWHERE = "This ORCID is already linked to another user"
+ORCID_LINKED_TO_ANOTHER_ACCOUNT = "This ORCID is already linked to another account"
 USER_COLLECTION_DEPRECATION = "@1799280000"
 API_KEY_VERIFY_DEPRECATION = "@1792368000"
 USER_RESOLVE_DEPRECATION = "@1792540800"
@@ -456,7 +456,7 @@ def create_user(auth_res: Annotated[Principal, Depends(authorize_user)], user_in
     orcid = user_info.orcid
     with Session(get_engine()) as session:
         if orcid is not None and (find_identity(session, default_orcid_issuer(), orcid) is not None or session.exec(select(User.id).where(User.unique_id == orcid)).first() is not None):
-            raise HTTPException(status_code=409, detail=IDENTITY_LINKED_ELSEWHERE)
+            raise HTTPException(status_code=409, detail=ORCID_LINKED_TO_ANOTHER_ACCOUNT)
         assert_profile_fields_available(session, username=user_info.username or None, email=user_info.email)
 
     explicit_project_ids = set(project_ids or [])
@@ -506,7 +506,7 @@ def create_user(auth_res: Annotated[Principal, Depends(authorize_user)], user_in
             )
             session.commit()
         except IdentityTaken:
-            raise HTTPException(status_code=409, detail=IDENTITY_LINKED_ELSEWHERE) from None
+            raise HTTPException(status_code=409, detail=ORCID_LINKED_TO_ANOTHER_ACCOUNT) from None
         except IntegrityError as error:
             conflict = profile_conflict(error)
             if conflict is None and "unique constraint" in str(error.orig).lower():

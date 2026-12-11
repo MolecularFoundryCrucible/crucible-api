@@ -40,8 +40,8 @@ class LinkPreviewRead(SQLModel):
     provider_name: str
     label: Optional[str] = None
     orcid: Optional[str] = None
-    status: Literal["available", "already_yours", "linked_elsewhere", "second_orcid", "orcid_of_another", "provider_already_linked"] = Field(
-        description="available and already_yours can be confirmed; already_yours marks the login verified. The others are refused."
+    status: Literal["available", "linked_to_your_account", "linked_to_another_account", "provider_already_linked"] = Field(
+        description="available and linked_to_your_account can be confirmed; linked_to_your_account marks the login verified. The others are refused."
     )
 
 

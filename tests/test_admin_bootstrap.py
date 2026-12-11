@@ -143,5 +143,5 @@ def test_admin_service_account_does_not_block_the_first_person(db_engine):
 def test_taken_orcid_refused(db_engine, capsys):
     assert _create("--first-name", "A", "--last-name", "One", "--orcid", "0000-0002-1825-0097") == 0
     assert _create("--first-name", "B", "--last-name", "Two", "--orcid", "0000-0002-1825-0097", "--allow-additional") == 1
-    assert "0000-0002-1825-0097 is already linked to another user" in capsys.readouterr().err
+    assert "0000-0002-1825-0097 is already linked to another account" in capsys.readouterr().err
     assert len(_admins(db_engine)) == 1

@@ -27,12 +27,10 @@ LINK_CODE_LIFETIME = timedelta(minutes=10)
 AUTH_TIME_LEEWAY = timedelta(seconds=60)
 
 AVAILABLE = "available"
-ALREADY_YOURS = "already_yours"
-LINKED_ELSEWHERE = "linked_elsewhere"
-SECOND_ORCID = "second_orcid"
-ORCID_OF_ANOTHER = "orcid_of_another"
+LINKED_TO_YOUR_ACCOUNT = "linked_to_your_account"
+LINKED_TO_ANOTHER_ACCOUNT = "linked_to_another_account"
 PROVIDER_ALREADY_LINKED = "provider_already_linked"
-LINKABLE = (AVAILABLE, ALREADY_YOURS)
+LINKABLE = (AVAILABLE, LINKED_TO_YOUR_ACCOUNT)
 
 
 class LinkRefused(Exception):
@@ -152,16 +150,19 @@ def create_link_code(engine, transaction: LoginTransaction, provider: OidcProvid
 def link_status(session: Session, user: User, issuer: str, subject: str) -> str:
     existing = find_identity(session, issuer, subject)
     if existing is not None:
-        return ALREADY_YOURS if existing.user_id == user.id else LINKED_ELSEWHERE
+        return LINKED_TO_YOUR_ACCOUNT if existing.user_id == user.id else LINKED_TO_ANOTHER_ACCOUNT
+    if session.exec(select(UserIdentity.id).where(UserIdentity.user_id == user.id, same_provider(issuer))).first() is not None:
+        return PROVIDER_ALREADY_LINKED
     if issuer in ORCID_ISSUERS:
-        if session.exec(select(UserIdentity.id).where(UserIdentity.user_id == user.id, UserIdentity.issuer.in_(ORCID_ISSUERS))).first() is not None:
-            return SECOND_ORCID
         holder = session.exec(select(User.id).where(User.unique_id == subject)).first()
         if holder is not None and holder != user.id:
-            return ORCID_OF_ANOTHER
-    elif session.exec(select(UserIdentity.id).where(UserIdentity.user_id == user.id, UserIdentity.issuer == issuer)).first() is not None:
-        return PROVIDER_ALREADY_LINKED
+            return LINKED_TO_ANOTHER_ACCOUNT
     return AVAILABLE
+
+
+def same_provider(issuer: str):
+    """SQL test for a login from the same provider as `issuer`; production and sandbox ORCID count as one."""
+    return UserIdentity.issuer.in_(ORCID_ISSUERS) if issuer in ORCID_ISSUERS else UserIdentity.issuer == issuer
 
 
 def _link_grant(session: Session, code: str, verifier: str, client_id: str, callback_uri: str, session_token: str, current: datetime, *, lock: bool) -> tuple[LoginCode, User]:
@@ -206,7 +207,7 @@ def confirm_link(engine, code: str, verifier: str, client_id: str, callback_uri:
             try:
                 identity = ensure_identity(session, user, grant.issuer, grant.subject, label=grant.label)
             except IdentityTaken:
-                refusal = LinkRefused(LINKED_ELSEWHERE)
+                refusal = LinkRefused(LINKED_TO_ANOTHER_ACCOUNT)
             else:
                 identity.verified_at = identity.verified_at or current
                 identity.last_used_at = current
@@ -331,8 +332,7 @@ def move_identity(session: Session, identity: UserIdentity, target: User, *, now
         raise MoveRefused(["the login already belongs to that account"])
     if target.is_service_account or target.disabled_at is not None:
         raise MoveRefused(["the target is a service account or switched off"])
-    same_provider = UserIdentity.issuer.in_(ORCID_ISSUERS) if identity.issuer in ORCID_ISSUERS else UserIdentity.issuer == identity.issuer
-    if session.exec(select(UserIdentity.id).where(UserIdentity.user_id == target.id, same_provider)).first() is not None:
+    if session.exec(select(UserIdentity.id).where(UserIdentity.user_id == target.id, same_provider(identity.issuer))).first() is not None:
         raise MoveRefused(["the target already has a login from this provider"])
     reasons = holdings(session, source)
     if reasons:

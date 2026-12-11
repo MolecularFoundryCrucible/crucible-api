@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [4.3.2] - 2026-12-11
+
 ### Upgrade notes
 
 - Run migrations `8face9ea4092` and `633efc2e0d22`.

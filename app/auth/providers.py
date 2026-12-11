@@ -32,6 +32,10 @@ class ProviderUnavailable(Exception):
     pass
 
 
+class ClaimRefused(Exception):
+    """The ID token is valid but lacks a claim value the provider's required_claims demand."""
+
+
 TOKEN_FAILURES = (ProviderUnavailable, ConfigurationError, OAuthError, JoseError, httpx.HTTPError, TypeError, ValueError, KeyError)
 
 
@@ -166,6 +170,9 @@ async def verified_identity(provider: OidcProvider, callback_uri: str, code: str
     subject = claims.get("sub")
     if not isinstance(subject, str) or not subject:
         raise ValueError("ID token has no subject")
+    unmet = [name for name, value in provider.required_claims.items() if claims.get(name) != value]
+    if unmet:
+        raise ClaimRefused(", ".join(sorted(unmet)))
     label = next((value for value in (claims.get("email"), claims.get("preferred_username"), claims.get("name")) if isinstance(value, str) and value), None)
     return VerifiedIdentity(subject, claims.get("given_name"), claims.get("family_name"), authentication_time(claims.get("auth_time")), label[:255] if label else None)
 

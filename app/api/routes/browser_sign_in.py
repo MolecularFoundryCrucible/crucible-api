@@ -14,13 +14,13 @@ from app.auth.networks import passwords_usable, usable_providers
 from app.auth.throttle import client_address
 from app.api.dependencies import get_engine
 from app.api.dependencies import get_api_root_path
-from app.auth.providers import TOKEN_FAILURES, IssuerMismatch, ProviderUnavailable, authorization_url, check_response_issuer, new_code_verifier, verified_identity
+from app.auth.providers import TOKEN_FAILURES, ClaimRefused, IssuerMismatch, ProviderUnavailable, authorization_url, check_response_issuer, new_code_verifier, verified_identity
 from app.auth.clients import ClientUnavailable, authenticate_client, require_client_secrets
 from app.auth.oauth_server import check_authorization_request
 from authlib.oauth2 import OAuth2Error
 from app.config import ConfigurationError, OidcProvider, get_settings
 from app.tables import LoginTransaction
-from app.auth.sign_in import AccountPending
+from app.auth.sign_in import AccountPending, record_refused_sign_in
 from app.auth.login_transactions import (
     LoginRefused, SignInUnavailable, InvalidLoginRequest, check_login_request, consume_login, create_handoff_code,
     LOCAL_PROVIDER, client_redirect, create_local_code, create_login, sign_in_enabled, peek_login, error_destination, load_login_config, public_api_url,
@@ -205,6 +205,10 @@ async def _finish_sign_in(request: Request, engine, served: OidcProvider | None,
         except LoginRefused as refused:
             logger.warning("Hub sign-in refused: %s", refused.error)
             response = _client_error(transaction.callback_uri, transaction.hub_state, refused.error)
+        except ClaimRefused as refused:
+            logger.warning("Hub sign-in refused, the ID token does not carry the required %s", refused)
+            await run_in_threadpool(record_refused_sign_in, engine, provider.issuer)
+            response = _client_error(transaction.callback_uri, transaction.hub_state, "access_denied")
         except IssuerMismatch as mismatch:
             logger.warning("Hub sign-in refused, the response did not come from the expected provider: %s", mismatch)
             response = _client_error(transaction.callback_uri, transaction.hub_state, "access_denied")
@@ -286,7 +290,7 @@ def link_preview(body: LinkCode, response: Response, client_id: str = Depends(re
     return LinkPreviewRead(**provider_fields(preview.issuer), label=preview.label, orcid=preview.subject if preview.issuer in ORCID_ISSUERS else None, status=preview.status)
 
 
-@link_router.post("/confirm", response_model=IdentityRead, responses={**_LINK_CODE_RESPONSES, 409: {"description": "The preview status that refuses the link: `linked_elsewhere`, `second_orcid`, `orcid_of_another`"}})
+@link_router.post("/confirm", response_model=IdentityRead, responses={**_LINK_CODE_RESPONSES, 409: {"description": "The preview status that refuses the link: `linked_elsewhere`, `second_orcid`, `orcid_of_another`, `provider_already_linked`"}})
 def link_confirm(body: LinkCode, response: Response, client_id: str = Depends(require_client), engine=Depends(get_engine)) -> IdentityRead:
     """Add the login to the account of the person who started the link and is confirming it now."""
     try:

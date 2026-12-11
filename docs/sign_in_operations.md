@@ -24,7 +24,7 @@ Authentication is enabled when at least one client is registered, and requires a
 
 ## The provider list
 
-`CRUCIBLE_AUTH_PROVIDERS` is a JSON list. Every field below is required except `networks`, and an unknown field stops the server at startup. [`auth-providers.example.json`](https://github.com/MolecularFoundryCrucible/crucible-selfhost/blob/main/compose/auth-providers.example.json) is a complete example.
+`CRUCIBLE_AUTH_PROVIDERS` is a JSON list. Every field below is required except `networks` and `required_claims`, and an unknown field stops the server at startup. [`auth-providers.example.json`](https://github.com/MolecularFoundryCrucible/crucible-selfhost/blob/main/compose/auth-providers.example.json) is a complete example.
 
 | Field | Description |
 |---|---|
@@ -36,6 +36,7 @@ Authentication is enabled when at least one client is registered, and requires a
 | `token_endpoint_auth_method` | `client_secret_post` for ORCID; otherwise usually `client_secret_basic` |
 | `registration` | Handling of a new user: `closed` refuses them, `approval` creates an account pending administrator approval, `open` admits them |
 | `networks` | Where the provider may be used: `any` (the default) or `trusted`, only from [trusted networks](#trusted-networks) |
+| `required_claims` | Claims the ID token must carry with exactly these values, such as `{"hd": "example.org"}` to admit only one Google Workspace domain. A missing or different claim refuses the sign-in. |
 
 An older list may still carry `"legacy_callback": false`, which is accepted and ignored; `true` stops the server, since `<API>/auth/hub/callback` no longer exists.
 

@@ -4,7 +4,7 @@ from typing import TypeVar
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from app.config import ORCID_ISSUERS, get_settings
+from app.config import get_settings
 from app.tables import User, UserIdentity
 
 T = TypeVar("T")
@@ -39,14 +39,10 @@ def find_identity(session: Session, issuer: str, subject: str) -> UserIdentity |
     return session.exec(select(UserIdentity).where(UserIdentity.issuer == issuer, UserIdentity.subject == subject)).one_or_none()
 
 
-def orcid_of(session: Session, user: User) -> str | None:
-    """The person's linked ORCID. Never read from `unique_id`, which may look like one."""
-    return session.exec(select(UserIdentity.subject).where(UserIdentity.user_id == user.id, UserIdentity.issuer.in_(ORCID_ISSUERS))).one_or_none()
-
-
 def ensure_identity(session: Session, user: User, issuer: str, subject: str, *, label: str | None = None, created_by: User | None = None) -> UserIdentity:
     """Link this provider account to the user in the caller's transaction, or return the existing
-    link. Raises IdentityTaken if it belongs to someone else, or if the user already has an ORCID."""
+    link. Raises IdentityTaken if it belongs to someone else, or if the user already has a login from
+    this issuer, or an ORCID."""
     if user.id is None:
         session.flush()
     existing = find_identity(session, issuer, subject)
@@ -78,8 +74,8 @@ class IssuerRewriteRefused(ValueError):
 
 def rewrite_issuer(engine, old: str, new: str, *, commit: bool) -> dict[str, int]:
     """Move every login from one issuer to another, for a provider whose address changed. The new
-    issuer must already be a listed provider, and nothing changes if any subject is already linked
-    under it. Without `commit`, only counts."""
+    issuer must already be a listed provider, and nothing changes if any subject, or any person with
+    one of these logins, is already linked under it. Without `commit`, only counts."""
     from sqlalchemy import update
 
     if old == new:
@@ -92,6 +88,10 @@ def rewrite_issuer(engine, old: str, new: str, *, commit: bool) -> dict[str, int
         taken = session.exec(select(UserIdentity.subject).where(UserIdentity.issuer == new, UserIdentity.subject.in_(subjects))).all() if subjects else []
         if taken:
             raise IssuerRewriteRefused(f"{len(taken)} of these logins are already linked under {new}; nothing changed")
+        people = select(UserIdentity.user_id).where(UserIdentity.issuer == old)
+        doubled = session.exec(select(UserIdentity.id).where(UserIdentity.issuer == new, UserIdentity.user_id.in_(people))).all()
+        if doubled:
+            raise IssuerRewriteRefused(f"{len(doubled)} people with these logins already have one under {new}; nothing changed")
         if commit and subjects:
             session.execute(update(UserIdentity).where(UserIdentity.issuer == old).values(issuer=new).execution_options(synchronize_session=False))
         return {"logins": len(subjects)}

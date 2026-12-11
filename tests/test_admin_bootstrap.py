@@ -7,7 +7,6 @@ from sqlmodel import Session, select
 from app.cli.__main__ import main
 from app.auth.api_keys import key_hash
 from app.tables import AccessGroup, ApiKey, User, UserAccessGroupLink
-from app.auth.identity import orcid_of
 from app.auth.permissions import AccessGroupType, PlatformRole, Role
 from app.utils.general import is_valid_mfid
 
@@ -43,7 +42,7 @@ def test_orcid_is_linked_to_an_mfid_account(db_engine, capsys):
     unique_id = json.loads(capsys.readouterr().out)["unique_id"]
     assert is_valid_mfid(unique_id)
     with Session(db_engine) as session:
-        assert orcid_of(session, session.exec(select(User).where(User.unique_id == unique_id)).one()) == "0000-0002-1825-0097"
+        assert session.exec(select(User).where(User.unique_id == unique_id)).one().profile_orcid == "0000-0002-1825-0097"
 
 
 def test_second_admin_refused(db_engine, capsys):

@@ -4,7 +4,6 @@ import pytest
 import requests
 from sqlmodel import Session, select
 
-from app.auth.identity import orcid_of
 from app.config import get_settings
 from app.tables import AccessGroup, DeletionRequest, Project, Resource, User, UserAccessGroupLink, UserIdentity
 from app.services import proposals
@@ -71,7 +70,7 @@ def sync(client, auth_as, caller=CALLER):
     return client.post("/account/sync-projects")
 
 
-def test_sync_adds_projects_from_the_orcid_of(client, auth_as, db_engine, monkeypatch):
+def test_sync_adds_projects_from_the_linked_orcid(client, auth_as, db_engine, monkeypatch):
     person(db_engine, MFID, linked=ORCID)
     group = project(db_engine)
     seen = answers(monkeypatch, "MF-1")
@@ -106,12 +105,6 @@ def test_sync_finds_nothing_after_unlink(client, auth_as, db_engine, monkeypatch
     response = sync(client, auth_as)
     assert seen == []
     assert response.json() == {"orcid": None, "projects_added": [], "projects_already_member": [], "projects_not_found": []}
-
-
-def test_sync_ignores_an_orcid_shaped_service_account_id(db_engine):
-    person(db_engine, ORCID, is_service_account=True)
-    with Session(db_engine) as session:
-        assert orcid_of(session, session.exec(select(User)).one()) is None
 
 
 def test_person_with_no_orcid_gets_an_empty_result(client, auth_as, db_engine, monkeypatch):

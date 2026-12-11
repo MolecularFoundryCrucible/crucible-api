@@ -36,7 +36,6 @@ from app.api.errors import feature_disabled_response
 from app.config import require_feature
 from app.auth.linking import sign_in_labels
 from app.auth.api_keys import find_api_key, key_status, newest_key
-from app.auth.identity import orcid_of
 from app.services.proposals import ProposalServiceUnavailable, assign_discovered_projects, lookup_proposals
 from app.services.users import assert_profile_fields_available, assert_username_kept_for_password, assert_self_chosen_username_allowed, commit_user
 
@@ -130,7 +129,7 @@ def sync_account_projects(auth_res: Annotated[Principal, Depends(authorize_user)
     """Add project memberships discovered from the MF proposal database."""
     require_feature("proposal_sync")
     with Session(get_engine()) as session:
-        orcid = orcid_of(session, caller_row(session, auth_res))
+        orcid = caller_row(session, auth_res).profile_orcid
     try:
         proposal_ids = lookup_proposals(orcid) if orcid else []
     except ProposalServiceUnavailable:

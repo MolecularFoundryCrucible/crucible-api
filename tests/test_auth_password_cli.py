@@ -101,6 +101,15 @@ def test_rewrite_issuer_moves_logins_only_to_a_listed_provider_without_collision
         assert set(session.exec(select(UserIdentity.issuer)).all()) == {NEW_LAB}
 
 
+def test_rewrite_issuer_changes_nothing_when_someone_would_get_two_logins_from_the_new_issuer(engine, capsys):
+    ada = add_person(engine, "ada", issuer=LAB, subject="ada-old")
+    with Session(engine) as session:
+        session.add(UserIdentity(user_id=ada, issuer=NEW_LAB, subject="ada-new"))
+        session.commit()
+    assert run(auth_cli, "_run_rewrite_issuer", old=LAB, new=NEW_LAB, commit=True) == 1
+    assert "already have one" in capsys.readouterr().err
+
+
 def test_rewrite_issuer_changes_nothing_when_a_login_already_exists_under_the_new_issuer(engine, capsys):
     add_person(engine, "ada", issuer=LAB, subject="same-subject")
     add_person(engine, "bob", issuer=NEW_LAB, subject="same-subject")

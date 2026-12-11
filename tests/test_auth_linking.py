@@ -190,11 +190,13 @@ def test_provider_must_have_asked_to_sign_in_again(world):
     ("bob-lab", "lab", "linked_elsewhere"),
     (BOB_ORCID, "orcid", "linked_elsewhere"),
     (ADA_ORCID, "orcid", "already_yours"),
+    ("ada-second-lab", "lab", "provider_already_linked"),
 ])
 def test_preview_names_the_status(world, subject, provider, status):
     _, client, engine = world
     with Session(engine) as session:
         session.add(UserIdentity(user_id=user_id(engine, BOB), issuer=LAB_ISSUER, subject="bob-lab"))
+        session.add(UserIdentity(user_id=user_id(engine, ADA), issuer=LAB_ISSUER, subject="ada-lab"))
         session.commit()
     ada = hub_session(engine, ADA)
     code = link_code(provider_sign_in(world, start_link(world, ada, provider), subject=subject, provider=provider))

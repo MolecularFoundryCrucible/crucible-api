@@ -241,6 +241,20 @@ def test_search_finds_two_letter_surnames(client, db_engine, auth_as):
     assert client.get("/users/search", params={"q": "w"}).status_code == 200
 
 
+def test_disabled_accounts_are_found_only_by_elevated_administrators(client, db_engine, auth_as):
+    _seed(db_engine)
+    with Session(db_engine) as session:
+        session.exec(select(User).where(User.unique_id == OTHER)).one().disabled_at = datetime(2026, 12, 1, tzinfo=timezone.utc)
+        session.commit()
+
+    auth_as(PERSON)
+    assert client.get("/users/search", params={"q": "bob"}).json()["items"] == []
+
+    auth_as(ADMIN, platform_role=PlatformRole.ADMIN)
+    [bob] = client.get("/users/search", params={"q": "bob"}).json()["items"]
+    assert bob["unique_id"] == OTHER and bob["disabled_at"].startswith("2026-12-01")
+
+
 def test_account_routes_leave_user_capabilities_null(client, db_engine, auth_as):
     _seed(db_engine)
     auth_as(PERSON)

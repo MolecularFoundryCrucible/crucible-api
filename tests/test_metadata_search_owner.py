@@ -1,3 +1,5 @@
+import pytest
+from fastapi import HTTPException
 from sqlmodel import Session
 
 import app.api.routes.resources as resources_routes
@@ -48,3 +50,15 @@ def test_metadata_search_filters_by_owner_across_record_types(db_engine):
     assert search(["alice"]) == ["ds-a", "proj-a", "sa-a"]
     assert search(["bob", "alice"]) == ["ds-a", "ds-b", "inst-b", "proj-a", "proj-b", "sa-a"]
     assert search(["nobody"]) == []
+
+
+def test_metadata_search_orders_equal_ranks_by_mfid_and_limits_the_query(db_engine):
+    _seed(db_engine)
+
+    def search(q):
+        return resources_routes.search_resource_metadata_v2(auth_res=ADMIN, q=q, limit=20, affiliation=None, owner_ref=None)
+
+    assert [item.unique_id for item in search("perovskite").items] == ["sa-a", "proj-b", "proj-a", "inst-b", "ds-b", "ds-a"]
+    with pytest.raises(HTTPException) as refused:
+        search(" ".join(f"term{i}" for i in range(11)))
+    assert refused.value.status_code == 422

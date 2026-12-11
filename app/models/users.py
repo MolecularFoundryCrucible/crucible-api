@@ -139,6 +139,10 @@ class UserPublicRead(SQLModel):
         return False if v is None else v
 
 
+class UserSearchResult(UserPublicRead):
+    disabled_at: Optional[UtcDatetime] = Field(default=None, description="When an administrator switched this account off. Only administrators in elevated mode find disabled accounts.")
+
+
 class AccountProfileUpdate(SQLModel):
     '''Self-service profile update. Does not allow changing is_service_account.'''
     model_config = ConfigDict(extra="forbid")

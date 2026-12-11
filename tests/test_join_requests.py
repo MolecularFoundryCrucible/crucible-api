@@ -66,18 +66,18 @@ def test_duplicate_pending_request_is_rejected(client, db_engine, auth_as):
 
 
 def test_duplicate_pending_request_is_rejected_by_database(db_engine):
-    ag_id, _ = _setup(db_engine)
+    ag_id, requester_id = _setup(db_engine)
 
     with Session(db_engine) as session:
         session.add(AccessGroupJoinRequest(
             accessgroup_id=ag_id,
-            requester_id="0000-0002",
+            requester_user_id=requester_id,
             status="pending",
         ))
         session.commit()
         session.add(AccessGroupJoinRequest(
             accessgroup_id=ag_id,
-            requester_id="0000-0002",
+            requester_user_id=requester_id,
             status="pending",
         ))
         with pytest.raises(IntegrityError):
@@ -85,17 +85,17 @@ def test_duplicate_pending_request_is_rejected_by_database(db_engine):
 
 
 def test_new_pending_request_is_allowed_after_rejection(db_engine):
-    ag_id, _ = _setup(db_engine)
+    ag_id, requester_id = _setup(db_engine)
 
     with Session(db_engine) as session:
         session.add(AccessGroupJoinRequest(
             accessgroup_id=ag_id,
-            requester_id="0000-0002",
+            requester_user_id=requester_id,
             status="rejected",
         ))
         session.add(AccessGroupJoinRequest(
             accessgroup_id=ag_id,
-            requester_id="0000-0002",
+            requester_user_id=requester_id,
             status="pending",
         ))
         session.commit()

@@ -515,8 +515,8 @@ class TokenFamily(SQLModel, table=True):
     __table_args__ = (Index("ix_hubtokenfamily_expiry", "expires_at", "id"),)
 
     id: str = Field(primary_key=True, max_length=36)
-    user_unique_id: str = Field(foreign_key="user.orcid", index=True)
-    user_id: Optional[int] = Field(default=None, foreign_key="user.id", index=True)
+    user_unique_id: Optional[str] = Field(default=None, foreign_key="user.orcid", index=True)
+    user_id: int = Field(foreign_key="user.id", index=True)
     client_id: str = Field(index=True)
     created_at: datetime = Field(sa_type=DateTime(timezone=True))
     expires_at: datetime = Field(sa_type=DateTime(timezone=True))
@@ -597,8 +597,8 @@ class LoginCode(SQLModel, table=True):
     __table_args__ = (Index("ix_hublogincode_expiry", "expires_at", "code_hash"),)
 
     code_hash: str = Field(primary_key=True, max_length=64)
-    user_unique_id: str = Field(foreign_key="user.orcid", index=True)
-    user_id: Optional[int] = Field(default=None, foreign_key="user.id", index=True)
+    user_unique_id: Optional[str] = Field(default=None, foreign_key="user.orcid", index=True)
+    user_id: int = Field(foreign_key="user.id", index=True)
     purpose: str = Field(default="sign_in", sa_column=Column(String(16), nullable=False, server_default="sign_in"))
     issuer: Optional[str] = Field(default=None, sa_column=Column(Text))
     subject: Optional[str] = Field(default=None, max_length=255)
@@ -745,7 +745,7 @@ class AccessGroupJoinRequest(SQLModel, table=True):
         Index(
             "one_pending_join_request_per_group_requester",
             "accessgroup_id",
-            "requester_id",
+            "requester_user_id",
             unique=True,
             postgresql_where=text("status = 'pending'"),
         ),
@@ -760,8 +760,8 @@ class AccessGroupJoinRequest(SQLModel, table=True):
 
     id: Optional[int] = Field(default=None, primary_key=True)
     accessgroup_id: int = Field(foreign_key="accessgroup.id")
-    requester_id: str = Field(foreign_key="user.orcid", sa_type=Text)
-    requester_user_id: Optional[int] = Field(default=None, foreign_key="user.id", index=True)
+    requester_id: Optional[str] = Field(default=None, foreign_key="user.orcid", sa_type=Text)
+    requester_user_id: int = Field(foreign_key="user.id", index=True)
     reason: Optional[str] = Field(default=None, sa_type=Text)
     status: str = Field(default="pending", sa_type=Text)
     request_time: datetime = Field(default_factory=get_utc_datetime, sa_column=Column(DateTime(timezone=True), nullable=False))
@@ -843,7 +843,7 @@ class IngestionRequest(SQLModel, table=True):
 class PostprocessingRun(SQLModel, table=True):
     __table_args__ = (
         Index("ix_postprocessingrun_dataset_requested", "dataset_mfid", "requested_at"),
-        Index("uq_postprocessingrun_idempotency", "requested_by", "dataset_mfid", "idempotency_key", unique=True,
+        Index("uq_postprocessingrun_idempotency", "requested_by_user_id", "dataset_mfid", "idempotency_key", unique=True,
               postgresql_where=text("idempotency_key IS NOT NULL")),
         CheckConstraint("status IN ('requested', 'running', 'completed', 'failed')", name="ck_postprocessingrun_status"),
         Index("ix_postprocessingrun_unpublished", "id", postgresql_where=text("published_at IS NULL AND status = 'requested'")),
@@ -865,6 +865,11 @@ class PostprocessingRun(SQLModel, table=True):
     published_at: Optional[datetime] = Field(default=None, sa_type=DateTime(timezone=True))
     parameters_schema_hash: Optional[str] = Field(default=None, max_length=64)
     warnings: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON().with_variant(JSONB(), "postgresql"), nullable=False, server_default=text("'[]'")))
+    requester: Optional["User"] = Relationship(sa_relationship_kwargs={"foreign_keys": "[PostprocessingRun.requested_by_user_id]", "lazy": "joined"})
+
+    @property
+    def requester_unique_id(self) -> Optional[str]:
+        return self.requester.unique_id if self.requester is not None else None
 
 
 class PipelineRegistration(SQLModel, table=True):

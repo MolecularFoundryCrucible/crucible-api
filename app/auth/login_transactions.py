@@ -154,7 +154,6 @@ def create_handoff_code(engine, transaction: LoginTransaction, provider: OidcPro
             session.add(LoginCode(
                 code_hash=sha256_hex(code),
                 user_id=user.id,
-                user_unique_id=user.unique_id,
                 client_id=transaction.client_id,
                 callback_uri=transaction.callback_uri,
                 code_challenge=transaction.code_challenge,
@@ -210,7 +209,7 @@ def create_local_code(engine, state: str, browser_secret: str, user_id: int, *, 
         transaction.consumed_at = current
         session.add(transaction)
         session.add(LoginCode(
-            code_hash=sha256_hex(code), user_id=user.id, user_unique_id=user.unique_id, client_id=transaction.client_id,
+            code_hash=sha256_hex(code), user_id=user.id, client_id=transaction.client_id,
             callback_uri=transaction.callback_uri, code_challenge=transaction.code_challenge,
             created_at=current, expires_at=current + code_lifetime(transaction.client_id), auth_time=current,
         ))

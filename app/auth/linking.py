@@ -144,7 +144,6 @@ def create_link_code(engine, transaction: LoginTransaction, provider: OidcProvid
             code_hash=sha256_hex(code),
             purpose="link",
             user_id=user.id,
-            user_unique_id=user.unique_id,
             issuer=provider.issuer,
             subject=subject,
             label=_label(provider, subject, label),

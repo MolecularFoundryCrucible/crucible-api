@@ -113,8 +113,7 @@ class TestDatasetTransfer:
             old_ag = _group(session, "0000-0011", AccessGroupType.IDENTITY)
             new_ag = _group(session, "0000-0012", AccessGroupType.IDENTITY)
             session.add(Resource(mfid="ds_1", resource_type="dataset"))
-            session.add(Dataset(unique_id="ds_1", dataset_name="d", owner_orcid="0000-0011",
-                                owner_user_id=old_owner.id))
+            session.add(Dataset(unique_id="ds_1", dataset_name="d", owner_user_id=old_owner.id))
             session.commit()
             session.add(ResourceACL(mfid="ds_1", accessgroup_id=old_ag.id, read=True, write=True, permission="owner"))
             session.commit()
@@ -138,7 +137,7 @@ class TestDatasetTransfer:
             assert acls[new_ag_id] == "owner"
 
             ds = session.exec(select(Dataset).where(Dataset.unique_id == "ds_1")).one()
-            assert ds.owner_orcid == "0000-0012"
+            assert session.get(User, ds.owner_user_id).unique_id == "0000-0012"
 
     def test_new_owner_without_a_personal_group_is_rejected(self, client, db_engine, auth_as):
         """resolve_user_by_identifier finds the user, but they have no
@@ -149,8 +148,7 @@ class TestDatasetTransfer:
             _user(session, "0000-0022")  # exists, but no AccessGroup for them
             old_ag = _group(session, "0000-0021", AccessGroupType.IDENTITY)
             session.add(Resource(mfid="ds_2", resource_type="dataset"))
-            session.add(Dataset(unique_id="ds_2", dataset_name="d", owner_orcid="0000-0021",
-                                owner_user_id=old_owner.id))
+            session.add(Dataset(unique_id="ds_2", dataset_name="d", owner_user_id=old_owner.id))
             session.commit()
             session.add(ResourceACL(mfid="ds_2", accessgroup_id=old_ag.id, read=True, write=True, permission="owner"))
             session.commit()

@@ -137,10 +137,9 @@ def create_dataset(auth_res: Annotated[Principal, Depends(authorize_user)],
         owner_user = resolve_create_owner(
             session,
             dataset_details.pop('owner', None),
-            dataset_details.get('owner_orcid'),
+            dataset_details.pop('owner_orcid', None),
             user_unique_id,
         )
-        dataset_details['owner_orcid'] = owner_user.unique_id
         dataset_details['owner_user_id'] = owner_user.id
 
         requested_project_id = dataset_details.get('project_id')
@@ -190,7 +189,7 @@ def create_dataset(auth_res: Annotated[Principal, Depends(authorize_user)],
         session.flush()
 
         create_standard_acls(session, ds.unique_id,
-                             owner_id=dataset_details.get('owner_orcid'),
+                             owner_id=owner_user.unique_id,
                              requestor_id=user_unique_id,
                              project_mfid=dataset_details.get('project_mfid'))
 

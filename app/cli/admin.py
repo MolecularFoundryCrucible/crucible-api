@@ -152,7 +152,7 @@ def _create(values: dict, allow_additional: bool) -> tuple[str, str, str]:
             unique_id = user.unique_id
             commit_user(session)
         except IdentityTaken:
-            raise Refused(f"ORCID {values['orcid']} is already linked to another user; nothing created") from None
+            raise Refused(f"ORCID {values['orcid']} is already linked to another account; nothing created") from None
         except HTTPException as error:
             raise Refused(f"Already in use: {_detail(error)}") from None
         except IntegrityError:

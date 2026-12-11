@@ -57,7 +57,7 @@ from app.models.users import (
 router = APIRouter(tags=["users"])
 USER_PROJECT_PAGINATION = replace(PROJECT_PAGINATION, kind="user_project")
 
-ORCID_LINKED_TO_ANOTHER_ACCOUNT = "This ORCID is already linked to another user"
+ORCID_LINKED_TO_ANOTHER_ACCOUNT = "This ORCID is already linked to another account"
 USER_COLLECTION_DEPRECATION = "@1799280000"
 API_KEY_VERIFY_DEPRECATION = "@1792368000"
 USER_RESOLVE_DEPRECATION = "@1792540800"

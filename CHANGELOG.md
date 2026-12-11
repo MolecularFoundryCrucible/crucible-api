@@ -11,7 +11,7 @@
 ### Added
 
 - Providers take `required_claims`, claim values the ID token must carry, such as `{"hd": "lbl.gov"}` to admit only one Google Workspace domain.
-- Providers take `max_age_supported`; set it to `false` for Google, which cannot force a fresh sign-in, so it can be linked and is not offered when a recent sign-in is required.
+- Providers take `max_age_supported`; with `false`, linking needs no fresh provider sign-in and the provider is not offered for a recent sign-in.
 
 ### Changed
 

@@ -2,17 +2,19 @@
 
 ## [Unreleased]
 
+## [4.3.1] - 2026-12-10
+
 ### Upgrade notes
 
+- Export the columns migration `b691daa39542` drops if you need their values (`dataset.project_id`, `instrument_id`, `instrument_name` and `sha256_hash_file_to_upload`, `sample.project_id`, `project.project_lead_name`, table `userprojectlink`); its downgrade restores them empty.
 - Run migrations `3e7a91c4d2b8` and `b691daa39542`.
-- Export the dropped columns first if you need their values (`dataset.project_id`, `instrument_id`, `instrument_name` and `sha256_hash_file_to_upload`, `sample.project_id`, `project.project_lead_name`, table `userprojectlink`); the downgrade restores them empty.
 - Run `python -m app.cli db orphans`; if it reports ingestion requests naming a deleted dataset or file, run it again with `--commit` to delete them and validate the new foreign keys.
 
 ### Changed
 
-- Search queries may be 1 or 2 characters long (`/datasets/search`, `/samples/search`, `/projects/search`, `/users/search`, `/instruments/search` and the `q` filter of `/service_accounts`), so two-letter names such as "Wu" are found; the minimum was 3.
+- Search queries may be 1 or 2 characters long (the five name searches, `/resources/metadata/search` and the `q` filter of `/service_accounts`), so two-letter names such as "Wu" are found; the minimum was 3.
 - `/users/search` finds disabled accounts only for administrators in elevated mode, and its results carry `disabled_at`.
-- `/resources/metadata/search` accepts queries of 1 or 2 characters, refuses more than 200 characters or 10 terms like the other searches, and orders results of equal rank by MFID, so pages are stable.
+- `/resources/metadata/search` refuses more than 200 characters or 10 terms like the other searches, and orders results of equal rank by MFID, so pages are stable.
 - Name searches match the start of a name through its trigram index, so dataset searches of 3 or more characters no longer read the whole table.
 - Passwords need 8 characters by default, down from 15, and `CRUCIBLE_AUTH_PASSWORD_MIN_LENGTH` can be set from 8 (was 12); the common-password list now also refuses the 100,000 most common passwords of 8 to 11 characters.
 - A proposal lookup answered with something other than JSON logs the answer's content type and size.

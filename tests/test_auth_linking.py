@@ -12,7 +12,7 @@ from app.api.main import app
 from app.tables import AuthEvent, LoginTransaction, TokenFamily, User, UserIdentity
 from app.auth.authentication import authenticate_user
 from app.auth.tokens import issue_tokens
-from tests.test_auth_providers import remote  # noqa: F401
+from tests.test_auth_providers import LAB_ENTRY, ORCID_ENTRY, remote, set_providers  # noqa: F401
 
 ORCID_ISSUER = "https://orcid.org"
 LAB_ISSUER = "https://login.example.org/realms/lab"
@@ -61,12 +61,12 @@ def bearer(token):
     return {"Authorization": f"Bearer {token}"}
 
 
-def provider_sign_in(world, start_url, *, subject, provider="lab", auth_time=0, email="ada@lab.example", keep_cookie=True):
+def provider_sign_in(world, start_url, *, subject, provider="lab", auth_time=0, email="ada@lab.example", keep_cookie=True, prompt="login"):
     fakes, client, _ = world
     opened = client.get(urlparse(start_url).path + "?" + urlparse(start_url).query, follow_redirects=False)
     assert opened.status_code == 302, opened.text
     query = parse_qs(urlparse(opened.headers["location"]).query)
-    assert (query["max_age"], query["prompt"]) == (["0"], ["login"])
+    assert (query.get("max_age"), query["prompt"]) == ((["0"] if prompt == "login" else None), [prompt])
     fake = fakes["login.example.org" if provider == "lab" else "orcid.org"]
     fake.claims = {"nonce": query["nonce"][0], "sub": subject, "email": email, **({} if auth_time is None else {"auth_time": int(time.time()) - auth_time})}
     if not keep_cookie:
@@ -184,6 +184,15 @@ def test_provider_must_have_asked_to_sign_in_again(world):
     for auth_time in (3600, None):
         refused = provider_sign_in(world, start_link(world, ada), subject="ada-lab", auth_time=auth_time)
         assert parse_qs(urlparse(refused.headers["location"]).query)["error"] == ["login_required"]
+
+
+def test_a_provider_without_max_age_links_after_the_person_picks_the_account(world, monkeypatch):
+    set_providers(monkeypatch, ORCID_ENTRY, {**LAB_ENTRY, "max_age_supported": False})
+    _, client, engine = world
+    ada = hub_session(engine, ADA)
+    code = link_code(provider_sign_in(world, start_link(world, ada), subject="ada-lab", auth_time=None, prompt="select_account"))
+    assert client.post("/oauth/link/confirm", auth=HUB, json=code_body(code, ada)).status_code == 200
+    assert linked(world) == [(user_id(engine, ADA), "ada-lab", True)]
 
 
 @pytest.mark.parametrize("subject, provider, status", [

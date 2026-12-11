@@ -239,8 +239,8 @@ class ApiSettings(SettingsGroup):
 
 
 class OidcProvider(BaseModel):
-    """One entry of CRUCIBLE_AUTH_PROVIDERS. Every field but networks and required_claims is required, so a
-    deployment states what it runs. The client secret stays out of this list, in OIDC_{KEY}_CLIENT_SECRET."""
+    """One entry of CRUCIBLE_AUTH_PROVIDERS. Every field but networks, required_claims and max_age_supported is
+    required, so a deployment states what it runs. The client secret stays out of this list, in OIDC_{KEY}_CLIENT_SECRET."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
 
@@ -253,6 +253,7 @@ class OidcProvider(BaseModel):
     registration: Literal["closed", "approval", "open"]
     networks: Literal["any", "trusted"] = Field("any", description="Where this provider may be used to sign in: any network, or only CRUCIBLE_AUTH_TRUSTED_NETWORKS.")
     required_claims: dict[str, str] = Field(default_factory=dict, description="Claims the ID token must carry with exactly these values, as Kubernetes' --oidc-required-claim: {\"hd\": \"lbl.gov\"} admits only that Google Workspace domain.")
+    max_age_supported: bool = Field(True, description="Whether the provider honors max_age and prompt=login and reports auth_time, so it can confirm a fresh sign-in. Google does not: with false, linking it asks the person to pick the account instead, and it is not offered when a recent sign-in is required.")
     legacy_callback: bool = Field(default=False, exclude=True)
 
     @field_validator("issuer")

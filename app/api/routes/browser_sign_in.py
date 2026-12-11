@@ -126,7 +126,7 @@ async def start_sign_in(request: Request, engine, *, path: str, response_type: s
         return _client_error(redirect_uri, state, "invalid_request")
     auth = get_settings().auth
     address = client_address(request)
-    listed = usable_providers(address)
+    listed = usable_providers(address, max_age=max_age)
     passwords = passwords_usable(address)
     if provider is None and len(listed) > 1 and not passwords:
         return _chooser(request, listed, {
@@ -330,7 +330,7 @@ def _other_methods(transaction: LoginTransaction, max_age: int | None, address: 
     } | ({"max_age": max_age} if max_age is not None else {}) | ({"required_user": transaction.required_user} if transaction.required_user else {})
     return [
         {"display_name": provider.display_name, "is_orcid": provider.is_orcid, "href": f"{public_api_url()}/oauth/authorize?{urlencode({**request, 'provider': provider.key})}"}
-        for provider in usable_providers(address)
+        for provider in usable_providers(address, max_age=max_age)
     ]
 
 

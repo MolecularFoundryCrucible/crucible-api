@@ -515,7 +515,6 @@ class TokenFamily(SQLModel, table=True):
     __table_args__ = (Index("ix_hubtokenfamily_expiry", "expires_at", "id"),)
 
     id: str = Field(primary_key=True, max_length=36)
-    user_unique_id: Optional[str] = Field(default=None, foreign_key="user.orcid", index=True)
     user_id: int = Field(foreign_key="user.id", index=True)
     client_id: str = Field(index=True)
     created_at: datetime = Field(sa_type=DateTime(timezone=True))
@@ -597,7 +596,6 @@ class LoginCode(SQLModel, table=True):
     __table_args__ = (Index("ix_hublogincode_expiry", "expires_at", "code_hash"),)
 
     code_hash: str = Field(primary_key=True, max_length=64)
-    user_unique_id: Optional[str] = Field(default=None, foreign_key="user.orcid", index=True)
     user_id: int = Field(foreign_key="user.id", index=True)
     purpose: str = Field(default="sign_in", sa_column=Column(String(16), nullable=False, server_default="sign_in"))
     issuer: Optional[str] = Field(default=None, sa_column=Column(Text))
@@ -626,7 +624,6 @@ class Project(SQLModel, table=True):
     organization: str
     status: Optional[str]
     title: Optional[str]
-    project_lead_orcid: Optional[str] = Field(default=None, foreign_key="user.orcid")
     lead_user_id: Optional[int] = Field(default=None, foreign_key="user.id", index=True)
     project_lead_email: Optional[str] = None  # stored for old-API backward compat; not exposed in new response schemas
     last_activity_at: Optional[datetime] = Field(default=None, sa_column=Column(DateTime(timezone=True), index=True))
@@ -751,7 +748,6 @@ class AccessGroupJoinRequest(SQLModel, table=True):
         ),
         Index("ix_agjr_group_status_time", "accessgroup_id", "status", "request_time"),
         Index("ix_agjr_accessgroup_id", "accessgroup_id"),
-        Index("ix_agjr_requester_id", "requester_id"),
         Index("ix_agjr_status", "status"),
         CheckConstraint("status IN ('pending', 'approved', 'rejected', 'withdrawn')", name="ck_agjr_status"),
         CheckConstraint("length(reason) <= 2000", name="ck_agjr_reason_length"),
@@ -760,13 +756,11 @@ class AccessGroupJoinRequest(SQLModel, table=True):
 
     id: Optional[int] = Field(default=None, primary_key=True)
     accessgroup_id: int = Field(foreign_key="accessgroup.id")
-    requester_id: Optional[str] = Field(default=None, foreign_key="user.orcid", sa_type=Text)
     requester_user_id: int = Field(foreign_key="user.id", index=True)
     reason: Optional[str] = Field(default=None, sa_type=Text)
     status: str = Field(default="pending", sa_type=Text)
     request_time: datetime = Field(default_factory=get_utc_datetime, sa_column=Column(DateTime(timezone=True), nullable=False))
     review_time: Optional[datetime] = Field(default=None, sa_type=DateTime(timezone=True))
-    reviewer_id: Optional[str] = Field(default=None, foreign_key="user.orcid", sa_type=Text)
     reviewer_user_id: Optional[int] = Field(default=None, foreign_key="user.id", index=True)
     reviewer_notes: Optional[str] = Field(default=None, sa_type=Text)
     granted_role: Optional[str] = Field(default=None, sa_type=RESOURCE_ROLE)
@@ -855,7 +849,6 @@ class PostprocessingRun(SQLModel, table=True):
     parameters: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON().with_variant(JSONB(), "postgresql"), nullable=False))
     status: str = "requested"
     error: Optional[str] = Field(default=None, sa_type=Text)
-    requested_by: Optional[str] = Field(default=None, sa_column=Column(String, ForeignKey("user.orcid", ondelete="SET NULL")))
     requested_by_user_id: Optional[int] = Field(default=None, sa_column=Column(Integer, ForeignKey("user.id", ondelete="SET NULL"), index=True))
     requested_at: datetime = Field(sa_type=DateTime(timezone=True))
     started_at: Optional[datetime] = Field(default=None, sa_type=DateTime(timezone=True))

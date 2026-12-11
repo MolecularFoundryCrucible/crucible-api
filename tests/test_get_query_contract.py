@@ -44,8 +44,8 @@ def _seed_owned_resources(db_engine):
             UserAccessGroupLink(user_id=bob.id, accessgroup_id=bob_group.id, role=Role.OWNER.db_value),
         ])
 
-        alice_project = Project(project_id="alice-project", organization="LBNL", project_lead_orcid=ALICE)
-        bob_project = Project(project_id="bob-project", organization="LBNL", project_lead_orcid=BOB)
+        alice_project = Project(project_id="alice-project", organization="LBNL")
+        bob_project = Project(project_id="bob-project", organization="LBNL")
         session.add_all([alice_project, bob_project])
         session.commit()
         session.refresh(alice_project)

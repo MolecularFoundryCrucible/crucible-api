@@ -58,7 +58,6 @@ def _project(db_engine, project_id, lead_orcid):
         project = Project(
             project_id=project_id,
             organization="LBNL",
-            project_lead_orcid=lead.unique_id,
         )
         session.add(project)
         session.commit()

@@ -16,7 +16,7 @@ def _setup(db_engine):
         user = User(first_name="A", last_name="B", email="a@x.com", unique_id="0000-0001")
         session.add(user)
         session.flush()
-        proj = Project(project_id="proj_old", organization="LBNL", project_lead_orcid="0000-0001")
+        proj = Project(project_id="proj_old", organization="LBNL")
         session.add(proj)
         session.commit()
         session.refresh(proj)
@@ -131,7 +131,7 @@ def test_rename_through_the_api_then_move_a_record(client, db_engine, auth_as):
     project_mfid = _setup(db_engine)
     auth_as("0000-0001", platform_role=PlatformRole.ADMIN)
     with Session(db_engine) as session:
-        other = Project(project_id="proj_other", organization="LBNL", project_lead_orcid="0000-0001")
+        other = Project(project_id="proj_other", organization="LBNL")
         session.add(other)
         session.commit()
         session.refresh(other)

@@ -56,7 +56,7 @@ def _projects(db_engine):
         session.flush()
         mfids = {}
         for slug in ("myproj", "doomed", "selfmade"):
-            project = Project(project_id=slug, organization="MF", project_lead_orcid="lead", proposal_sync=slug != "selfmade")
+            project = Project(project_id=slug, organization="MF", proposal_sync=slug != "selfmade")
             session.add(project)
             session.flush()
             session.add(AccessGroup(group_name=project.unique_id, group_type=AccessGroupType.PROJECT.value))

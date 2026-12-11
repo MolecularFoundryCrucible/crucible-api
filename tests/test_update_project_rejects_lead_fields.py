@@ -21,7 +21,7 @@ def _setup(db_engine):
         lead = User(first_name="A", last_name="Lead", email="lead@x.com", unique_id="0000-0001")
         session.add(lead)
         session.flush()
-        proj = Project(project_id="proj_x", organization="LBNL", project_lead_orcid="0000-0001")
+        proj = Project(project_id="proj_x", organization="LBNL")
         session.add(proj)
         session.commit()
         session.refresh(proj)

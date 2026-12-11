@@ -125,7 +125,7 @@ def seed_permissions(engine):
             SA: User(first_name="", last_name="", email=None, unique_id=SA, is_service_account=True),
         }
         _add_one_at_a_time(session, users.values())
-        session.add(Project(unique_id="proj_x", project_id="proj_x", organization="LBNL", status="active", title="X", project_lead_orcid=LEAD))
+        session.add(Project(unique_id="proj_x", project_id="proj_x", organization="LBNL", status="active", title="X"))
         groups = {orcid: AccessGroup(group_name=orcid, group_type="identity") for orcid in users}
         groups.update({
             "proj_x": AccessGroup(group_name="proj_x", group_type="project"),

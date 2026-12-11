@@ -15,7 +15,7 @@ def _setup(db_engine, project_id="proj_old"):
         lead = User(first_name="A", last_name="Lead", email="lead@x.com", unique_id="0000-0001")
         session.add(lead)
         session.flush()
-        proj = Project(project_id=project_id, organization="LBNL", project_lead_orcid="0000-0001")
+        proj = Project(project_id=project_id, organization="LBNL")
         session.add(proj)
         session.commit()
         session.refresh(proj)
@@ -70,7 +70,7 @@ def test_rename_does_not_move_the_acl_or_group(client, db_engine, auth_as):
 def test_rename_to_existing_project_id_409s(client, db_engine, auth_as):
     ag_id, mfid = _setup(db_engine, project_id="proj_a")
     with Session(db_engine) as session:
-        session.add(Project(project_id="proj_b", organization="LBNL", project_lead_orcid="0000-0001"))
+        session.add(Project(project_id="proj_b", organization="LBNL"))
         session.commit()
 
     auth_as("0000-0001", groups=[("proj_a", ag_id, Role.OWNER)])
@@ -109,7 +109,7 @@ def test_editor_cannot_rename(client, db_engine, auth_as):
 def test_rename_to_a_case_variant_of_another_project_409s(client, db_engine, auth_as):
     ag_id, _ = _setup(db_engine)
     with Session(db_engine) as session:
-        session.add(Project(project_id="proj_other", organization="LBNL", project_lead_orcid="0000-0001"))
+        session.add(Project(project_id="proj_other", organization="LBNL"))
         session.commit()
     auth_as("0000-0001", groups=[("proj_old", ag_id, Role.OWNER)])
 

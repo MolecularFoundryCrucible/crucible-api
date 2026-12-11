@@ -149,7 +149,7 @@ def test_a_reset_clears_the_lock_and_ends_sessions_codes_and_device_approvals(cl
         credential = store_password(session, session.get(User, ada.id), "an old password nobody remembers")
         credential.locked_at = datetime.now(timezone.utc)
         credential.failed_attempts = 50
-        session.add(LoginCode(code_hash="c" * 64, user_unique_id=ADA, user_id=ada.id, client_id="crucible-hub", callback_uri="https://hub.example/cb",
+        session.add(LoginCode(code_hash="c" * 64, user_id=ada.id, client_id="crucible-hub", callback_uri="https://hub.example/cb",
                                  code_challenge="x" * 43, created_at=datetime.now(timezone.utc), expires_at=datetime.now(timezone.utc) + timedelta(minutes=1)))
         session.add(DeviceAuthorization(device_code_hash="d" * 64, user_code_hash="u" * 64, client_id="nano-crucible", created_at=datetime.now(timezone.utc),
                                         expires_at=datetime.now(timezone.utc) + timedelta(minutes=5), user_id=ada.id, approved_at=datetime.now(timezone.utc)))

@@ -165,7 +165,7 @@ def pending_sign_ins(engine, unique_id, mark):
     now = datetime.now(timezone.utc)
     with Session(engine) as session, session.begin():
         person = user_id(engine, unique_id)
-        session.add(LoginCode(code_hash=mark * 64, user_unique_id=unique_id, user_id=person, client_id="crucible-hub", callback_uri="https://hub.example/cb",
+        session.add(LoginCode(code_hash=mark * 64, user_id=person, client_id="crucible-hub", callback_uri="https://hub.example/cb",
                               code_challenge="x" * 43, created_at=now, expires_at=now + timedelta(minutes=1)))
         session.add(DeviceAuthorization(device_code_hash=mark * 64, user_code_hash=mark * 64, client_id="nano-crucible", created_at=now,
                                         expires_at=now + timedelta(minutes=5), user_id=person, approved_at=now))

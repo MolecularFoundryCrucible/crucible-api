@@ -23,7 +23,6 @@ def test_project_response_loads_resource_by_project_mfid(db_engine):
         project = Project(
             project_id="resource-identity",
             organization="LBNL",
-            project_lead_orcid=owner_id,
         )
         session.add(project)
         session.commit()

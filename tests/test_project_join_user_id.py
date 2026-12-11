@@ -1,5 +1,4 @@
 
-from sqlalchemy import text, update
 from sqlmodel import Session, select
 
 from app.tables import AccessGroup, AccessGroupJoinRequest, Project, Resource, ResourceACL, User, UserAccessGroupLink
@@ -15,7 +14,7 @@ def _setup(db_engine):
         lead, requester, admin = (User(first_name=n, last_name="X", email=None, unique_id=u, username=n.lower()) for n, u in (("Lead", LEAD), ("Req", REQUESTER), ("Admin", ADMIN)))
         session.add_all([lead, requester, admin])
         session.flush()
-        project = Project(project_id="proj_x", organization="LBNL", project_lead_orcid=LEAD, lead_user_id=lead.id)
+        project = Project(project_id="proj_x", organization="LBNL", lead_user_id=lead.id)
         session.add(project)
         session.flush()
         group = AccessGroup(group_name=project.unique_id, group_type=AccessGroupType.PROJECT.value)
@@ -28,22 +27,12 @@ def _setup(db_engine):
         return project.unique_id
 
 
-def _make_stale(db_engine, model, where, **text_values):
-    """Point legacy unique_id columns at someone else while the user.id columns keep the real person.
-    PostgreSQL's rollout triggers would refill an id column from its changed text column, so they are
-    switched off for this write."""
-    with Session(db_engine) as session, session.begin():
-        session.exec(text("SET LOCAL session_replication_role = replica"))
-        session.exec(update(model).where(where).values(**text_values))
-
-
 def test_join_request_names_the_people_by_internal_id(client, db_engine, auth_as):
     _setup(db_engine)
     auth_as(REQUESTER, platform_role=PlatformRole.NONE)
     request_id = client.post("/projects/proj_x/join_requests", json={}).json()["id"]
     auth_as(ADMIN, groups=[], platform_role=PlatformRole.ADMIN)
     assert client.patch(f"/join_requests/{request_id}", json={"status": "rejected"}).status_code == 200
-    _make_stale(db_engine, AccessGroupJoinRequest, AccessGroupJoinRequest.id == request_id, requester_id=LEAD, reviewer_id=LEAD)
 
     auth_as(REQUESTER, platform_role=PlatformRole.NONE)
     mine = client.get("/join_requests", params={"scope": "submitted"}).json()["items"]
@@ -60,7 +49,6 @@ def test_withdraw_checks_the_requester_by_internal_id(client, db_engine, auth_as
     _setup(db_engine)
     auth_as(REQUESTER, platform_role=PlatformRole.NONE)
     request_id = client.post("/projects/proj_x/join_requests", json={}).json()["id"]
-    _make_stale(db_engine, AccessGroupJoinRequest, AccessGroupJoinRequest.id == request_id, requester_id=LEAD)
     response = client.post(f"/join_requests/{request_id}/withdraw")
     assert response.status_code == 200, response.text
     assert response.json()["capabilities"]["can_withdraw"] is False
@@ -68,7 +56,6 @@ def test_withdraw_checks_the_requester_by_internal_id(client, db_engine, auth_as
 
 def test_project_lead_is_read_from_the_lead_user(client, db_engine, auth_as):
     mfid = _setup(db_engine)
-    _make_stale(db_engine, Project, Project.unique_id == mfid, project_lead_orcid=REQUESTER)
     auth_as(REQUESTER, platform_role=PlatformRole.NONE)
     detail = client.get(f"/projects/{mfid}").json()
     assert (detail["project_lead_orcid"], detail["lead"]["unique_id"]) == (LEAD, LEAD)
@@ -80,7 +67,6 @@ def test_adding_a_requester_directly_closes_their_request_by_internal_id(client,
     mfid = _setup(db_engine)
     auth_as(REQUESTER, platform_role=PlatformRole.NONE)
     request_id = client.post("/projects/proj_x/join_requests", json={}).json()["id"]
-    _make_stale(db_engine, AccessGroupJoinRequest, AccessGroupJoinRequest.id == request_id, requester_id=LEAD)
     auth_as(ADMIN, groups=[], platform_role=PlatformRole.ADMIN)
     response = client.post(f"/projects/{mfid}/users/{REQUESTER}")
     assert response.status_code == 200, response.text

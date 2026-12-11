@@ -29,7 +29,6 @@ def _setup(db_engine):
             unique_id="0tkvpezyr5w3b000stgq42knzr",
             project_id="project-graph-slug",
             organization="LBNL",
-            project_lead_orcid="graph-user",
         )
         session.add_all([reader_group, private_group, project])
         session.commit()

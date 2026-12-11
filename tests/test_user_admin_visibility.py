@@ -688,7 +688,6 @@ def test_per_project_role_on_user_projects_route(client, db_engine, auth_as):
         target = session.exec(select(User).where(User.unique_id == PERSON)).one()
         proj = Project(
             project_id="proj_role", organization="LBNL",
-            project_lead_orcid=PERSON, title="Role Project",
         )
         session.add(proj)
         session.commit()

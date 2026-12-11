@@ -30,7 +30,7 @@ def session(db_engine):
             s.add(User(first_name="A", last_name="B", email=f"{orcid}@x", unique_id=orcid))
             s.add(AccessGroup(group_name=orcid, group_type=AccessGroupType.IDENTITY.value))
         s.flush()
-        proj = Project(project_id=PROJ, organization="LBNL", project_lead_orcid=OWNER_ORCID)
+        proj = Project(project_id=PROJ, organization="LBNL")
         s.add(proj)
         s.commit()
         s.refresh(proj)

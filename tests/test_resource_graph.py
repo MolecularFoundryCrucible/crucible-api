@@ -37,7 +37,6 @@ def _setup(db_engine):
             unique_id="0tm5hcgs6knza000zgnh65r6v8",
             project_id="resource-graph-project",
             organization="LBNL",
-            project_lead_orcid="graph-user",
             title="Resource graph project",
         )
         session.add_all([reader_group, private_group, project])

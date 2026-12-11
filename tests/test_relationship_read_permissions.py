@@ -24,7 +24,6 @@ def _setup(db_engine):
         project = Project(
             project_id="relationship-project",
             organization="LBNL",
-            project_lead_orcid="relationship-user",
         )
         session.add_all([caller_group, other_group, project])
         session.commit()

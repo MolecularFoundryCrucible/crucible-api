@@ -1,0 +1,5 @@
+{% from "marks/provider_icon.html" import provider_icon %}
+    <div class="login">
+      {{ provider_icon(login.provider_name, login.is_orcid, login.logo_uri) }}
+      <div><strong>{{ login.provider_name }}</strong>{% if login.label %}<span>{{ login.label }}</span>{% endif %}</div>
+    </div>

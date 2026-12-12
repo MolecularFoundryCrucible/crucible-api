@@ -25,6 +25,18 @@ def add_user(session, unique_id=ORCID, **fields):
     return user
 
 
+def reviewed_first_sign_in(engine, provider, subject):
+    """What the review page's submit does for someone new, without the page."""
+    from app.auth.identity import retry_after_concurrent_first_write
+    from app.auth.sign_in import resolve_sign_in
+
+    def write():
+        with Session(engine) as session, session.begin():
+            resolve_sign_in(session, provider.issuer, subject, "Ada", "Lovelace", registration=provider.registration)
+
+    retry_after_concurrent_first_write(write)
+
+
 def identities(engine):
     with Session(engine) as session:
         return [(row.issuer, row.subject) for row in session.exec(select(UserIdentity).order_by(UserIdentity.id)).all()]
@@ -118,21 +130,15 @@ def test_hub_sign_in_writes_the_identity_row_for_new_and_existing_users(db_engin
     now = datetime.now(timezone.utc)
     def transaction(state):
         return LoginTransaction(state_hash=state, browser_secret_hash="b", client_id="crucible-hub", callback_uri="https://hub.example/cb", hub_state="h" * 16, code_challenge="c" * 43, nonce="n", created_at=now, expires_at=now + timedelta(minutes=10))
-    create_handoff_code(db_engine, transaction("s1"), ORCID_PROVIDER, ORCID, "Ada", "Lovelace")
+    reviewed_first_sign_in(db_engine, ORCID_PROVIDER, ORCID)
     create_handoff_code(db_engine, transaction("s2"), ORCID_PROVIDER, ORCID, "Ada", "Lovelace")
     assert identities(db_engine) == [(ISSUER, ORCID)]
 
 
 def test_hub_sign_in_uses_the_hub_issuer(db_engine, monkeypatch, orcid_provider_settings):
-    from datetime import datetime, timedelta, timezone
-
-    from app.tables import LoginTransaction
-    from app.auth.login_transactions import create_handoff_code
-
     monkeypatch.setenv("HUB_AUTH_ENABLED", "true")
     orcid_provider_settings(issuer=SANDBOX)
-    now = datetime.now(timezone.utc)
-    create_handoff_code(db_engine, LoginTransaction(state_hash="s", browser_secret_hash="b", client_id="crucible-hub", callback_uri="https://hub.example/cb", hub_state="h" * 16, code_challenge="c" * 43, nonce="n", created_at=now, expires_at=now + timedelta(minutes=10)), ORCID_PROVIDER.model_copy(update={"issuer": SANDBOX}), ORCID, None, None)
+    reviewed_first_sign_in(db_engine, ORCID_PROVIDER.model_copy(update={"issuer": SANDBOX}), ORCID)
     assert identities(db_engine) == [(SANDBOX, ORCID)]
 
 
@@ -566,22 +572,27 @@ def test_two_new_people_with_the_same_name_get_different_usernames_on_postgres(d
     assert len(usernames) == 2 and len(set(usernames)) == 2 and all(usernames)
 
 
-def test_simultaneous_first_hub_sign_ins_create_one_person_on_postgres(db_engine):
-    from types import SimpleNamespace
+def test_tabs_finishing_the_same_first_sign_in_create_one_person_on_postgres(db_engine):
+    from datetime import datetime, timedelta, timezone
 
-    from app.auth.login_transactions import create_handoff_code
+    from app.auth.common import sha256_hex
+    from app.auth.profile_review import finish_review
+    from app.tables import LoginTransaction
 
-    transaction = SimpleNamespace(client_id="crucible-hub", callback_uri="https://hub.example/callback", code_challenge="c", hub_state="s", required_user=None)
-    results = race(8, lambda: create_handoff_code(db_engine, transaction, ORCID_PROVIDER, ORCID, "Ada", "Lovelace"))
-    assert len({code for code, _ in results}) == 8
+    now = datetime.now(timezone.utc)
+    tabs = []
+    with Session(db_engine) as session, session.begin():
+        for tab in range(4):
+            session.add(LoginTransaction(state_hash=f"s{tab}", browser_secret_hash=sha256_hex(f"secret{tab}"), review_token_hash=sha256_hex(f"token{tab}"), review_subject=ORCID, client_id="crucible-hub", callback_uri="https://hub.example/cb", hub_state="h" * 16, code_challenge="c" * 43, nonce="n", created_at=now, expires_at=now + timedelta(minutes=10)))
+            tabs.append((f"token{tab}", f"secret{tab}"))
+    results = race(4, lambda: finish_review(db_engine, *tabs.pop(), ORCID_PROVIDER, first_name="Ada", last_name="Lovelace", username="ada", code_lifetime=lambda _: timedelta(minutes=1)))
+    assert all(code is not None for _, code in results)
     assert_one_person(db_engine)
 
 
 def test_first_sign_in_committed_between_the_two_lookups_is_found_on_postgres(db_engine, monkeypatch):
-    from types import SimpleNamespace
 
     from app.auth import sign_in as sign_in_module
-    from app.auth.login_transactions import create_handoff_code
 
     real_find_identity = sign_in_module.find_identity
     other_signed_in = []
@@ -590,12 +601,11 @@ def test_first_sign_in_committed_between_the_two_lookups_is_found_on_postgres(db
         found = real_find_identity(session, issuer, subject)
         if not other_signed_in:
             other_signed_in.append(True)
-            create_handoff_code(db_engine, transaction, ORCID_PROVIDER, ORCID, "Ada", "Lovelace")
+            reviewed_first_sign_in(db_engine, ORCID_PROVIDER, ORCID)
         return found
 
     monkeypatch.setattr(sign_in_module, "find_identity", other_sign_in_commits_after_this_read)
-    transaction = SimpleNamespace(client_id="crucible-hub", callback_uri="https://hub.example/callback", code_challenge="c", hub_state="s", required_user=None)
-    create_handoff_code(db_engine, transaction, ORCID_PROVIDER, ORCID, "Ada", "Lovelace")
+    reviewed_first_sign_in(db_engine, ORCID_PROVIDER, ORCID)
     assert_one_person(db_engine)
 
 

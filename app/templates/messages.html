@@ -1,0 +1,12 @@
+{% macro started_yourself(also="") %}<p class="note">Only continue if you started this yourself{{ also }}.</p>{% endmacro %}
+
+{% macro approval_needed() %}An administrator has to approve your account before you can use it.{% endmacro %}
+
+{% macro expired_alert(what, sign_in=none) %}<p class="alert" role="alert">This {{ what }} expired. Please {% if sign_in %}<a href="{{ sign_in }}">sign in</a>{% else %}sign in{% endif %} again.</p>{% endmacro %}
+
+{% macro username_field(value, autofocus=false) %}
+      <label>Username
+        <input type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="3" maxlength="24" pattern="[a-zA-Z][a-zA-Z0-9]*([_\-][a-zA-Z0-9]+)*" value="{{ value }}" aria-describedby="username-rule"{% if autofocus %} autofocus{% endif %}>
+      </label>
+      <p class="field-error" id="username-rule">3-24 letters or digits, starting with a letter; _ or - only between them</p>
+{%- endmacro %}

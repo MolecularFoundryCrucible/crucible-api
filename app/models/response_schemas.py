@@ -33,6 +33,7 @@ class AuthMethodRead(BaseModel):
     display_name: str
     kind: Literal["oidc", "password"] = "oidc"
     is_orcid: bool
+    logo_uri: Optional[str] = Field(default=None, description="The provider's icon: an https address or a data:image/ URI")
     registration_url: Optional[str] = Field(default=None, description="On the password entry only: where people ask for an account, present while registration is open")
 
 

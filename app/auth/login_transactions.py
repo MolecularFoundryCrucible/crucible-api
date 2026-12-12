@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 from sqlmodel import Session, select
 
 from app.auth.identity import retry_after_concurrent_first_write
-from app.auth.sign_in import WRONG_USER, AccountPending, SignInRefused, record_refused_sign_in, resolve_sign_in
+from app.auth.sign_in import WRONG_USER, AccountPending, ReviewNeeded, SignInRefused, record_refused_sign_in, resolve_sign_in
 from app.auth.clients import RegisteredClient, client_by_id, registered_clients, sign_in_enabled
 from app.config import ConfigurationError, OidcProvider, get_settings, optional_secret, trusted_redirect_uri
 from app.tables import LoginCode, LoginTransaction
@@ -19,6 +19,16 @@ from app.auth.common import now_or, sha256_hex
 LOGIN_LIFETIME = timedelta(minutes=10)
 CODE_LIFETIME = timedelta(minutes=1)
 PUBLIC_CODE_LIFETIME = timedelta(minutes=5)
+
+
+def review_sign_in_again(engine, token: str) -> str | None:
+    """Where an ended review page sends the person to sign in again: back to the client that started
+    the sign-in, with access_denied. None for a token no record holds."""
+    if not token or len(token) > 128:
+        return None
+    with Session(engine) as session:
+        row = session.exec(select(LoginTransaction).where(LoginTransaction.review_token_hash == sha256_hex(token))).one_or_none()
+        return None if row is None else error_destination(row.callback_uri, row.hub_state, "access_denied")
 
 
 def code_lifetime(client_id: str) -> timedelta:
@@ -138,7 +148,8 @@ def consume_login(engine, state: str, browser_secret: str | None, *, now: dateti
     return transaction
 
 
-def create_handoff_code(engine, transaction: LoginTransaction, provider: OidcProvider, subject: str, given_name: str | None, family_name: str | None, *, auth_time: datetime | None = None, now: datetime | None = None) -> tuple[str, str]:
+def create_handoff_code(engine, transaction: LoginTransaction, provider: OidcProvider, subject: str, given_name: str | None, family_name: str | None, *, auth_time: datetime | None = None, label: str | None = None, now: datetime | None = None) -> tuple[str, str]:
+    """Issue the code for someone known. Someone new reviews their profile first: raises ReviewStarted."""
     current = now_or(now)
     code = secrets.token_urlsafe(48)
 
@@ -147,7 +158,7 @@ def create_handoff_code(engine, transaction: LoginTransaction, provider: OidcPro
     def write() -> None:
         pending.clear()
         with Session(engine) as session, session.begin():
-            user = resolve_sign_in(session, provider.issuer, subject, given_name, family_name, registration=provider.registration, required_user=transaction.required_user, client_id=transaction.client_id)
+            user = resolve_sign_in(session, provider.issuer, subject, given_name, family_name, registration=provider.registration, required_user=transaction.required_user, client_id=transaction.client_id, review=True)
             if user.pending_at is not None:
                 pending.append(True)
                 return
@@ -167,6 +178,10 @@ def create_handoff_code(engine, transaction: LoginTransaction, provider: OidcPro
     except SignInRefused as refused:
         record_refused_sign_in(engine, provider.issuer)
         raise LoginRefused("login_required" if refused.reason == WRONG_USER else "access_denied") from None
+    except ReviewNeeded:
+        from app.auth.profile_review import begin_review
+
+        begin_review(engine, transaction, provider, subject, given_name, family_name, label, auth_time)
     if pending:
         raise AccountPending
     return code, client_redirect(transaction.callback_uri, {"code": code, "state": transaction.hub_state})

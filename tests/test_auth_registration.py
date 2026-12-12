@@ -16,6 +16,7 @@ from app.auth.authentication import authenticate_user
 from app.auth.tokens import InvalidGrant, issue_tokens
 from app.auth.permissions import PlatformRole
 from tests.test_auth_providers import LAB_ENTRY, ORCID_ENTRY, set_providers
+from tests.test_hub_provider_flow import create_after_review
 
 remote = provider_tests.remote
 LAB_ISSUER = LAB_ENTRY["issuer"]
@@ -103,7 +104,10 @@ def hub_sign_in(hub, subject, *, valid=True):
                                                     "code_challenge_method": "S256", "response_type": "code", "provider": "lab"}, follow_redirects=False)
     query = parse_qs(urlparse(started.headers["location"]).query)
     fakes["login.example.org"].claims = {"nonce": query["nonce"][0] if valid else "wrong", "sub": subject, "auth_time": int(time.time())}
-    return client.get("/oauth/callback/lab", params={"code": "c", "state": query["state"][0]}, follow_redirects=False)
+    response = client.get("/oauth/callback/lab", params={"code": "c", "state": query["state"][0]}, follow_redirects=False)
+    if response.status_code == 303 and urlparse(response.headers["location"]).path == "/oauth/review-profile":
+        return create_after_review(client, response, username=subject)
+    return response
 
 
 def test_hub_sign_in_shows_the_waiting_page_and_issues_no_code(hub, db_engine):

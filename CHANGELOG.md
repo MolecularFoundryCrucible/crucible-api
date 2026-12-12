@@ -6,16 +6,18 @@
 
 - If `CRUCIBLE_AUTH_IDENTITY_LOOKUP` is `false`, run `python -m app.cli identity backfill --issuer https://orcid.org --commit` before upgrading.
 - Remove `CRUCIBLE_AUTH_IDENTITY_LOOKUP`.
-- Run migrations `32a5c0c808df`, `2e65c154c37d` and `626f0f9eccf1`.
+- Run migrations `32a5c0c808df`, `2e65c154c37d`, `626f0f9eccf1` and `7b3e91d4c2a8`.
 
 ### Added
 
 - Providers take `required_claims`, claim values the ID token must carry.
+- Providers take `logo_uri`, an icon shown on sign-in pages and returned by `GET /auth/methods`.
 - Providers take `max_age_supported`; with `false`, the provider is linked without a fresh sign-in and is not offered for a recent sign-in.
 - Providers take `session_step_up` (`never`, `trusted`, `any`): where a sign-in through a provider with `max_age_supported` false counts as recent.
 
 ### Changed
 
+- A first sign-in through a provider shows a page to review the name and choose a username; the account is created when the person submits it.
 - Link preview and confirm answer `linked_to_your_account` instead of `already_yours`, `linked_to_another_account` instead of `linked_elsewhere` and `orcid_of_another`, and `provider_already_linked` instead of `second_orcid`.
 - New accounts get an MFID as `unique_id`, also when created with an ORCID, which is linked as their ORCID login.
 - `POST /users` takes the ORCID as `user_info.orcid`; `unique_id` is still accepted for it.

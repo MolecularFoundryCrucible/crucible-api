@@ -43,12 +43,17 @@ def _existing_person(session: Session, issuer: str, subject: str) -> User | None
     return None
 
 
-def resolve_sign_in(session: Session, issuer: str, subject: str, given_name: str | None, family_name: str | None, *, registration: str, required_user: str | None = None, client_id: str | None = None) -> User:
+class ReviewNeeded(Exception):
+    """Someone new may get an account, once they have reviewed their details."""
+
+
+def resolve_sign_in(session: Session, issuer: str, subject: str, given_name: str | None, family_name: str | None, *, registration: str, required_user: str | None = None, client_id: str | None = None, username: str | None = None, review: bool = False) -> User:
     """The one answer to "who is this person", for every sign-in path. Matches only the exact issuer
     and subject, never email, username or name. Raises SignInRefused. Runs in the caller's transaction.
     `registration` is the provider's rule for someone new: `closed` refuses them, `approval` creates
     an account that waits, and `open` one that works. A returned user with `pending_at` set is
-    waiting: callers commit and issue them nothing."""
+    waiting: callers commit and issue them nothing. With review, someone new raises ReviewNeeded
+    instead of getting an account; the reviewed names and `username` then create it."""
     user = _existing_person(session, issuer, subject)
     if user is not None and user.disabled_at is not None:
         raise SignInRefused(DISABLED)
@@ -59,11 +64,13 @@ def resolve_sign_in(session: Session, issuer: str, subject: str, given_name: str
     orcid_login = issuer in ORCID_ISSUERS
     if user is None and (registration not in ("approval", "open") or (orcid_login and not is_orcid(subject))):
         raise SignInRefused(NOT_LINKED)
+    if user is None and review:
+        raise ReviewNeeded
     now = datetime.now(timezone.utc)
     registered = user is None
     try:
         if user is None:
-            user = provision_user(session, first_name=given_name or "", last_name=family_name or "", email=None, username=None)
+            user = provision_user(session, first_name=given_name or "", last_name=family_name or "", email=None, username=username)
             if registration == "approval":
                 user.pending_at = now
         identity = ensure_identity(session, user, issuer, subject)

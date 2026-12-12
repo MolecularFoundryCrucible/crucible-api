@@ -1,0 +1,29 @@
+{% extends "sign_in_base.html" %}
+{% from "messages.html" import approval_needed, expired_alert, username_field %}
+{% block title %}Create a Crucible account{% endblock %}
+{% block content %}
+    {% if expired %}
+    {{ expired_alert("sign-up", sign_in) }}
+    {% else %}
+{% include "login_row.html" %}
+    <form method="post" autocomplete="on">
+      {% if problem %}<p class="alert" role="alert">{{ problem }}</p>{% endif %}
+      <input type="hidden" name="token" value="{{ token }}">
+      <label>First name
+        <input type="text" name="first_name" autocomplete="given-name" required maxlength="100" value="{{ first_name }}" {% if not first_name %}autofocus{% endif %}>
+      </label>
+      <label>Last name
+        <input type="text" name="last_name" autocomplete="family-name" required maxlength="100" value="{{ last_name }}">
+      </label>
+{{ username_field(username, autofocus=first_name) }}
+      {% if approval %}<p class="note">{{ approval_needed() }}</p>{% endif %}
+      <div class="actions pair">
+        <button class="button primary" type="submit" name="decision" value="create">Create account</button>
+        <button class="button" type="submit" name="decision" value="cancel" formnovalidate>Cancel</button>
+      </div>
+    <div class="foot">
+      <p>Already have a Crucible account? <button class="link" type="submit" name="decision" value="cancel" formnovalidate>Sign in</button>, then add this login under Sign-in methods.</p>
+    </div>
+    </form>
+    {% endif %}
+{% endblock %}

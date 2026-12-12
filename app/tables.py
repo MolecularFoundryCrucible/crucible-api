@@ -558,6 +558,7 @@ class LoginTransaction(SQLModel, table=True):
     __table_args__ = (
         Index("ix_hublogintransaction_expiry", "expires_at", "state_hash"),
         UniqueConstraint("start_hash", name="uq_hublogintransaction_start_hash"),
+        UniqueConstraint("review_token_hash", name="uq_hublogintransaction_review_token_hash"),
     )
 
     state_hash: str = Field(primary_key=True, max_length=64)
@@ -577,6 +578,13 @@ class LoginTransaction(SQLModel, table=True):
     created_at: datetime = Field(sa_type=DateTime(timezone=True))
     expires_at: datetime = Field(sa_type=DateTime(timezone=True))
     consumed_at: Optional[datetime] = Field(default=None, sa_type=DateTime(timezone=True))
+    review_token_hash: Optional[str] = Field(default=None, max_length=64)
+    review_subject: Optional[str] = Field(default=None, max_length=255)
+    review_given_name: Optional[str] = Field(default=None, max_length=255)
+    review_family_name: Optional[str] = Field(default=None, max_length=255)
+    review_label: Optional[str] = Field(default=None, max_length=255)
+    review_auth_time: Optional[datetime] = Field(default=None, sa_type=DateTime(timezone=True))
+    reviewed_at: Optional[datetime] = Field(default=None, sa_type=DateTime(timezone=True))
 
 
 class LoginCode(SQLModel, table=True):

@@ -9,7 +9,9 @@ from sqlmodel import Session, select
 
 from app.tables import User
 
-LIST_FULL = "Account requests are not being accepted right now. Try again later, or contact an administrator."
+PAUSED = "Account requests are paused"
+TRY_LATER = "Try again later, or contact an administrator."
+LIST_FULL = f"{PAUSED}. {TRY_LATER}"
 IN_USE = "This username or email is already in use. Choose another username, or ask an administrator if you already have an account."
 
 

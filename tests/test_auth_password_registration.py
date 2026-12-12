@@ -178,7 +178,7 @@ def test_server_commands_list_approve_and_reject_waiting_accounts(client, setup,
 
 def test_the_sign_in_methods_name_the_registration_page_only_while_it_is_open(client, monkeypatch):
     password = client.get("/auth/methods").json()[-1]
-    assert password == {"key": "password", "display_name": "Password", "kind": "password", "is_orcid": False, "registration_url": f"{API_URL}/oauth/register"}
+    assert password == {"key": "password", "display_name": "Password", "kind": "password", "is_orcid": False, "logo_uri": None, "registration_url": f"{API_URL}/oauth/register"}
     assert all(method["registration_url"] is None for method in client.get("/auth/methods").json()[:-1])
     monkeypatch.setenv("CRUCIBLE_AUTH_PASSWORD_REGISTRATION", "closed")
     config.get_settings.cache_clear()
@@ -199,5 +199,5 @@ def test_requests_are_refused_while_the_approval_list_is_full(client, setup, mon
         session.add(User(unique_id="waiting-one", username="waiting", first_name="W", last_name="O", pending_at=datetime.now(timezone.utc)))
         session.commit()
     answer = submit(client)
-    assert answer.status_code == 503 and "not being accepted" in answer.text, answer.text
+    assert answer.status_code == 503 and "Account requests are paused" in answer.text, answer.text
     assert person(setup, "rfranklin") is None

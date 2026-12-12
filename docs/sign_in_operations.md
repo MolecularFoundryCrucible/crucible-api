@@ -34,9 +34,10 @@ Authentication is enabled when at least one client is registered, and requires a
 | `client_id` | The client ID issued by the provider |
 | `scopes` | Space-separated, including `openid` |
 | `token_endpoint_auth_method` | `client_secret_post` for ORCID; otherwise usually `client_secret_basic` |
-| `registration` | Handling of a new user: `closed` refuses them, `approval` creates an account pending administrator approval, `open` admits them |
+| `registration` | Handling of a new user: `closed` refuses them, `approval` creates an account pending administrator approval, `open` admits them. With `approval` and `open`, the person first reviews their name and chooses a username; nothing is created until they submit. |
 | `networks` | Where the provider may be used: `any` (the default) or `trusted`, only from [trusted networks](#trusted-networks) |
 | `required_claims` | Claims the ID token must carry with exactly these values, such as `{"hd": "example.org"}` to admit only one Google Workspace domain. A missing or different claim refuses the sign-in. |
+| `logo_uri` | Icon shown with the provider on sign-in pages: an https address or a `data:image/` URI. Without it, ORCID shows its mark and other providers their initial. |
 | `max_age_supported` | `true` (default) when the provider honors `max_age` and `prompt=login` and reports `auth_time`. Set `false` for Google, which does none of these: linking it then asks the person to pick the account (`prompt=select_account`) instead of signing in again, and it is not offered when the Hub needs a recent sign-in, unless `session_step_up` allows it. |
 | `session_step_up` | For a provider with `max_age_supported` false: where a sign-in through it counts as recent, for actions that need one: `never` (the default), `trusted` (only from [trusted networks](#trusted-networks)) or `any`. It proves only that the provider session in that browser is live, so someone at an unlocked computer, or holding cookies copied from it, passes too; the provider's own session policy, such as a Google Workspace reauthentication interval, sets how strong it is. |
 

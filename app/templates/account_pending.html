@@ -1,6 +1,7 @@
 {% extends "sign_in_base.html" %}
+{% from "messages.html" import approval_needed %}
 {% block title %}Account waiting for approval{% endblock %}
 {% block content %}
-    <p>You signed in, and your Crucible account has been created. An administrator needs to approve it before you can use it.</p>
+    <p>You signed in, and your Crucible account has been created. {{ approval_needed() }}</p>
     <p class="note">You can close this page. Sign in again once your account has been approved.</p>
 {% endblock %}

@@ -255,6 +255,7 @@ class OidcProvider(BaseModel):
     required_claims: dict[str, str] = Field(default_factory=dict, description="Claims the ID token must carry with exactly these values, as Kubernetes' --oidc-required-claim: {\"hd\": \"lbl.gov\"} admits only that Google Workspace domain.")
     max_age_supported: bool = Field(True, description="Whether the provider honors max_age and prompt=login and reports auth_time, so it can confirm a fresh sign-in. Google does not: with false, linking it asks the person to pick the account instead, and it is not offered when a recent sign-in is required unless session_step_up allows it.")
     session_step_up: Literal["never", "trusted", "any"] = Field("never", description="For a provider with max_age_supported false: where a sign-in through it counts as recent (a step-up), although it only proves a live provider session. never, only from CRUCIBLE_AUTH_TRUSTED_NETWORKS, or any network.")
+    logo_uri: str | None = Field(None, max_length=65536, description="Icon shown with the provider on sign-in pages: an https address or a data:image/ URI. Without it, ORCID shows its mark and other providers their initial.")
     legacy_callback: bool = Field(default=False, exclude=True)
 
     @field_validator("issuer")
@@ -278,6 +279,13 @@ class OidcProvider(BaseModel):
     def legacy_callback_is_gone(cls, value: bool) -> bool:
         if value:
             raise ValueError("the /auth/hub/callback address was removed: register <API address>/oauth/callback/<key> with the provider, then remove legacy_callback")
+        return value
+
+    @field_validator("logo_uri")
+    @classmethod
+    def logo_is_https_or_inline_image(cls, value: str | None) -> str | None:
+        if value is not None and not (value.startswith("data:image/") or (value.startswith("https://") and urlparse(value).hostname)):
+            raise ValueError("must be an https address or a data:image/ URI")
         return value
 
     @model_validator(mode="after")

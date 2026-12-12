@@ -11,7 +11,7 @@
 ### Added
 
 - Providers take `required_claims`, claim values the ID token must carry.
-- Providers take `logo_uri`, an icon shown on sign-in pages.
+- Providers take `logo_uri`, an icon shown on sign-in pages and returned by `GET /auth/methods`.
 - Providers take `max_age_supported`; with `false`, the provider is linked without a fresh sign-in and is not offered for a recent sign-in.
 - Providers take `session_step_up` (`never`, `trusted`, `any`): where a sign-in through a provider with `max_age_supported` false counts as recent.
 

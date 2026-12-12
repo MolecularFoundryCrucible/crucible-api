@@ -21,7 +21,7 @@ def list_sign_in_methods(request: Request):
     if not sign_in_enabled():
         return []
     address = client_address(request)
-    methods = [AuthMethodRead(key=provider.key, display_name=provider.display_name, is_orcid=provider.is_orcid) for provider in usable_providers(address)]
+    methods = [AuthMethodRead(key=provider.key, display_name=provider.display_name, is_orcid=provider.is_orcid, logo_uri=provider.logo_uri) for provider in usable_providers(address)]
     if passwords_usable(address):
         registration_url = None
         if registration_open():

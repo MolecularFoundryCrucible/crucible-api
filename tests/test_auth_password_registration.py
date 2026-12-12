@@ -178,7 +178,7 @@ def test_server_commands_list_approve_and_reject_waiting_accounts(client, setup,
 
 def test_the_sign_in_methods_name_the_registration_page_only_while_it_is_open(client, monkeypatch):
     password = client.get("/auth/methods").json()[-1]
-    assert password == {"key": "password", "display_name": "Password", "kind": "password", "is_orcid": False, "registration_url": f"{API_URL}/oauth/register"}
+    assert password == {"key": "password", "display_name": "Password", "kind": "password", "is_orcid": False, "logo_uri": None, "registration_url": f"{API_URL}/oauth/register"}
     assert all(method["registration_url"] is None for method in client.get("/auth/methods").json()[:-1])
     monkeypatch.setenv("CRUCIBLE_AUTH_PASSWORD_REGISTRATION", "closed")
     config.get_settings.cache_clear()

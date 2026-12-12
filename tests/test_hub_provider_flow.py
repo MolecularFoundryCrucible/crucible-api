@@ -147,8 +147,8 @@ def people(db_engine):
 
 def test_methods_lists_each_provider_without_its_settings(client):
     assert client.get("/auth/methods").json() == [
-        {"key": "orcid", "display_name": "ORCID", "kind": "oidc", "is_orcid": True, "registration_url": None},
-        {"key": "lab", "display_name": "Example Lab", "kind": "oidc", "is_orcid": False, "registration_url": None},
+        {"key": "orcid", "display_name": "ORCID", "kind": "oidc", "is_orcid": True, "logo_uri": None, "registration_url": None},
+        {"key": "lab", "display_name": "Example Lab", "kind": "oidc", "is_orcid": False, "logo_uri": None, "registration_url": None},
     ]
 
 
@@ -237,6 +237,7 @@ def test_chooser_shows_each_providers_logo_the_orcid_mark_or_an_initial(client, 
     configure({**LAB_ENTRY, "key": "one", "logo_uri": logo}, {**LAB_ENTRY, "key": "two", "issuer": "https://other.example.org"})
     answer = client.get("/oauth/authorize", params=LOGIN, follow_redirects=False)
     assert f'<img class="provider-mark" src="{logo}" alt="">' in answer.text and "img-src data:;" in answer.headers["content-security-policy"]
+    assert client.get("/auth/methods").json()[0]["logo_uri"] == logo
 
 
 def test_chooser_links_carry_only_known_parameters(client):

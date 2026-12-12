@@ -1,26 +1,30 @@
 {% extends "sign_in_base.html" %}
-{% from "messages.html" import started_yourself %}
-{% block title %}{% if status == "provider_already_linked" %}{{ login.provider_name }} login already added{% elif refusal %}Login already in use{% else %}Add {{ login.provider_name }} as a sign-in method?{% endif %}{% endblock %}
+{% from "messages.html" import sign_in_methods, started_yourself %}
+{% block title %}{% if expired %}This link expired{% elif status == "provider_already_linked" %}{{ login.provider_name }} login already added{% elif refusal %}Login already in use{% else %}Add {{ login.provider_name }} as a sign-in method?{% endif %}{% endblock %}
 {% block content %}
+    {% if expired %}
+    <p>Go back to {% if account %}<a href="{{ account }}">your account</a>{% else %}your account{% endif %} and add the sign-in method again.</p>
+    {% else %}
 {% include "login_row.html" %}
     {% if refusal %}
-    <p class="alert" role="alert">{{ refusal }}</p>
+    <p class="note">{{ refusal }}</p>
     <form method="post">
       <input type="hidden" name="token" value="{{ token }}">
-      <div class="actions"><button class="button" type="submit" name="decision" value="cancel" autofocus>Close</button></div>
+      <div class="actions"><button class="button" type="submit" name="decision" value="cancel">Close</button></div>
     </form>
     {% else %}
     <dl class="facts stacked">
       <dt>Crucible account</dt><dd>{{ person }}{% if username %} ({{ username }}){% endif %}</dd>
     </dl>
-    <p>You'll be able to sign in to Crucible with this account. You can remove it later from Sign-in methods.</p>
+    <p>You'll be able to sign in to Crucible with this account. You can remove it later from {{ sign_in_methods() }}.</p>
     {{ started_yourself(" and the Crucible account above is yours") }}
     <form method="post">
       <input type="hidden" name="token" value="{{ token }}">
       <div class="actions pair">
-        <button class="button primary" type="submit" name="decision" value="add">Add sign-in method</button>
-        <button class="button" type="submit" name="decision" value="cancel" autofocus>Cancel</button>
+        <button class="button primary" type="submit" name="decision" value="add">Add</button>
+        <button class="button" type="submit" name="decision" value="cancel">Cancel</button>
       </div>
     </form>
+    {% endif %}
     {% endif %}
 {% endblock %}

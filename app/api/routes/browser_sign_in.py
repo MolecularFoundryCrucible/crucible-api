@@ -24,7 +24,7 @@ from app.tables import LoginTransaction
 from app.auth.sign_in import AccountPending, record_refused_sign_in
 from app.auth.login_transactions import (
     LoginRefused, SignInUnavailable, InvalidLoginRequest, check_login_request, consume_login, create_handoff_code,
-    LOCAL_PROVIDER, client_redirect, create_local_code, create_login, sign_in_enabled, peek_login, error_destination, load_login_config, public_api_url, ReviewGone, review_sign_in_again,
+    LOCAL_PROVIDER, client_redirect, create_local_code, create_login, sign_in_enabled, peek_login, error_destination, load_login_config, public_api_url, ReviewGone, review_return,
 )
 from app.auth.linking import LinkRefused, LinkSessionStale, answer_link_review, begin_link_review, confirm_link, identity_read, open_link, open_link_review
 from app.models.identities import IdentityRead, LinkCode
@@ -486,7 +486,7 @@ def review_profile_form(request: Request, token: str = Query(min_length=1, max_l
     try:
         review = open_review(engine, token, request.cookies.get(review_cookie_name(token)))
     except ReviewGone:
-        return _review_gone(request, review_sign_in_again(engine, token))
+        return _review_gone(request, review_return(engine, token))
     return _review_page(request, review, token=token, first_name=review.given_name, last_name=review.family_name, username=review.username)
 
 
@@ -523,7 +523,7 @@ async def review_profile_submit(
             return browser_headers(RedirectResponse(error_destination(row.callback_uri, row.hub_state, "access_denied"), status_code=303))
         row, code = await run_in_threadpool(lambda: finish_review(engine, token, secret, provider, first_name=first_name, last_name=last_name, username=username, code_lifetime=code_lifetime))
     except ReviewGone:
-        return _review_gone(request, await run_in_threadpool(review_sign_in_again, engine, token))
+        return _review_gone(request, await run_in_threadpool(review_return, engine, token))
     except RegistrationRefused as refused:
         return _review_page(request, review, token=token, first_name=first_name, last_name=last_name, username=username, problem=refused.problem.message, status=refused.problem.status)
     except SignInRefused as refused:
@@ -544,8 +544,8 @@ LINK_REFUSALS = {
 }
 
 
-def _link_gone(request: Request) -> Response:
-    return page(request, "device_done.html", {"heading": "This link expired", "message": "Go back to your account and add the sign-in method again."}, 400)
+def _link_gone(request: Request, account: str | None) -> Response:
+    return page(request, "link_confirm.html", {"expired": True, "account": account}, 400)
 
 
 def _link_review_path() -> str:
@@ -558,7 +558,7 @@ def link_review_page(request: Request, token: str = Query(min_length=1, max_leng
     try:
         review = open_link_review(engine, token, request.cookies.get(review_cookie_name(token)))
     except ReviewGone:
-        return _link_gone(request)
+        return _link_gone(request, review_return(engine, token))
     provider = get_settings().auth.provider(review.provider_key)
     return page(request, "link_confirm.html", {
         "token": token, "status": review.status, "refusal": LINK_REFUSALS.get(review.status), "person": review.person, "username": review.username,
@@ -575,7 +575,7 @@ def link_review_answer(request: Request, token: str = Form(min_length=1, max_len
     try:
         row, code, error = answer_link_review(engine, token, request.cookies.get(review_cookie_name(token)), add=decision == "add")
     except ReviewGone:
-        return _link_gone(request)
+        return _link_gone(request, review_return(engine, token))
     destination = client_redirect(row.callback_uri, {"code": code, "state": row.hub_state}) if code else error_destination(row.callback_uri, row.hub_state, error)
     response = browser_headers(RedirectResponse(destination, status_code=303))
     response.delete_cookie(review_cookie_name(token), path=_link_review_path())

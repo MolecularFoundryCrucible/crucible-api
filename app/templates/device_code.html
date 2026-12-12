@@ -8,7 +8,7 @@
       <label>Code
         <input class="code-entry" type="text" name="user_code" value="{{ user_code }}" autocomplete="off" autocapitalize="characters" spellcheck="false" required maxlength="32" placeholder="XXXX-XXXX" autofocus>
       </label>
+      {{ started_yourself() }}
       <button class="button primary" type="submit">Continue</button>
     </form>
-    {{ started_yourself() }}
 {% endblock %}

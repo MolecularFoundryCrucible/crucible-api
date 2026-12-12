@@ -1,5 +1,6 @@
 import hashlib
 import logging
+from datetime import datetime, timezone
 from urllib.parse import urlencode
 
 import httpx
@@ -10,7 +11,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
 from app.api.browser_pages import browser_headers, page
-from app.auth.networks import passwords_usable, usable_providers
+from app.auth.networks import passwords_usable, session_step_up, trusted, usable_providers
 from app.auth.throttle import client_address
 from app.api.dependencies import get_engine
 from app.api.dependencies import get_api_root_path
@@ -198,7 +199,10 @@ async def _finish_sign_in(request: Request, engine, served: OidcProvider | None,
                 link_code = await run_in_threadpool(create_link_code, engine, transaction, provider, identity.subject, identity.auth_time, identity.label)
                 destination = client_redirect(transaction.callback_uri, {"code": link_code, "state": transaction.hub_state})
             else:
-                _, destination = await run_in_threadpool(create_handoff_code, engine, transaction, provider, identity.subject, identity.given_name, identity.family_name, auth_time=identity.auth_time)
+                auth_time = identity.auth_time
+                if auth_time is None and session_step_up(provider, trusted(client_address(request))):
+                    auth_time = datetime.now(timezone.utc)
+                _, destination = await run_in_threadpool(create_handoff_code, engine, transaction, provider, identity.subject, identity.given_name, identity.family_name, auth_time=auth_time)
             response = _deliver(request, transaction.client_id, destination, transaction.callback_uri, transaction.hub_state) if transaction.purpose != "link" else browser_headers(RedirectResponse(destination, status_code=302))
         except AccountPending:
             response = pending_page(request)

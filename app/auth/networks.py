@@ -20,7 +20,13 @@ def passwords_usable(address: str | None) -> bool:
     return auth.password_enabled and (auth.password_networks == "any" or trusted(address))
 
 
+def session_step_up(provider: OidcProvider, inside: bool) -> bool:
+    """Whether a sign-in through this provider counts as recent only because it went through the provider's session."""
+    return not provider.max_age_supported and (provider.session_step_up == "any" or (provider.session_step_up == "trusted" and inside))
+
+
 def usable_providers(address: str | None, *, max_age: int | None = None) -> list[OidcProvider]:
-    """The providers this address may sign in with; with max_age, only those that can confirm a fresh sign-in."""
+    """The providers this address may sign in with; with max_age, only those that can confirm a recent sign-in."""
     inside = trusted(address)
-    return [provider for provider in get_settings().auth.providers if (provider.networks == "any" or inside) and (max_age is None or provider.max_age_supported)]
+    return [provider for provider in get_settings().auth.providers
+            if (provider.networks == "any" or inside) and (max_age is None or provider.max_age_supported or session_step_up(provider, inside))]

@@ -241,9 +241,9 @@ def _link_grant(session: Session, code: str, verifier: str, client_id: str, call
     return grant, session.get(User, grant.user_id)
 
 
-def confirm_link(engine, code: str, verifier: str, client_id: str, callback_uri: str, session_token: str, *, now: datetime | None = None) -> UserIdentity:
-    """Write the link, only for the person who started it. Raises LinkRefused with the status when
-    the login cannot be added."""
+def confirm_link(engine, code: str, verifier: str, client_id: str, callback_uri: str, session_token: str, *, now: datetime | None = None) -> tuple[UserIdentity, bool]:
+    """Write the link, only for the person who started it, and say whether the login is new to the
+    account. Raises LinkRefused with the status when the login cannot be added."""
     current = now_or(now)
     with Session(engine) as session, session.begin():
         grant, user = _link_grant(session, code, verifier, client_id, callback_uri, session_token, current, lock=True)
@@ -267,7 +267,7 @@ def confirm_link(engine, code: str, verifier: str, client_id: str, callback_uri:
                 void_links(session, user, now=current)
                 session.flush()
                 session.expunge(identity)
-                return identity
+                return identity, status != LINKED_TO_YOUR_ACCOUNT
     raise refusal
 
 

@@ -19,6 +19,7 @@
 ### Changed
 
 - Linking a new login is confirmed on an API page that shows the account it joins; a login already on the account skips the page.
+- `POST /oauth/link/confirm` answers 201 for a new login and 200 for one already on the account.
 - A first sign-in through a provider shows a page to review the name and choose a username; the account is created when the person submits it.
 - Link statuses are `linked_to_your_account` instead of `already_yours`, `linked_to_another_account` instead of `linked_elsewhere` and `orcid_of_another`, and `provider_already_linked` instead of `second_orcid`.
 - New accounts get an MFID as `unique_id`, also when created with an ORCID, which is linked as their ORCID login.

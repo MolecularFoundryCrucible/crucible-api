@@ -293,17 +293,19 @@ async def link_start(request: Request, token: str = Query(min_length=1, max_leng
 _LINK_CODE_RESPONSES = {401: {"description": "Invalid client, link code or session, or `insufficient_user_authentication` when the session that started the link has no sign-in within 10 minutes"}, 503: {"description": "Hub sign-in unavailable"}}
 
 
-@link_router.post("/confirm", response_model=IdentityRead, responses={**_LINK_CODE_RESPONSES, 409: {"description": "The status that refuses the link: `linked_to_another_account`, `provider_already_linked`"}})
+@link_router.post("/confirm", response_model=IdentityRead, responses={**_LINK_CODE_RESPONSES, 201: {"description": "The login was added"}, 409: {"description": "The status that refuses the link: `linked_to_another_account`, `provider_already_linked`"}})
 def link_confirm(body: LinkCode, response: Response, client_id: str = Depends(require_client), engine=Depends(get_engine)) -> IdentityRead:
-    """Add the login to the account of the person who started the link and is confirming it now."""
+    """Add the login to the account of the person who started the link and is confirming it now:
+    201 when it is added, 200 when it was already on the account and is now verified."""
     try:
-        identity = confirm_link(engine, body.code, body.code_verifier, client_id, body.redirect_uri, body.session_token)
+        identity, added = confirm_link(engine, body.code, body.code_verifier, client_id, body.redirect_uri, body.session_token)
     except LinkSessionStale:
         raise HTTPException(status_code=401, detail={"code": "insufficient_user_authentication", "message": "The session confirming this link needs a sign-in within the last 10 minutes"})
     except InvalidGrant:
         raise HTTPException(status_code=401, detail="Invalid or expired link code")
     except LinkRefused as refused:
         raise HTTPException(status_code=409, detail={"code": refused.reason, "message": "This login cannot be added to the account"})
+    response.status_code = 201 if added else 200
     response.headers["Cache-Control"] = "no-store"
     return identity_read(identity)
 

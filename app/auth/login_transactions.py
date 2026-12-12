@@ -44,9 +44,9 @@ def review_row(session: Session, token: str, secret: str | None, current: dateti
     return row
 
 
-def review_sign_in_again(engine, token: str) -> str | None:
-    """Where an ended review page sends the person to sign in again: back to the client that started
-    the sign-in, with access_denied. None for a token no record holds."""
+def review_return(engine, token: str) -> str | None:
+    """Where an ended review page sends the person: back to the client that started the sign-in or
+    link, with access_denied. None for a token no record holds."""
     if not token or len(token) > 128:
         return None
     with Session(engine) as session:

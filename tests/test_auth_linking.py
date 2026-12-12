@@ -144,7 +144,8 @@ def test_the_confirmation_page_opens_only_in_the_browser_that_signed_in(world):
     _, client, engine = world
     signed_in = provider_sign_in(world, start_link(world, hub_session(engine, ADA)), subject="ada-lab", answer=None)
     client.cookies.clear()
-    assert client.get("/oauth/link/review", params={"token": review_token(signed_in)}).status_code == 400
+    gone = client.get("/oauth/link/review", params={"token": review_token(signed_in)})
+    assert gone.status_code == 400 and f'<a href="{LINK_CALLBACK}?error=access_denied' in gone.text
     assert client.post("/oauth/link/review", data={"token": review_token(signed_in), "decision": "add"}, follow_redirects=False).status_code == 400
 
 

@@ -215,13 +215,14 @@ def test_chooser_page_uses_no_blocked_markup(client):
         assert blocked not in re.sub(r'href="\?[^"]+"', "", text.replace("<a href", "<a-href")), blocked
 
 
-def test_chooser_shows_the_logo_and_only_the_orcid_provider_gets_its_mark(client, configure):
+def test_chooser_shows_each_providers_logo_the_orcid_mark_or_an_initial(client, configure):
     page = client.get("/oauth/authorize", params=LOGIN, follow_redirects=False).text
     assert page.count('class="logo"') == 1
-    assert page.count('class="provider-mark"') == 1
-    assert page.index('class="provider-mark"') < page.index("Sign in with ORCID") < page.index("Sign in with Example Lab")
-    configure({**LAB_ENTRY, "key": "one"}, {**LAB_ENTRY, "key": "two", "issuer": "https://other.example.org"})
-    assert 'class="provider-mark"' not in client.get("/oauth/authorize", params=LOGIN, follow_redirects=False).text
+    assert page.index('class="provider-mark"') < page.index("Sign in with ORCID") < page.index('class="initial" aria-hidden="true">E<') < page.index("Sign in with Example Lab")
+    logo = "data:image/svg+xml;base64,PHN2Zy8+"
+    configure({**LAB_ENTRY, "key": "one", "logo_uri": logo}, {**LAB_ENTRY, "key": "two", "issuer": "https://other.example.org"})
+    answer = client.get("/oauth/authorize", params=LOGIN, follow_redirects=False)
+    assert f'<img class="provider-mark" src="{logo}" alt="">' in answer.text and "img-src data:;" in answer.headers["content-security-policy"]
 
 
 def test_chooser_links_carry_only_known_parameters(client):

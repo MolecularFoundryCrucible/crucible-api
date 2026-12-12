@@ -119,7 +119,9 @@
     .actions { display: flex; flex-direction: column; gap: 0.5rem; }
     .actions.pair { flex-direction: row-reverse; }
     .actions.pair > * { flex: 1; }
-    .provider-mark { flex: none; width: 1.375rem; height: 1.375rem; }
+    .provider-mark, .initial { flex: none; width: 1.375rem; height: 1.375rem; }
+    img.provider-mark { object-fit: contain; border-radius: 0.25rem; }
+    .initial { display: grid; place-items: center; border-radius: 50%; background: var(--ink); color: var(--on-ink); font-size: 0.75rem; font-weight: 600; }
 
     .alert { padding: 0.625rem 0.75rem; border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); border-radius: 0.5rem; background: var(--danger-surface); color: var(--danger); font-size: 0.875rem; }
     .rule { margin-top: -0.625rem; font-size: 0.8125rem; color: var(--muted); }
@@ -143,7 +145,7 @@
     .link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
     .login { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 0.875rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--page); }
     .login .provider-mark, .login .initial { width: 2rem; height: 2rem; }
-    .login .initial { flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--ink); color: var(--on-ink); font-weight: 600; }
+    .login .initial { font-size: 1rem; }
     .login div { display: flex; flex-direction: column; min-width: 0; }
     .login strong { font-size: 0.9375rem; }
     .login span { color: var(--muted); font-size: 0.875rem; overflow-wrap: anywhere; }

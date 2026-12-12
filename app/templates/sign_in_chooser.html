@@ -1,9 +1,10 @@
 {% extends "sign_in_base.html" %}
+{% from "marks/provider_icon.html" import provider_icon %}
 {% block title %}Sign in to Crucible{% endblock %}
 {% block content %}
     <ul>
       {% for method in methods %}
-      <li><a class="button" href="{{ method.href }}">{% if method.is_orcid %}{% include "marks/orcid_id.svg" %}{% endif %}<span>Sign in with {{ method.display_name }}</span></a></li>
+      <li><a class="button" href="{{ method.href }}">{{ provider_icon(method.display_name, method.is_orcid, method.logo_uri) }}<span>Sign in with {{ method.display_name }}</span></a></li>
       {% endfor %}
     </ul>
 {% endblock %}

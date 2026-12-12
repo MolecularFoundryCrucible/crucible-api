@@ -1,13 +1,14 @@
 """The HTML pages the API shows a browser during sign-in, device approval and password links."""
 import secrets
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.templating import Jinja2Templates
 from itsdangerous import BadData, URLSafeTimedSerializer
 
-from app.config import get_secret
+from app.config import get_secret, get_settings
 
 templates = Jinja2Templates(directory=Path(__file__).resolve().parents[1] / "templates")
 
@@ -19,12 +20,18 @@ def browser_headers(response: Response) -> Response:
     return response
 
 
+def _logo_sources() -> str:
+    logos = {provider.logo_uri for provider in get_settings().auth.providers if provider.logo_uri}
+    sources = sorted({"data:" if logo.startswith("data:") else "{0.scheme}://{0.netloc}".format(urlsplit(logo)) for logo in logos})
+    return f" img-src {' '.join(sources)};" if sources else ""
+
+
 def page(request: Request, template: str, context: dict, status: int = 200, *, form_action: str = "'none'", scripts: bool = False) -> Response:
     """A template under a CSP that allows only its own nonced style, and its nonced scripts when `scripts` is set."""
     style_nonce, script_nonce = secrets.token_urlsafe(16), secrets.token_urlsafe(16)
     response = templates.TemplateResponse(request, template, {**context, "style_nonce": style_nonce, "script_nonce": script_nonce}, status_code=status)
     script_src = f" script-src 'nonce-{script_nonce}';" if scripts else ""
-    response.headers["Content-Security-Policy"] = f"default-src 'none'; style-src 'nonce-{style_nonce}';{script_src} base-uri 'none'; form-action {form_action}; frame-ancestors 'none'"
+    response.headers["Content-Security-Policy"] = f"default-src 'none'; style-src 'nonce-{style_nonce}';{script_src}{_logo_sources()} base-uri 'none'; form-action {form_action}; frame-ancestors 'none'"
     response.headers["X-Frame-Options"] = "DENY"
     return browser_headers(response)
 

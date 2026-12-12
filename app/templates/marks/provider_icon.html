@@ -1,0 +1,1 @@
+{% macro provider_icon(name, is_orcid, logo_uri) %}{% if logo_uri %}<img class="provider-mark" src="{{ logo_uri }}" alt="">{% elif is_orcid %}{% include "marks/orcid_id.svg" %}{% else %}<span class="initial" aria-hidden="true">{{ name[:1] }}</span>{% endif %}{% endmacro %}

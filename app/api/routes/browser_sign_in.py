@@ -97,7 +97,7 @@ def pending_page(request: Request) -> Response:
 def _chooser(request: Request, listed: list[OidcProvider], hub_request: dict[str, str | int | None]) -> Response:
     """Starts nothing: each link returns to this route with a provider, which then starts that sign-in."""
     known = {name: value for name, value in hub_request.items() if value is not None}
-    methods = [{"display_name": provider.display_name, "is_orcid": provider.is_orcid, "href": f"?{urlencode({**known, 'provider': provider.key})}"} for provider in listed]
+    methods = [{"display_name": provider.display_name, "is_orcid": provider.is_orcid, "logo_uri": provider.logo_uri, "href": f"?{urlencode({**known, 'provider': provider.key})}"} for provider in listed]
     return page(request, "sign_in_chooser.html", {"methods": methods})
 
 
@@ -337,7 +337,7 @@ def _other_methods(transaction: LoginTransaction, max_age: int | None, address: 
         "code_challenge": transaction.code_challenge, "code_challenge_method": "S256",
     } | ({"max_age": max_age} if max_age is not None else {}) | ({"required_user": transaction.required_user} if transaction.required_user else {})
     return [
-        {"display_name": provider.display_name, "is_orcid": provider.is_orcid, "href": f"{public_api_url()}/oauth/authorize?{urlencode({**request, 'provider': provider.key})}"}
+        {"display_name": provider.display_name, "is_orcid": provider.is_orcid, "logo_uri": provider.logo_uri, "href": f"{public_api_url()}/oauth/authorize?{urlencode({**request, 'provider': provider.key})}"}
         for provider in usable_providers(address, max_age=max_age)
     ]
 
@@ -472,7 +472,7 @@ def _review_path() -> str:
 def _review_page(request: Request, review, *, token: str, first_name: str, last_name: str, username: str, problem: str | None = None, status: int = 200) -> Response:
     """The form posts to itself, then the answer redirects to the client, so form-action names both."""
     provider = get_settings().auth.provider(review.provider_key)
-    login = {"provider_name": provider.display_name if provider else review.provider_key, "is_orcid": bool(provider and provider.is_orcid), "label": review.label}
+    login = {"provider_name": provider.display_name if provider else review.provider_key, "is_orcid": bool(provider and provider.is_orcid), "logo_uri": provider and provider.logo_uri, "label": review.label}
     return page(request, "review_profile.html", {
         "token": token, "login": login, "first_name": first_name, "last_name": last_name, "username": username, "problem": problem,
         "approval": bool(provider and provider.registration == "approval"),

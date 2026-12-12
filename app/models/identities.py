@@ -1,4 +1,4 @@
-from typing import Literal, Optional
+from typing import Optional
 
 from pydantic import Field
 from sqlmodel import SQLModel
@@ -33,16 +33,6 @@ class LinkCode(SQLModel):
     code_verifier: str = Field(min_length=43, max_length=128)
     redirect_uri: str = Field(min_length=1, max_length=512)
     session_token: str = Field(min_length=1, max_length=256, description="The access token of the session confirming the link; it must belong to the person who started it.")
-
-
-class LinkPreviewRead(SQLModel):
-    provider_key: Optional[str] = None
-    provider_name: str
-    label: Optional[str] = None
-    orcid: Optional[str] = None
-    status: Literal["available", "linked_to_your_account", "linked_to_another_account", "provider_already_linked"] = Field(
-        description="available and linked_to_your_account can be confirmed; linked_to_your_account marks the login verified. The others are refused."
-    )
 
 
 class PasswordChange(SQLModel):

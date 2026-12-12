@@ -7,6 +7,7 @@
 - If `CRUCIBLE_AUTH_IDENTITY_LOOKUP` is `false`, run `python -m app.cli identity backfill --issuer https://orcid.org --commit` before upgrading.
 - Remove `CRUCIBLE_AUTH_IDENTITY_LOOKUP`.
 - Run migrations `32a5c0c808df`, `2e65c154c37d`, `626f0f9eccf1` and `7b3e91d4c2a8`.
+- Deploy the crucible-hub release without the link confirmation dialog in the same rollout.
 
 ### Added
 
@@ -17,8 +18,9 @@
 
 ### Changed
 
+- Linking a new login is confirmed on an API page that shows the account it joins; a login already on the account skips the page.
 - A first sign-in through a provider shows a page to review the name and choose a username; the account is created when the person submits it.
-- Link preview and confirm answer `linked_to_your_account` instead of `already_yours`, `linked_to_another_account` instead of `linked_elsewhere` and `orcid_of_another`, and `provider_already_linked` instead of `second_orcid`.
+- Link statuses are `linked_to_your_account` instead of `already_yours`, `linked_to_another_account` instead of `linked_elsewhere` and `orcid_of_another`, and `provider_already_linked` instead of `second_orcid`.
 - New accounts get an MFID as `unique_id`, also when created with an ORCID, which is linked as their ORCID login.
 - `POST /users` takes the ORCID as `user_info.orcid`; `unique_id` is still accepted for it.
 - A person can link one login per provider; a second is refused as `provider_already_linked`.
@@ -27,6 +29,7 @@
 
 ### Removed
 
+- `POST /oauth/link/preview`.
 - The `dataset.owner_orcid` and `sample.owner_orcid` columns and the `owners backfill` command; a dataset or sample whose stored owner named no user shows no owner.
 - The `CRUCIBLE_AUTH_IDENTITY_LOOKUP` setting and the `identity_lookup_off` answer of the linking routes.
 

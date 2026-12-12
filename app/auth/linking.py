@@ -14,7 +14,7 @@ from app.auth.identity import IdentityTaken, ensure_identity, find_identity
 from app.config import ORCID_ISSUERS, OidcProvider, get_settings
 from app.tables import LoginCode, LoginTransaction, User, UserIdentity
 from app.models.identities import IdentityRead
-from app.auth.login_transactions import LoginConfig, LoginRefused, InvalidLoginRequest, check_login_request
+from app.auth.login_transactions import LoginConfig, LoginRefused, InvalidLoginRequest, ReviewGone, check_login_request, forget_review, review_row
 from app.auth.tokens import InvalidGrant, access_token_family, revoke_all_tokens
 from authlib.oauth2.rfc7636 import create_s256_code_challenge
 from app.auth.common import now_or, sha256_hex
@@ -53,14 +53,6 @@ class TooManyLinks(Exception):
 
 class LinkSessionStale(Exception):
     """The session confirming a link has no sign-in recent enough."""
-
-
-@dataclass(frozen=True)
-class LinkPreview:
-    issuer: str
-    subject: str
-    label: str | None
-    status: str
 
 
 def begin_link(engine, config: LoginConfig, user_id: int, client_id: str, session_family_id: str, provider: OidcProvider, callback_uri: str, hub_state: str, challenge: str, *, code_verifier: str | None = None, now: datetime | None = None) -> str:
@@ -122,33 +114,93 @@ def _label(provider: OidcProvider, subject: str, claims_label: str | None) -> st
     return subject if provider.is_orcid else claims_label
 
 
-def create_link_code(engine, transaction: LoginTransaction, provider: OidcProvider, subject: str, auth_time: datetime | None, label: str | None, *, now: datetime | None = None) -> str:
-    """After the provider callback: a single-use code naming the login, for the Hub to preview and
-    confirm. Refuses a login whose provider did not ask the person to sign in again, unless the provider
-    cannot report that (max_age_supported false) and only had them pick the account."""
-    current = now_or(now)
+@dataclass(frozen=True)
+class LinkReview:
+    provider_key: str
+    callback_uri: str
+    label: str | None
+    person: str
+    username: str | None
+    status: str
+
+
+def begin_link_review(engine, transaction: LoginTransaction, provider: OidcProvider, subject: str, auth_time: datetime | None, label: str | None, *, now: datetime | None = None) -> tuple[str, str] | str:
+    """After the provider callback: keep the login on the link record for the person to confirm on
+    the API's page, returning the page token and its browser secret. A login already on the account
+    adds no way in, so it skips the page: the return is then the code for the Hub, whose confirmation
+    marks the login verified. Refuses a login whose provider did not ask the person to sign in again,
+    unless the provider cannot report that (max_age_supported false) and only had them pick the account."""
     if provider.max_age_supported and (auth_time is None or auth_time < transaction.created_at - AUTH_TIME_LEEWAY):
         raise LoginRefused("login_required")
-    code = secrets.token_urlsafe(48)
+    token, secret = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     with Session(engine) as session, session.begin():
         user = session.get(User, transaction.user_id) if transaction.user_id is not None else None
         if user is None or user.disabled_at is not None or user.is_service_account:
             raise LoginRefused("access_denied")
-        session.add(LoginCode(
-            code_hash=sha256_hex(code),
-            purpose="link",
-            user_id=user.id,
-            issuer=provider.issuer,
-            subject=subject,
-            label=_label(provider, subject, label),
-            client_id=transaction.client_id,
-            callback_uri=transaction.callback_uri,
-            code_challenge=transaction.code_challenge,
-            created_at=current,
-            expires_at=current + LINK_CODE_LIFETIME,
-            auth_time=auth_time,
-            session_family_id=transaction.session_family_id,
-        ))
+        if link_status(session, user, provider.issuer, subject) == LINKED_TO_YOUR_ACCOUNT:
+            return _add_link_code(session, transaction, user, provider.issuer, subject, _label(provider, subject, label), auth_time, now_or(now))
+        row = session.exec(select(LoginTransaction).where(LoginTransaction.state_hash == transaction.state_hash).with_for_update()).one()
+        row.review_token_hash = sha256_hex(token)
+        row.browser_secret_hash = sha256_hex(secret)
+        row.review_subject = subject
+        row.review_label = _label(provider, subject, label)
+        row.review_auth_time = auth_time
+        session.add(row)
+    return token, secret
+
+
+def _link_review_user(session: Session, row: LoginTransaction) -> tuple[User, OidcProvider]:
+    user = session.get(User, row.user_id) if row.user_id is not None else None
+    provider = get_settings().auth.provider(row.provider_key or "")
+    if user is None or provider is None or user.disabled_at is not None:
+        raise ReviewGone
+    return user, provider
+
+
+def open_link_review(engine, token: str, secret: str | None, *, now: datetime | None = None) -> LinkReview:
+    """What the confirmation page shows: the login, the account it would join and its status."""
+    with Session(engine) as session:
+        row = review_row(session, token, secret, now_or(now), lock=False, purpose="link")
+        user, provider = _link_review_user(session, row)
+        person = " ".join(part for part in (user.first_name, user.last_name) if part) or user.unique_id
+        return LinkReview(provider.key, row.callback_uri, row.review_label, person, user.username, link_status(session, user, provider.issuer, row.review_subject))
+
+
+def answer_link_review(engine, token: str, secret: str | None, *, add: bool, now: datetime | None = None) -> tuple[LoginTransaction, str | None, str | None]:
+    """The person's answer: with add and a login that can be added, a single-use code for the Hub to
+    confirm with the session that started the link; otherwise the error to return: the refusing
+    status, or access_denied. Returns the link record, the code and the error."""
+    current = now_or(now)
+    with Session(engine) as session, session.begin():
+        row = review_row(session, token, secret, current, lock=True, purpose="link")
+        user, provider = _link_review_user(session, row)
+        status = link_status(session, user, provider.issuer, row.review_subject)
+        error = status if status not in LINKABLE else (None if add else "access_denied")
+        code = _add_link_code(session, row, user, provider.issuer, row.review_subject, row.review_label, row.review_auth_time, current) if error is None else None
+        forget_review(row, current)
+        session.add(row)
+        session.flush()
+        session.expunge(row)
+    return row, code, error
+
+
+def _add_link_code(session: Session, transaction: LoginTransaction, user: User, issuer: str, subject: str, label: str | None, auth_time: datetime | None, current: datetime) -> str:
+    code = secrets.token_urlsafe(48)
+    session.add(LoginCode(
+        code_hash=sha256_hex(code),
+        purpose="link",
+        user_id=user.id,
+        issuer=issuer,
+        subject=subject,
+        label=label,
+        client_id=transaction.client_id,
+        callback_uri=transaction.callback_uri,
+        code_challenge=transaction.code_challenge,
+        created_at=current,
+        expires_at=current + LINK_CODE_LIFETIME,
+        auth_time=auth_time,
+        session_family_id=transaction.session_family_id,
+    ))
     return code
 
 
@@ -187,14 +239,6 @@ def _link_grant(session: Session, code: str, verifier: str, client_id: str, call
     if family.auth_time is None or current - family.auth_time > timedelta(seconds=STEP_UP_MAX_AGE):
         raise LinkSessionStale
     return grant, session.get(User, grant.user_id)
-
-
-def preview_link(engine, code: str, verifier: str, client_id: str, callback_uri: str, session_token: str, *, now: datetime | None = None) -> LinkPreview:
-    """What a link code would add, for the Hub's confirmation page. Changes nothing."""
-    current = now_or(now)
-    with Session(engine) as session:
-        grant, user = _link_grant(session, code, verifier, client_id, callback_uri, session_token, current, lock=False)
-        return LinkPreview(grant.issuer, grant.subject, grant.label, link_status(session, user, grant.issuer, grant.subject))
 
 
 def confirm_link(engine, code: str, verifier: str, client_id: str, callback_uri: str, session_token: str, *, now: datetime | None = None) -> UserIdentity:
@@ -276,6 +320,7 @@ def unlink_identity(session: Session, user: User, identity_id: int, *, actor: Us
     revoke_all_tokens(session, user.id, now=current, except_family_id=keep_family_id)
     session.execute(update(LoginTransaction).where(LoginTransaction.user_id == user.id, LoginTransaction.purpose == "link", LoginTransaction.consumed_at == None).values(consumed_at=current))  # noqa: E711
     session.execute(update(LoginCode).where(LoginCode.user_id == user.id, LoginCode.purpose == "link", LoginCode.consumed_at == None).values(consumed_at=current))  # noqa: E711
+    session.execute(update(LoginTransaction).where(LoginTransaction.user_id == user.id, LoginTransaction.purpose == "link", LoginTransaction.review_token_hash != None, LoginTransaction.reviewed_at == None).values(reviewed_at=current))  # noqa: E711
     record_event(session, AuthEventType.IDENTITY_UNLINKED, user=user, actor=actor, issuer=identity.issuer)
     void_links(session, user, now=current)
     return identity

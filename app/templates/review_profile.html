@@ -1,5 +1,5 @@
 {% extends "sign_in_base.html" %}
-{% from "messages.html" import approval_needed, expired_alert, username_field %}
+{% from "messages.html" import approval_needed, expired_alert, sign_in_methods, username_field %}
 {% block title %}Create a Crucible account{% endblock %}
 {% block content %}
     {% if expired %}
@@ -22,7 +22,7 @@
         <button class="button" type="submit" name="decision" value="cancel" formnovalidate>Cancel</button>
       </div>
     <div class="foot">
-      <p>Already have a Crucible account? <button class="link" type="submit" name="decision" value="cancel" formnovalidate>Sign in</button>, then add this login under Sign-in methods.</p>
+      <p>Already have a Crucible account? <span class="nowrap"><button class="link" type="submit" name="decision" value="cancel" formnovalidate>Sign in</button>,</span> then add this login under {{ sign_in_methods() }}.</p>
     </div>
     </form>
     {% endif %}

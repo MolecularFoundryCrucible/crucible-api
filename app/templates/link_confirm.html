@@ -1,5 +1,5 @@
 {% extends "sign_in_base.html" %}
-{% from "messages.html" import started_yourself %}
+{% from "messages.html" import sign_in_methods, started_yourself %}
 {% block title %}{% if expired %}This link expired{% elif status == "provider_already_linked" %}{{ login.provider_name }} login already added{% elif refusal %}Login already in use{% else %}Add {{ login.provider_name }} as a sign-in method?{% endif %}{% endblock %}
 {% block content %}
     {% if expired %}
@@ -16,7 +16,7 @@
     <dl class="facts stacked">
       <dt>Crucible account</dt><dd>{{ person }}{% if username %} ({{ username }}){% endif %}</dd>
     </dl>
-    <p>You'll be able to sign in to Crucible with this account. You can remove it later from Sign-in methods.</p>
+    <p>You'll be able to sign in to Crucible with this account. You can remove it later from {{ sign_in_methods() }}.</p>
     {{ started_yourself(" and the Crucible account above is yours") }}
     <form method="post">
       <input type="hidden" name="token" value="{{ token }}">

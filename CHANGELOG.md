@@ -2,12 +2,15 @@
 
 ## [Unreleased]
 
+## [4.4.0] - 2026-12-12
+
 ### Upgrade notes
 
 - If `CRUCIBLE_AUTH_IDENTITY_LOOKUP` is `false`, run `python -m app.cli identity backfill --issuer https://orcid.org --commit` before upgrading.
 - Remove `CRUCIBLE_AUTH_IDENTITY_LOOKUP`.
 - Run migrations `32a5c0c808df`, `2e65c154c37d`, `626f0f9eccf1` and `7b3e91d4c2a8`.
 - Deploy the crucible-hub release without the link confirmation dialog in the same rollout.
+- Follow [Upgrading from 4.3.2 to 4.4.0](docs/upgrading/4.3-to-4.4.md).
 
 ### Added
 

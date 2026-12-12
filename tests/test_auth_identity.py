@@ -572,9 +572,21 @@ def test_two_new_people_with_the_same_name_get_different_usernames_on_postgres(d
     assert len(usernames) == 2 and len(set(usernames)) == 2 and all(usernames)
 
 
-def test_simultaneous_first_hub_sign_ins_create_one_person_on_postgres(db_engine):
+def test_tabs_finishing_the_same_first_sign_in_create_one_person_on_postgres(db_engine):
+    from datetime import datetime, timedelta, timezone
 
-    race(8, lambda: reviewed_first_sign_in(db_engine, ORCID_PROVIDER, ORCID))
+    from app.auth.common import sha256_hex
+    from app.auth.profile_review import finish_review
+    from app.tables import LoginTransaction
+
+    now = datetime.now(timezone.utc)
+    tabs = []
+    with Session(db_engine) as session, session.begin():
+        for tab in range(4):
+            session.add(LoginTransaction(state_hash=f"s{tab}", browser_secret_hash=sha256_hex(f"secret{tab}"), review_token_hash=sha256_hex(f"token{tab}"), review_subject=ORCID, client_id="crucible-hub", callback_uri="https://hub.example/cb", hub_state="h" * 16, code_challenge="c" * 43, nonce="n", created_at=now, expires_at=now + timedelta(minutes=10)))
+            tabs.append((f"token{tab}", f"secret{tab}"))
+    results = race(4, lambda: finish_review(db_engine, *tabs.pop(), ORCID_PROVIDER, first_name="Ada", last_name="Lovelace", username="ada", code_lifetime=lambda _: timedelta(minutes=1)))
+    assert all(code is not None for _, code in results)
     assert_one_person(db_engine)
 
 

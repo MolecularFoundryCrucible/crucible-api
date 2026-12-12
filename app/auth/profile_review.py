@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.auth.common import now_or, sha256_hex
-from app.auth.identity import retry_after_concurrent_first_write
+from app.auth.identity import find_identity, retry_after_concurrent_first_write
 from app.auth.password_registration import RegistrationProblem, RegistrationRefused, refuse_when_list_full
 from app.auth.sign_in import resolve_sign_in
 from app.config import OidcProvider
@@ -119,9 +119,11 @@ def finish_review(engine, token: str, secret: str | None, provider: OidcProvider
         result.clear()
         with Session(engine) as session, session.begin():
             row = _review_row(session, token, secret, current, lock=True)
-            first, last, cleaned = checked_profile(session, first_name=first_name, last_name=last_name, username=username)
-            if provider.registration == "approval":
-                refuse_when_list_full(session)
+            first, last, cleaned = first_name, last_name, None
+            if find_identity(session, provider.issuer, row.review_subject) is None:
+                first, last, cleaned = checked_profile(session, first_name=first_name, last_name=last_name, username=username)
+                if provider.registration == "approval":
+                    refuse_when_list_full(session)
             user = resolve_sign_in(session, provider.issuer, row.review_subject, first, last, registration=provider.registration, required_user=row.required_user, client_id=row.client_id, username=cleaned)
             auth_time = row.review_auth_time
             _forget(row, current)

@@ -12,6 +12,7 @@
 
 - Providers take `required_claims`, claim values the ID token must carry.
 - Providers take `max_age_supported`; with `false`, the provider is linked without a fresh sign-in and is not offered for a recent sign-in.
+- Providers take `session_step_up` (`never`, `trusted`, `any`): where a sign-in through a provider with `max_age_supported` false counts as recent.
 
 ### Changed
 
@@ -19,6 +20,7 @@
 - New accounts get an MFID as `unique_id`, also when created with an ORCID, which is linked as their ORCID login.
 - `POST /users` takes the ORCID as `user_info.orcid`; `unique_id` is still accepted for it.
 - A person can link one login per provider; a second is refused as `provider_already_linked`.
+- Removing your own last login that can confirm a recent sign-in is refused as `last_step_up_method`.
 - `POST /account/sync-projects` uses only a production ORCID login.
 
 ### Removed

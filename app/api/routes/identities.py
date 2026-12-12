@@ -6,7 +6,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlmodel import Session
 
 from app.api.dependencies import get_engine
-from app.auth.linking import LastSignInMethod, TooManyLinks, begin_link, identity_read, sign_in_methods, unlink_identity
+from app.auth.linking import LastSignInMethod, LastStepUpMethod, TooManyLinks, begin_link, identity_read, sign_in_methods, unlink_identity
 from app.auth.providers import ProviderUnavailable, new_code_verifier
 from app.config import ConfigurationError, get_settings
 from app.models.identities import IdentityRead, LinkStart, LinkStartRead
@@ -58,10 +58,10 @@ async def start_account_link(provider_key: Annotated[str, Path(max_length=32)], 
     return LinkStartRead(authorization_url=f"{config.public_api_url}/oauth/link/start?token={start}")
 
 
-@router.delete("/account/identities/{identity_id}", status_code=204, responses={**_STEP_UP, 404: {"description": "Not one of your logins"}, 409: {"description": "`last_sign_in_method`"}})
+@router.delete("/account/identities/{identity_id}", status_code=204, responses={**_STEP_UP, 404: {"description": "Not one of your logins"}, 409: {"description": "`last_sign_in_method`, or `last_step_up_method` for your last login that can confirm a recent sign-in"}})
 def unlink_account_identity(identity_id: int, auth_res: Annotated[Principal, Depends(authorize_user)]):
     """Remove one of your ways to sign in. Your other sessions end; this one stays. Your last
-    way to sign in cannot be removed. Signing in again with a removed login from a provider that
+    way to sign in cannot be removed, nor your last login that can confirm a recent sign-in. Signing in again with a removed login from a provider that
     lets anyone register creates a new, separate account."""
     require_recent_session(auth_res, SESSION_ONLY)
     with Session(get_engine()) as session:
@@ -69,11 +69,13 @@ def unlink_account_identity(identity_id: int, auth_res: Annotated[Principal, Dep
         if user is None:
             raise HTTPException(status_code=404, detail="User not found")
         try:
-            unlink_identity(session, user, identity_id, actor=user, keep_family_id=auth_res.session_family_id)
+            unlink_identity(session, user, identity_id, actor=user, keep_family_id=auth_res.session_family_id, keep_step_up=True)
         except LookupError:
             raise HTTPException(status_code=404, detail="Not one of your logins")
         except LastSignInMethod:
             raise HTTPException(status_code=409, detail={"code": "last_sign_in_method", "message": "This is your last way to sign in; add another first"})
+        except LastStepUpMethod:
+            raise HTTPException(status_code=409, detail={"code": "last_step_up_method", "message": "This is your last login that can confirm a recent sign-in; add another first"})
         session.commit()
 
 

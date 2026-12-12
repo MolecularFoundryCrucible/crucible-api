@@ -239,8 +239,8 @@ class ApiSettings(SettingsGroup):
 
 
 class OidcProvider(BaseModel):
-    """One entry of CRUCIBLE_AUTH_PROVIDERS. Every field but networks, required_claims and max_age_supported is
-    required, so a deployment states what it runs. The client secret stays out of this list, in OIDC_{KEY}_CLIENT_SECRET."""
+    """One entry of CRUCIBLE_AUTH_PROVIDERS. Every field but networks, required_claims, max_age_supported and
+    session_step_up is required, so a deployment states what it runs. The client secret stays out of this list, in OIDC_{KEY}_CLIENT_SECRET."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
 
@@ -253,7 +253,8 @@ class OidcProvider(BaseModel):
     registration: Literal["closed", "approval", "open"]
     networks: Literal["any", "trusted"] = Field("any", description="Where this provider may be used to sign in: any network, or only CRUCIBLE_AUTH_TRUSTED_NETWORKS.")
     required_claims: dict[str, str] = Field(default_factory=dict, description="Claims the ID token must carry with exactly these values, as Kubernetes' --oidc-required-claim: {\"hd\": \"lbl.gov\"} admits only that Google Workspace domain.")
-    max_age_supported: bool = Field(True, description="Whether the provider honors max_age and prompt=login and reports auth_time, so it can confirm a fresh sign-in. Google does not: with false, linking it asks the person to pick the account instead, and it is not offered when a recent sign-in is required.")
+    max_age_supported: bool = Field(True, description="Whether the provider honors max_age and prompt=login and reports auth_time, so it can confirm a fresh sign-in. Google does not: with false, linking it asks the person to pick the account instead, and it is not offered when a recent sign-in is required unless session_step_up allows it.")
+    session_step_up: Literal["never", "trusted", "any"] = Field("never", description="For a provider with max_age_supported false: where a sign-in through it counts as recent (a step-up), although it only proves a live provider session. never, only from CRUCIBLE_AUTH_TRUSTED_NETWORKS, or any network.")
     legacy_callback: bool = Field(default=False, exclude=True)
 
     @field_validator("issuer")
@@ -278,6 +279,12 @@ class OidcProvider(BaseModel):
         if value:
             raise ValueError("the /auth/hub/callback address was removed: register <API address>/oauth/callback/<key> with the provider, then remove legacy_callback")
         return value
+
+    @model_validator(mode="after")
+    def session_step_up_needs_a_provider_without_max_age(self) -> "OidcProvider":
+        if self.session_step_up != "never" and self.max_age_supported:
+            raise ValueError("session_step_up applies only with max_age_supported false; this provider can confirm a fresh sign-in itself")
+        return self
 
     @property
     def is_orcid(self) -> bool:
@@ -402,7 +409,7 @@ class AuthSettings(SettingsGroup):
 
     @model_validator(mode="after")
     def trusted_networks_can_be_relied_on(self) -> "AuthSettings":
-        limited = (["password"] if self.password_networks == "trusted" else []) + [provider.key for provider in self.providers if provider.networks == "trusted"]
+        limited = (["password"] if self.password_networks == "trusted" else []) + [provider.key for provider in self.providers if "trusted" in (provider.networks, provider.session_step_up)]
         if limited and not self.trusted_networks:
             raise ValueError(f"{', '.join(limited)} may only be used from trusted networks, but CRUCIBLE_AUTH_TRUSTED_NETWORKS is empty")
         forwarded = optional_env("FORWARDED_ALLOW_IPS") or ""

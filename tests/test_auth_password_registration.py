@@ -199,5 +199,5 @@ def test_requests_are_refused_while_the_approval_list_is_full(client, setup, mon
         session.add(User(unique_id="waiting-one", username="waiting", first_name="W", last_name="O", pending_at=datetime.now(timezone.utc)))
         session.commit()
     answer = submit(client)
-    assert answer.status_code == 503 and "not being accepted" in answer.text, answer.text
+    assert answer.status_code == 503 and "Account requests are paused" in answer.text, answer.text
     assert person(setup, "rfranklin") is None

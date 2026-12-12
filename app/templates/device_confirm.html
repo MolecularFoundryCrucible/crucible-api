@@ -1,4 +1,5 @@
 {% extends "sign_in_base.html" %}
+{% from "messages.html" import started_yourself %}
 {% block title %}Approve this device?{% endblock %}
 {% block content %}
     <p>Sign in <strong>{{ client_name }}</strong> on another device as <strong>{{ person }}</strong>?</p>
@@ -7,7 +8,7 @@
       <dt>Requested</dt><dd>{{ asked_at }}</dd>
       {% if requested_from %}<dt>From</dt><dd class="code">{{ requested_from }}</dd>{% endif %}
     </dl>
-    <p class="note">Only approve if you started it yourself, just now. If someone sent you this code, deny.</p>
+    {{ started_yourself() }}
     <form method="post" action="approve">
       <input type="hidden" name="decision_token" value="{{ token }}">
       <div class="actions pair">

@@ -1,7 +1,8 @@
 {% extends "sign_in_base.html" %}
+{% from "messages.html" import started_yourself %}
 {% block title %}Sign in a device{% endblock %}
 {% block content %}
-    <p>Enter the code your program shows, for example in a terminal.</p>
+    <p>Enter the code your application shows.</p>
     <form method="post">
       {% if problem %}<p class="alert" role="alert">{{ problem }}</p>{% endif %}
       <label>Code
@@ -9,5 +10,5 @@
       </label>
       <button class="button primary" type="submit">Continue</button>
     </form>
-    <p class="note">Only do this for a program you started yourself, just now. Never enter a code someone sent you.</p>
+    {{ started_yourself() }}
 {% endblock %}

@@ -21,6 +21,16 @@ CODE_LIFETIME = timedelta(minutes=1)
 PUBLIC_CODE_LIFETIME = timedelta(minutes=5)
 
 
+def review_sign_in_again(engine, token: str) -> str | None:
+    """Where an ended review page sends the person to sign in again: back to the client that started
+    the sign-in, with access_denied. None for a token no record holds."""
+    if not token or len(token) > 128:
+        return None
+    with Session(engine) as session:
+        row = session.exec(select(LoginTransaction).where(LoginTransaction.review_token_hash == sha256_hex(token))).one_or_none()
+        return None if row is None else error_destination(row.callback_uri, row.hub_state, "access_denied")
+
+
 def code_lifetime(client_id: str) -> timedelta:
     """A public client's code waits behind a confirmation page, so it gets a few minutes."""
     client = client_by_id(client_id)

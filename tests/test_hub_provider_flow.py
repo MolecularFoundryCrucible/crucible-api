@@ -422,7 +422,8 @@ def test_cancelling_the_review_creates_nothing_and_uses_up_the_sign_in(client, r
     cancelled = client.post("/oauth/review-profile", data={"token": token, "decision": "cancel"}, follow_redirects=False)
     assert hub_answer(cancelled)["error"] == "access_denied"
     assert people(db_engine) == []
-    assert create_after_review(client, signed_in).status_code == 400
+    used = create_after_review(client, signed_in)
+    assert used.status_code == 400 and "error=access_denied" in used.text
 
 
 def test_a_taken_username_keeps_the_review_open(client, remote, db_engine):

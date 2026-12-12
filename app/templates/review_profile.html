@@ -1,10 +1,10 @@
 {% extends "sign_in_base.html" %}
-{% block title %}Create your Crucible account{% endblock %}
+{% from "messages.html" import approval_needed, expired_alert, username_field %}
+{% block title %}Create a Crucible account{% endblock %}
 {% block content %}
     {% if expired %}
-    <p class="alert" role="alert">{{ expired }}</p>
+    {{ expired_alert("sign-up", sign_in) }}
     {% else %}
-    <p>You signed in with this login, which no Crucible account uses yet.</p>
 {% include "login_row.html" %}
     <form method="post" autocomplete="on">
       {% if problem %}<p class="alert" role="alert">{{ problem }}</p>{% endif %}
@@ -15,18 +15,15 @@
       <label>Last name
         <input type="text" name="last_name" autocomplete="family-name" required maxlength="100" value="{{ last_name }}">
       </label>
-      <label>Username
-        <input type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="3" maxlength="24" value="{{ username }}" aria-describedby="username-rule" {% if first_name %}autofocus{% endif %}>
-      </label>
-      <p class="rule" id="username-rule">3 to 24 lowercase letters, digits, underscores or hyphens, starting with a letter</p>
-      {% if approval %}<p class="note">An administrator approves each new account before you can use it.</p>{% endif %}
+{{ username_field(username, autofocus=first_name) }}
+      {% if approval %}<p class="note">{{ approval_needed() }}</p>{% endif %}
       <div class="actions pair">
         <button class="button primary" type="submit" name="decision" value="create">Create account</button>
         <button class="button" type="submit" name="decision" value="cancel" formnovalidate>Cancel</button>
       </div>
-    </form>
     <div class="foot">
-      <p>Already have a Crucible account? Sign in with it, then add this login under Sign-in methods.</p>
+      <p>Already have a Crucible account? <button class="link" type="submit" name="decision" value="cancel" formnovalidate>Sign in</button>, then add this login under Sign-in methods.</p>
     </div>
+    </form>
     {% endif %}
 {% endblock %}

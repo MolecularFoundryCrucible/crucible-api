@@ -46,11 +46,11 @@ def _program_name(code: str | None) -> str:
     from app.tables import LoginCode
 
     if not code:
-        return "your program"
+        return "your application"
     with Session(get_engine()) as session:
         grant = session.get(LoginCode, sha256_hex(code))
     client = client_by_id(grant.client_id) if grant is not None else None
-    return client.display_name if client is not None else "your program"
+    return client.display_name if client is not None else "your application"
 
 
 class RepeatedParameter(Exception):

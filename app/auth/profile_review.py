@@ -16,7 +16,7 @@ from app.auth.sign_in import resolve_sign_in
 from app.config import OidcProvider
 from app.tables import LoginCode, LoginTransaction
 
-USERNAME_TAKEN = "This username is already in use; choose another."
+USERNAME_TAKEN = "This username is already in use."
 
 
 class ReviewStarted(Exception):

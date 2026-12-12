@@ -97,7 +97,7 @@ def test_a_device_is_approved_in_a_browser_and_gets_its_session_once(client, db_
     assert poll(client, body["device_code"]).json()["error"] == "authorization_pending"
     assert poll(client, body["device_code"]).json()["error"] == "slow_down"
     page = client.get("/oauth/device", params={"user_code": body["user_code"]})
-    assert page.status_code == 200 and body["user_code"] in page.text and "Never enter a code someone sent you" in page.text
+    assert page.status_code == 200 and body["user_code"] in page.text and "Only continue if you started this yourself." in page.text
     confirm, decided = approve_in_browser(client, " " + body["user_code"].lower().replace("-", " ") + " ")
     assert "nano-crucible" in confirm.text and "Ada Lovelace" in confirm.text and body["user_code"] in confirm.text and "testclient" in confirm.text
     assert decided.status_code == 200 and "approved" in decided.text.lower()

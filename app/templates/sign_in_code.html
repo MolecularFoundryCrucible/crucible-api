@@ -1,28 +1,39 @@
 {% extends "sign_in_base.html" %}
 {% block title %}{% if code %}Copy this code to {{ program }}{% else %}Sign-in not completed{% endif %}{% endblock %}
 {% block style %}
-    .copy-row { display: flex; gap: 0.5rem; align-items: stretch; }
-    .copy-row .facts { flex: 1; }
-    .copy-row .facts dd { font-size: 1.125rem; }
-    .copy-row .button { flex: none; }
+    .copy-row { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; padding: 1rem 0.875rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--page); }
+    .copy-row .label { color: var(--muted); font-size: 0.875rem; }
+    .copy-row .value { display: flex; align-items: center; gap: 0.5rem; padding-left: 2.5rem; }
+    .copy-row .code { font-size: 1.25rem; font-weight: 600; overflow-wrap: anywhere; }
+    .copy { display: grid; place-items: center; width: 2rem; height: 2rem; padding: 0; border: 0; border-radius: 0.375rem; background: none; color: var(--muted); cursor: pointer; }
+    .copy:hover { background: var(--hover); color: var(--text); }
+    .copy:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+    .copy svg { width: 1.125rem; height: 1.125rem; }
+    .copy .done, .copy.copied .idle { display: none; }
+    .copy.copied .done { display: block; color: var(--success); }
 {% endblock %}
 {% block content %}
   {% if code %}
     <div class="copy-row">
-      <dl class="facts stacked"><dt>Sign-in code</dt><dd class="code" id="sign-in-code">{{ code }}</dd></dl>
-      <button type="button" class="button primary" id="copy-code">Copy</button>
+      <span class="label" id="sign-in-code-label">Sign-in code</span>
+      <div class="value">
+        <span class="code" id="sign-in-code" aria-labelledby="sign-in-code-label">{{ code }}</span>
+        <button type="button" class="copy" id="copy-code" aria-label="Copy code" title="Copy code"><svg class="idle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button>
+      </div>
     </div>
     <script nonce="{{ script_nonce }}">
       document.getElementById("copy-code").addEventListener("click", function () {
-        const button = this;
-        navigator.clipboard.writeText(document.getElementById("sign-in-code").textContent.trim()).then(function () {
-          button.textContent = "Copied";
+        const button = this, code = document.getElementById("sign-in-code");
+        navigator.clipboard.writeText(code.textContent.trim()).then(function () {
+          button.classList.add("copied");
+          button.setAttribute("aria-label", "Copied");
+          button.title = "Copied";
         }, function () {
-          button.textContent = "Select and copy";
+          window.getSelection().selectAllChildren(code);
         });
       });
     </script>
   {% else %}
-    <p>The sign-in was cancelled or refused{% if error %} ({{ error }}){% endif %}. Start it again from your program.</p>
+    <p>The sign-in was cancelled or refused{% if error %} ({{ error }}){% endif %}. Start it again from your application.</p>
   {% endif %}
 {% endblock %}

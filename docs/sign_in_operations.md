@@ -24,7 +24,7 @@ Authentication is enabled when at least one client is registered, and requires a
 
 ## The provider list
 
-`CRUCIBLE_AUTH_PROVIDERS` is a JSON list. Every field below is required except `networks`, `required_claims` and `max_age_supported`, and an unknown field stops the server at startup. [`auth-providers.example.json`](https://github.com/MolecularFoundryCrucible/crucible-selfhost/blob/main/compose/auth-providers.example.json) is a complete example.
+`CRUCIBLE_AUTH_PROVIDERS` is a JSON list. Every field below is required except `networks`, `required_claims`, `max_age_supported` and `session_step_up`, and an unknown field stops the server at startup. [`auth-providers.example.json`](https://github.com/MolecularFoundryCrucible/crucible-selfhost/blob/main/compose/auth-providers.example.json) is a complete example.
 
 | Field | Description |
 |---|---|
@@ -38,7 +38,8 @@ Authentication is enabled when at least one client is registered, and requires a
 | `networks` | Where the provider may be used: `any` (the default) or `trusted`, only from [trusted networks](#trusted-networks) |
 | `required_claims` | Claims the ID token must carry with exactly these values, such as `{"hd": "example.org"}` to admit only one Google Workspace domain. A missing or different claim refuses the sign-in. |
 | `logo_uri` | Icon shown with the provider on sign-in pages: an https address or a `data:image/` URI. Without it, ORCID shows its mark and other providers their initial. |
-| `max_age_supported` | `true` (default) when the provider honors `max_age` and `prompt=login` and reports `auth_time`. Set `false` for Google, which does none of these: linking it then asks the person to pick the account (`prompt=select_account`) instead of signing in again, and it is not offered when the Hub needs a recent sign-in. |
+| `max_age_supported` | `true` (default) when the provider honors `max_age` and `prompt=login` and reports `auth_time`. Set `false` for Google, which does none of these: linking it then asks the person to pick the account (`prompt=select_account`) instead of signing in again, and it is not offered when the Hub needs a recent sign-in, unless `session_step_up` allows it. |
+| `session_step_up` | For a provider with `max_age_supported` false: where a sign-in through it counts as recent, for actions that need one: `never` (the default), `trusted` (only from [trusted networks](#trusted-networks)) or `any`. It proves only that the provider session in that browser is live, so someone at an unlocked computer, or holding cookies copied from it, passes too; the provider's own session policy, such as a Google Workspace reauthentication interval, sets how strong it is. |
 
 An older list may still carry `"legacy_callback": false`, which is accepted and ignored; `true` stops the server, since `<API>/auth/hub/callback` no longer exists.
 

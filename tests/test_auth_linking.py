@@ -252,6 +252,18 @@ def test_linking_an_unverified_orcid_verifies_it(world):
     assert (user_id(engine, ADA), ADA_ORCID, True) in linked(world, ORCID_ISSUER)
 
 
+def test_the_last_login_that_can_confirm_a_recent_sign_in_cannot_be_unlinked(world, monkeypatch):
+    set_providers(monkeypatch, ORCID_ENTRY, {**LAB_ENTRY, "max_age_supported": False})
+    _, client, engine = world
+    with Session(engine) as session:
+        session.add(UserIdentity(user_id=user_id(engine, ADA), issuer=LAB_ISSUER, subject="ada-lab", verified_at=datetime.now(timezone.utc)))
+        session.commit()
+    ada = hub_session(engine, ADA)
+    orcid = next(row["id"] for row in client.get("/account/identities", headers=bearer(ada)).json() if row["orcid"] == ADA_ORCID)
+    response = client.delete(f"/account/identities/{orcid}", headers=bearer(ada))
+    assert (response.status_code, response.json()["detail"]["code"]) == (409, "last_step_up_method")
+
+
 def test_last_method_cannot_be_unlinked(world):
     _, client, engine = world
     ada = hub_session(engine, ADA)

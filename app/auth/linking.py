@@ -43,6 +43,10 @@ class LastSignInMethod(Exception):
     pass
 
 
+class LastStepUpMethod(Exception):
+    pass
+
+
 class TooManyLinks(Exception):
     """Too many links started recently by one person."""
 
@@ -245,9 +249,16 @@ def sign_in_methods(session: Session, user: User) -> list[UserIdentity]:
     return session.exec(select(UserIdentity).where(UserIdentity.user_id == user.id).order_by(UserIdentity.id)).all()
 
 
-def unlink_identity(session: Session, user: User, identity_id: int, *, actor: User, keep_family_id: str | None = None, now: datetime | None = None) -> UserIdentity:
+def confirms_recent_sign_in(issuer: str) -> bool:
+    """Whether a login from this issuer can pass a step-up from some network."""
+    provider = next((listed for listed in get_settings().auth.providers if listed.issuer == issuer), None)
+    return provider is not None and (provider.max_age_supported or provider.session_step_up != "never")
+
+
+def unlink_identity(session: Session, user: User, identity_id: int, *, actor: User, keep_family_id: str | None = None, keep_step_up: bool = False, now: datetime | None = None) -> UserIdentity:
     """Remove one of the person's logins in the caller's transaction. Refuses their last way to sign
-    in, a password included, ends their other sessions and cancels links still in progress."""
+    in, a password included, ends their other sessions and cancels links still in progress. With
+    keep_step_up, also refuses their last login that can pass a step-up."""
     from app.tables import LocalCredential
 
     current = now_or(now)
@@ -255,8 +266,12 @@ def unlink_identity(session: Session, user: User, identity_id: int, *, actor: Us
     identity = next((method for method in methods if method.id == identity_id), None)
     if identity is None:
         raise LookupError(identity_id)
-    if len(methods) + (session.get(LocalCredential, user.id) is not None) <= 1:
+    has_password = session.get(LocalCredential, user.id) is not None
+    if len(methods) + has_password <= 1:
         raise LastSignInMethod
+    if keep_step_up and confirms_recent_sign_in(identity.issuer) and not has_password \
+            and not any(method.id != identity.id and confirms_recent_sign_in(method.issuer) for method in methods):
+        raise LastStepUpMethod
     session.delete(identity)
     revoke_all_tokens(session, user.id, now=current, except_family_id=keep_family_id)
     session.execute(update(LoginTransaction).where(LoginTransaction.user_id == user.id, LoginTransaction.purpose == "link", LoginTransaction.consumed_at == None).values(consumed_at=current))  # noqa: E711

@@ -162,6 +162,20 @@ def test_providers_limited_to_trusted_networks_are_offered_only_inside_them(clie
     assert parse_qs(urlparse(denied.headers["location"]).query)["error"] == ["access_denied"]
 
 
+def test_a_provider_session_counts_as_recent_only_where_session_step_up_allows(client, remote, configure, monkeypatch, db_engine):
+    monkeypatch.setenv("CRUCIBLE_AUTH_TRUSTED_NETWORKS", "10.0.0.0/8")
+    configure(ORCID_ENTRY, LAB_ENTRY | {"max_age_supported": False, "session_step_up": "trusted"})
+    inside, outside = (TestClient(client.app, base_url=API_URL, client=(address, 50000)) for address in ("10.1.2.3", "192.0.2.1"))
+    denied = outside.get("/oauth/authorize", params=LOGIN | {"provider": "lab", "max_age": "0"}, follow_redirects=False)
+    assert parse_qs(urlparse(denied.headers["location"]).query)["error"] == ["access_denied"]
+    link(db_engine, LAB_ISSUER, "lab-user")
+    query = start(inside, remote, "lab", max_age="0")
+    assert query["prompt"] == ["select_account"]
+    remote["login.example.org"].claims = {"nonce": query["nonce"][0], "sub": "lab-user"}
+    assert "code" in hub_answer(finish(inside, "/oauth/callback/lab", query))
+    assert issued_codes(db_engine)[0].auth_time is not None
+
+
 def test_methods_is_empty_without_the_hub(client, monkeypatch):
     monkeypatch.setenv("HUB_AUTH_ENABLED", "false")
     get_settings.cache_clear()

@@ -118,7 +118,7 @@ def test_link_adds_a_verified_login_after_the_person_confirms_it(world):
     signed_in = provider_sign_in(world, start_link(world, ada), subject="ada-lab", answer=None)
     page = client.get("/oauth/link/review", params={"token": review_token(signed_in)})
     assert page.status_code == 200
-    assert all(text in page.text for text in ("Add Example Lab as a sign-in method?", "ada@lab.example", "A B (snh0)", "Add sign-in method"))
+    assert all(text in page.text for text in ("Add Example Lab as a sign-in method?", "ada@lab.example", "A B (snh0)", ">Add</button>"))
     assert linked(world) == []
     code = link_code(client.post("/oauth/link/review", data={"token": review_token(signed_in), "decision": "add"}, follow_redirects=False))
     assert linked(world) == []

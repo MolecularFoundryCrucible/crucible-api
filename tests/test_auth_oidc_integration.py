@@ -151,6 +151,11 @@ def sign_in(api, key, sign_in_at_provider, username="ada", **extra):
     return api.get(callback.removeprefix(API_URL), follow_redirects=False)
 
 
+def refused(response):
+    assert response.status_code == 403, response.text
+    return response.text
+
+
 def hub_answer(response):
     assert response.status_code == 302, response.text
     assert response.headers["location"].startswith(HUB_CALLBACK + "?")
@@ -171,7 +176,7 @@ def link(db_engine, issuer, subject, unique_id="0tmnyhfztdwc1000w2kspzsnh0"):
 def test_stranger_is_denied_after_a_real_sign_in(api, provider, monkeypatch, db_engine, seen):
     key, issuer, at_provider = provider
     configure(monkeypatch, entry(key, issuer))
-    assert hub_answer(sign_in(api, key, at_provider)) == {"error": "access_denied", "state": LOGIN["state"]}
+    assert "No Crucible account for this login" in refused(sign_in(api, key, at_provider))
     assert seen[0].subject
     with Session(db_engine) as session:
         assert session.exec(select(User)).all() == []
@@ -224,7 +229,7 @@ def test_dex_identical_subject_at_a_second_issuer_stays_separate(api, monkeypatc
     sign_in(api, "dex", dex_sign_in)
     link(db_engine, DEX_ISSUER, seen[0].subject)
     assert "code" in hub_answer(sign_in(api, "dex", dex_sign_in))
-    assert hub_answer(sign_in(api, "second", dex_sign_in)) == {"error": "access_denied", "state": LOGIN["state"]}
+    assert "No Crucible account for this login" in refused(sign_in(api, "second", dex_sign_in))
     assert seen[-1].subject == seen[0].subject
 
 

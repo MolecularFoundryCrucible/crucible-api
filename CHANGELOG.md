@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- A provider sign-in that finds no account, a disabled account or a refused login shows the reason on an API page instead of returning `access_denied`.
+
 ### Upgrade notes
 
 - If `CRUCIBLE_AUTH_IDENTITY_LOOKUP` is `false`, run `python -m app.cli identity backfill --issuer https://orcid.org --commit` before upgrading.

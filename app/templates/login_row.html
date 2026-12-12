@@ -1,0 +1,4 @@
+    <div class="login">
+      {% if login.is_orcid %}{% include "marks/orcid_id.svg" %}{% else %}<span class="initial" aria-hidden="true">{{ login.provider_name[:1] }}</span>{% endif %}
+      <div><strong>{{ login.provider_name }}</strong>{% if login.label %}<span>{{ login.label }}</span>{% endif %}</div>
+    </div>

@@ -29,6 +29,9 @@ from app.auth.linking import LinkRefused, LinkSessionStale, confirm_link, create
 from app.config import ORCID_ISSUERS
 from app.models.identities import IdentityRead, LinkCode, LinkPreviewRead
 from app.auth.tokens import InvalidGrant
+from app.auth.password_registration import RegistrationRefused
+from app.auth.profile_review import ReviewGone, ReviewStarted, cancel_review, finish_review, open_review
+from app.auth.sign_in import SignInRefused, WRONG_USER
 
 
 callback_router = APIRouter(prefix="/oauth/callback", tags=["auth"])
@@ -198,10 +201,15 @@ async def _finish_sign_in(request: Request, engine, served: OidcProvider | None,
                 link_code = await run_in_threadpool(create_link_code, engine, transaction, provider, identity.subject, identity.auth_time, identity.label)
                 destination = client_redirect(transaction.callback_uri, {"code": link_code, "state": transaction.hub_state})
             else:
-                _, destination = await run_in_threadpool(create_handoff_code, engine, transaction, provider, identity.subject, identity.given_name, identity.family_name, auth_time=identity.auth_time)
+                _, destination = await run_in_threadpool(lambda: create_handoff_code(engine, transaction, provider, identity.subject, identity.given_name, identity.family_name, auth_time=identity.auth_time, label=identity.label))
             response = _deliver(request, transaction.client_id, destination, transaction.callback_uri, transaction.hub_state) if transaction.purpose != "link" else browser_headers(RedirectResponse(destination, status_code=302))
         except AccountPending:
             response = pending_page(request)
+        except ReviewStarted as review:
+            response = browser_headers(RedirectResponse(f"{config.public_api_url}/oauth/review-profile?{urlencode({'token': review.token})}", status_code=303))
+            response.set_cookie(review_cookie_name(review.token), review.secret, max_age=600, path=_review_path(), secure=config.public_api_url.startswith("https://"), httponly=True, samesite="lax")
+        except RegistrationRefused as refused:
+            response = page(request, "device_done.html", {"heading": "Account requests are paused", "message": refused.problem.message}, refused.problem.status)
         except LoginRefused as refused:
             logger.warning("Hub sign-in refused: %s", refused.error)
             response = _client_error(transaction.callback_uri, transaction.hub_state, refused.error)
@@ -448,3 +456,87 @@ def _password_changed_at(engine, user_id: int):
 
     with Session(engine) as session:
         return session.get(LocalCredential, user_id).password_changed_at
+
+
+REVIEW_COOKIE = "crucible_review"
+REVIEW_EXPIRED = "This sign-up expired or was already used. Go back to where you started and sign in again."
+
+
+def review_cookie_name(token: str) -> str:
+    return f"{REVIEW_COOKIE}_{hashlib.sha256(token.encode()).hexdigest()[:16]}"
+
+
+def _review_path() -> str:
+    return f"{get_api_root_path()}/oauth/review-profile"
+
+
+def _review_page(request: Request, review, *, token: str, first_name: str, last_name: str, username: str, problem: str | None = None, status: int = 200) -> Response:
+    """The form posts to itself, then the answer redirects to the client, so form-action names both."""
+    provider = get_settings().auth.provider(review.provider_key)
+    login = {"provider_name": provider.display_name if provider else review.provider_key, "is_orcid": bool(provider and provider.is_orcid), "label": review.label}
+    return page(request, "review_profile.html", {
+        "token": token, "login": login, "first_name": first_name, "last_name": last_name, "username": username, "problem": problem,
+        "approval": bool(provider and provider.registration == "approval"),
+    }, status, form_action=f"'self' {_origin(review.callback_uri)}")
+
+
+def _review_gone(request: Request) -> Response:
+    return page(request, "review_profile.html", {"expired": REVIEW_EXPIRED}, 400)
+
+
+@password_router.get("/review-profile", response_class=HTMLResponse, responses={400: {"description": "Unknown, used or expired sign-up, or another browser", "content": {"text/html": {}}}})
+def review_profile_form(request: Request, token: str = Query(min_length=1, max_length=128), engine=Depends(get_engine)) -> Response:
+    """After a first sign-in through a provider: the name and username of the account to create."""
+    try:
+        review = open_review(engine, token, request.cookies.get(review_cookie_name(token)))
+    except ReviewGone:
+        return _review_gone(request)
+    return _review_page(request, review, token=token, first_name=review.given_name, last_name=review.family_name, username=review.username)
+
+
+@password_router.post("/review-profile", response_class=RedirectResponse, status_code=303, responses={
+    303: {"description": "Back to the client with code, state and iss, or with error=access_denied after Cancel"},
+    400: {"description": "Unknown, used or expired sign-up, or another browser", "content": {"text/html": {}}},
+    403: {"description": "The account was created and waits for approval", "content": {"text/html": {}}},
+    409: {"description": "The username is taken", "content": {"text/html": {}}}, 422: {"description": "A field is not valid", "content": {"text/html": {}}},
+    503: {"description": "Account requests are paused", "content": {"text/html": {}}},
+})
+async def review_profile_submit(
+    request: Request,
+    token: str = Form(min_length=1, max_length=128),
+    decision: str = Form(pattern="^(create|cancel)$"),
+    first_name: str = Form(default="", max_length=100),
+    last_name: str = Form(default="", max_length=100),
+    username: str = Form(default="", max_length=64),
+    engine=Depends(get_engine),
+) -> Response:
+    """Create the account and finish the sign-in, or cancel it. Nothing exists until Create."""
+    from app.auth.login_transactions import code_lifetime
+
+    secret = request.cookies.get(review_cookie_name(token))
+    try:
+        review = await run_in_threadpool(open_review, engine, token, secret)
+        if decision == "cancel":
+            row = await run_in_threadpool(cancel_review, engine, token, secret)
+            response = browser_headers(RedirectResponse(error_destination(row.callback_uri, row.hub_state, "access_denied"), status_code=303))
+            response.delete_cookie(review_cookie_name(token), path=_review_path())
+            return response
+        provider = get_settings().auth.provider(review.provider_key)
+        if provider is None:
+            row = await run_in_threadpool(cancel_review, engine, token, secret)
+            return browser_headers(RedirectResponse(error_destination(row.callback_uri, row.hub_state, "access_denied"), status_code=303))
+        row, code = await run_in_threadpool(lambda: finish_review(engine, token, secret, provider, first_name=first_name, last_name=last_name, username=username, code_lifetime=code_lifetime))
+    except ReviewGone:
+        return _review_gone(request)
+    except RegistrationRefused as refused:
+        return _review_page(request, review, token=token, first_name=first_name, last_name=last_name, username=username, problem=refused.problem.message, status=refused.problem.status)
+    except SignInRefused as refused:
+        await run_in_threadpool(record_refused_sign_in, engine, provider.issuer)
+        row = await run_in_threadpool(cancel_review, engine, token, secret)
+        return browser_headers(RedirectResponse(error_destination(row.callback_uri, row.hub_state, "login_required" if refused.reason == WRONG_USER else "access_denied"), status_code=303))
+    if code is None:
+        response = pending_page(request)
+    else:
+        response = _deliver(request, row.client_id, client_redirect(row.callback_uri, {"code": code, "state": row.hub_state}), row.callback_uri, row.hub_state, status=303)
+    response.delete_cookie(review_cookie_name(token), path=_review_path())
+    return response

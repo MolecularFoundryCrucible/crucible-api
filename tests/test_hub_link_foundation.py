@@ -9,7 +9,21 @@ from tests.test_hub_tokens import HUB_LOGIN, hub_error_of
 engine = hub_tokens_tests.engine
 hub_routes = hub_tokens_tests.hub_routes
 
-pytestmark = pytest.mark.usefixtures("hub_client_registered")
+pytestmark = pytest.mark.usefixtures("hub_client_registered", "known_person")
+
+
+@pytest.fixture
+def known_person(engine):
+    from sqlmodel import Session
+
+    from app.tables import User, UserIdentity
+
+    with Session(engine) as session:
+        user = User(unique_id="0tmnyhfztdwc1000w2kspzsnh0", username="ada", first_name="Ada", last_name="Lovelace")
+        session.add(user)
+        session.flush()
+        session.add(UserIdentity(user_id=user.id, issuer="https://orcid.org", subject="0000-0002-1825-0097"))
+        session.commit()
 
 
 def begin(client, hub_state):

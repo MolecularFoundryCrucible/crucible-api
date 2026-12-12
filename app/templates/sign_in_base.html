@@ -136,6 +136,12 @@
     .divider::before, .divider::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
     .foot { display: flex; flex-direction: column; gap: 0.25rem; padding-top: 1rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.875rem; }
     .foot a { color: var(--text); font-weight: 600; }
+    .login { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 0.875rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--page); }
+    .login .provider-mark, .login .initial { width: 2rem; height: 2rem; }
+    .login .initial { flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--ink); color: var(--on-ink); font-weight: 600; }
+    .login div { display: flex; flex-direction: column; min-width: 0; }
+    .login strong { font-size: 0.9375rem; }
+    .login span { color: var(--muted); font-size: 0.875rem; overflow-wrap: anywhere; }
 
     @media (max-width: 30rem) {
       body { place-items: start stretch; padding: 0; background: var(--card); }

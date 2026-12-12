@@ -34,7 +34,7 @@ Authentication is enabled when at least one client is registered, and requires a
 | `client_id` | The client ID issued by the provider |
 | `scopes` | Space-separated, including `openid` |
 | `token_endpoint_auth_method` | `client_secret_post` for ORCID; otherwise usually `client_secret_basic` |
-| `registration` | Handling of a new user: `closed` refuses them, `approval` creates an account pending administrator approval, `open` admits them |
+| `registration` | Handling of a new user: `closed` refuses them, `approval` creates an account pending administrator approval, `open` admits them. With `approval` and `open`, the person first reviews their name and chooses a username; nothing is created until they submit. |
 | `networks` | Where the provider may be used: `any` (the default) or `trusted`, only from [trusted networks](#trusted-networks) |
 | `required_claims` | Claims the ID token must carry with exactly these values, such as `{"hd": "example.org"}` to admit only one Google Workspace domain. A missing or different claim refuses the sign-in. |
 | `max_age_supported` | `true` (default) when the provider honors `max_age` and `prompt=login` and reports `auth_time`. Set `false` for Google, which does none of these: linking it then asks the person to pick the account (`prompt=select_account`) instead of signing in again, and it is not offered when the Hub needs a recent sign-in. |

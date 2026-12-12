@@ -128,9 +128,10 @@ def login_record(state="s"):
 
 
 def test_new_person_from_hub_sign_in_gets_a_username_and_identity_group(db_engine):
-    from app.auth.login_transactions import create_handoff_code
+    from app.auth.sign_in import resolve_sign_in
 
-    create_handoff_code(db_engine, login_record(), ORCID_PROVIDER, ORCID, "Ada", "Lovelace")
+    with Session(db_engine) as session, session.begin():
+        resolve_sign_in(session, ORCID_PROVIDER.issuer, ORCID, "Ada", "Lovelace", registration=ORCID_PROVIDER.registration)
     with Session(db_engine) as session:
         user = session.exec(select(User)).one()
         assert is_valid_mfid(user.unique_id)

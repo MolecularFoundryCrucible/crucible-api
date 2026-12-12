@@ -72,6 +72,7 @@ def client(db_engine, configure, remote):
     app = FastAPI()
     app.include_router(oauth_routes.router)
     app.include_router(routes.callback_router)
+    app.include_router(routes.password_router)
     app.include_router(auth_routes.router)
     app.dependency_overrides[get_engine] = lambda: db_engine
     with TestClient(app, base_url=API_URL) as test_client:
@@ -114,11 +115,24 @@ def link(db_engine, issuer, subject, unique_id="0tmnyhfztdwc1000w2kspzsnh0", **f
 
 
 def hub_answer(response):
-    assert response.status_code == 302, response.text
+    assert response.status_code in (302, 303), response.text
     assert response.headers["location"].startswith(HUB_CALLBACK + "?")
     answer = {name: values[0] for name, values in parse_qs(urlparse(response.headers["location"]).query).items()}
     assert answer.pop("iss") == API_URL
     return answer
+
+
+def review_address(response):
+    assert response.status_code == 303, response.text
+    location = urlparse(response.headers["location"])
+    assert location.path == "/oauth/review-profile"
+    return parse_qs(location.query)["token"][0]
+
+
+def create_after_review(client, response, **fields):
+    token = review_address(response)
+    form = {"token": token, "decision": "create", "first_name": "Ada", "last_name": "Lovelace", "username": "ada", **fields}
+    return client.post("/oauth/review-profile", data=form, follow_redirects=False)
 
 
 def issued_codes(db_engine):
@@ -325,9 +339,15 @@ def test_pkce_omitted_unless_s256_is_advertised(client, remote, db_engine, adver
     assert "code_verifier" not in parse_qs(remote["login.example.org"].token_requests[0].content.decode())
 
 
-def test_orcid_sign_in_creates_an_account_with_an_mfid(client, remote, db_engine):
-    assert "code" in hub_answer(orcid_sign_in(client, remote))
+def test_orcid_sign_in_creates_an_account_with_an_mfid_after_the_review(client, remote, db_engine):
+    signed_in = orcid_sign_in(client, remote)
+    page = client.get("/oauth/review-profile", params={"token": review_address(signed_in)})
+    assert 'value="Ada"' in page.text and 'value="ada_lovelace"' in page.text
+    assert people(db_engine) == []
+    assert "code" in hub_answer(create_after_review(client, signed_in, username="ada_l"))
     [unique_id] = people(db_engine)
+    with Session(db_engine) as session:
+        assert session.exec(select(User.username)).one() == "ada_l"
     assert is_valid_mfid(unique_id)
     with Session(db_engine) as session:
         assert session.exec(select(UserIdentity.issuer, UserIdentity.subject)).all() == [("https://orcid.org", ORCID)]
@@ -396,9 +416,31 @@ def test_step_up_with_unknown_login_creates_nothing(client, remote, db_engine):
     assert people(db_engine) == []
 
 
+def test_cancelling_the_review_creates_nothing_and_uses_up_the_sign_in(client, remote, db_engine):
+    signed_in = orcid_sign_in(client, remote)
+    token = review_address(signed_in)
+    cancelled = client.post("/oauth/review-profile", data={"token": token, "decision": "cancel"}, follow_redirects=False)
+    assert hub_answer(cancelled)["error"] == "access_denied"
+    assert people(db_engine) == []
+    assert create_after_review(client, signed_in).status_code == 400
+
+
+def test_a_taken_username_keeps_the_review_open(client, remote, db_engine):
+    link(db_engine, LAB_ISSUER, "someone", unique_id="0tmnyhfztdwc1000w2kspzsnh9", username="ada")
+    signed_in = orcid_sign_in(client, remote)
+    taken = create_after_review(client, signed_in, username="ada")
+    assert taken.status_code == 409 and 'value="Lovelace"' in taken.text
+    assert "code" in hub_answer(create_after_review(client, signed_in, username="ada_2"))
+
+
+def test_the_review_page_works_only_in_the_browser_that_signed_in(client, remote):
+    token = review_address(orcid_sign_in(client, remote))
+    elsewhere = TestClient(client.app, base_url=API_URL)
+    assert elsewhere.get("/oauth/review-profile", params={"token": token}).status_code == 400
+
+
 def test_required_user_with_orcid_account(client, remote, db_engine):
-    assert "code" in hub_answer(orcid_sign_in(client, remote))
-    [unique_id] = people(db_engine)
+    unique_id = link(db_engine, "https://orcid.org", ORCID)
     assert "code" in hub_answer(orcid_sign_in(client, remote, required_user=unique_id))
     assert hub_answer(orcid_sign_in(client, remote, required_user="someone-else"))["error"] == "login_required"
 
@@ -493,6 +535,7 @@ def test_token_and_refresh_responses_include_auth_time(client, remote, db_engine
     verifier = "v" * 43
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     signed_in = int(time.time()) - 5
+    link(db_engine, "https://orcid.org", ORCID)
     query = start(client, remote, "orcid", code_challenge=challenge)
     remote["orcid.org"].claims = {"nonce": query["nonce"][0], "sub": ORCID, "auth_time": signed_in}
     code = hub_answer(finish(client, "/oauth/callback/orcid", query))["code"]
@@ -506,6 +549,7 @@ def test_token_and_refresh_responses_include_auth_time(client, remote, db_engine
 
 
 def test_auth_time_is_absent_when_the_provider_gives_none(client, remote, db_engine):
+    link(db_engine, "https://orcid.org", ORCID)
     verifier = "v" * 43
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     query = start(client, remote, "orcid", code_challenge=challenge)

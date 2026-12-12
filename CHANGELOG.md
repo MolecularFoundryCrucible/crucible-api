@@ -27,6 +27,7 @@
 - A person can link one login per provider; a second is refused as `provider_already_linked`.
 - Removing your own last login that can confirm a recent sign-in is refused as `last_step_up_method`.
 - `POST /account/sync-projects` uses only a production ORCID login.
+- `POST /resources/{mfid}/transfer_ownership` can make a service account an instrument's owner.
 
 ### Removed
 

@@ -224,11 +224,12 @@ class TestTransfer:
         assert roles[EDITOR] == "owner" and roles[OWNER] == "admin"
         assert client.get(f"/instruments/{mfid}").json()["owner"]["unique_id"] == EDITOR
 
-    def test_service_account_cannot_own(self, client, db_engine, auth_as):
+    def test_service_account_can_own(self, client, db_engine, auth_as):
         mfid, _ = _world(client, db_engine, auth_as)
         _as(auth_as, db_engine, OWNER)
         resp = client.post(f"/resources/{mfid}/transfer_ownership", params={"confirm": True}, json={"new_owner": SA})
-        assert resp.status_code == 422
+        assert resp.status_code == 200, resp.text
+        assert client.get(f"/instruments/{mfid}").json()["owner"]["unique_id"] == SA
 
 
 class TestRefusedRoutes:

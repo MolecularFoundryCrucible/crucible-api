@@ -132,8 +132,6 @@ def current_owner(session: Session, instrument_mfid: str) -> Optional[User]:
 
 def transfer_ownership(session: Session, instrument, new_owner: User) -> Optional[User]:
     """Make `new_owner` the owner member; the previous owner stays as admin, as for projects."""
-    if new_owner.is_service_account:
-        raise HTTPException(status_code=422, detail="A service account cannot own an instrument")
     group = require_members_group(session, instrument.unique_id)
     previous_owner = None
     for link in session.exec(select(UserAccessGroupLink).where(

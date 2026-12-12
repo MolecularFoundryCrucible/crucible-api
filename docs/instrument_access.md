@@ -32,7 +32,7 @@ DELETE /instruments/{instrument_ref}/users/{user_ref}
 - Adding, changing and removing require `admin` on the instrument, and both the new and the current role must be at most the caller's own. A member may remove themselves.
 - `role` defaults to `viewer` when adding. Adding someone already a member at another role returns 409; use `PATCH`.
 - `owner` is not accepted (422). The owner changes only through `POST /resources/{mfid}/transfer_ownership`, cannot be removed, and their role cannot be changed (409).
-- Service accounts cannot be members (422); they are bound to the operator group.
+- Service accounts cannot be added as members (422); they are bound to the operator group. A service account can own an instrument, by creating it or through a transfer.
 - The creator of an instrument becomes its owner. A platform administrator may create an instrument for another user, who becomes the owner.
 
 User and project grants on an instrument record through `PUT` and `DELETE /resources/{mfid}/access/users|projects/{principal}` return 409 with code `use_instrument_members`. `GET /resources/{mfid}/access` and the public routes remain available.
@@ -77,7 +77,7 @@ DELETE /instruments/{instrument_ref}/service_accounts/{service_account_ref}
 
 ## Ownership transfer
 
-`POST /resources/{mfid}/transfer_ownership` on an instrument makes the new owner the owner member; the previous owner stays as an `admin` member, as for projects. A service account cannot own an instrument (422). The owner columns of the instrument are updated in the same step.
+`POST /resources/{mfid}/transfer_ownership` on an instrument makes the new owner the owner member; the previous owner stays as an `admin` member, as for projects. The owner columns of the instrument are updated in the same step.
 
 ## Display names
 

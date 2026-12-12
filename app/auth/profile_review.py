@@ -11,6 +11,7 @@ from sqlmodel import Session, select
 
 from app.auth.common import now_or, sha256_hex
 from app.auth.identity import find_identity, retry_after_concurrent_first_write
+from app.auth.login_transactions import forget_review, review_row
 from app.auth.password_registration import RegistrationProblem, RegistrationRefused, refuse_when_list_full
 from app.auth.sign_in import resolve_sign_in
 from app.config import OidcProvider
@@ -26,10 +27,6 @@ class ReviewStarted(Exception):
         super().__init__("profile review")
         self.token = token
         self.secret = secret
-
-
-class ReviewGone(Exception):
-    """Unknown, used or expired, or opened in another browser."""
 
 
 @dataclass(frozen=True)
@@ -61,24 +58,12 @@ def begin_review(engine, transaction: LoginTransaction, provider: OidcProvider, 
     raise ReviewStarted(token, secret)
 
 
-def _review_row(session: Session, token: str, secret: str | None, current: datetime, *, lock: bool) -> LoginTransaction:
-    if not token or not secret or len(token) > 128 or len(secret) > 128:
-        raise ReviewGone
-    query = select(LoginTransaction).where(LoginTransaction.review_token_hash == sha256_hex(token))
-    row = session.exec(query.with_for_update() if lock else query).one_or_none()
-    if row is None or row.reviewed_at is not None or current >= row.expires_at or row.review_subject is None:
-        raise ReviewGone
-    if row.browser_secret_hash is None or not secrets.compare_digest(row.browser_secret_hash, sha256_hex(secret)):
-        raise ReviewGone
-    return row
-
-
 def open_review(engine, token: str, secret: str | None, *, now: datetime | None = None) -> Review:
     """What the review page shows, with a free username suggested from the provider's names."""
     from app.services.users import generate_unique_username
 
     with Session(engine) as session:
-        row = _review_row(session, token, secret, now_or(now), lock=False)
+        row = review_row(session, token, secret, now_or(now), lock=False)
         given, family = row.review_given_name or "", row.review_family_name or ""
         return Review(row.provider_key or "", row.callback_uri, row.review_label, given, family, generate_unique_username(session, given, family))
 
@@ -118,7 +103,7 @@ def finish_review(engine, token: str, secret: str | None, provider: OidcProvider
     def write() -> None:
         result.clear()
         with Session(engine) as session, session.begin():
-            row = _review_row(session, token, secret, current, lock=True)
+            row = review_row(session, token, secret, current, lock=True)
             first, last, cleaned = first_name, last_name, None
             if find_identity(session, provider.issuer, row.review_subject) is None:
                 first, last, cleaned = checked_profile(session, first_name=first_name, last_name=last_name, username=username)
@@ -126,7 +111,7 @@ def finish_review(engine, token: str, secret: str | None, provider: OidcProvider
                     refuse_when_list_full(session)
             user = resolve_sign_in(session, provider.issuer, row.review_subject, first, last, registration=provider.registration, required_user=row.required_user, client_id=row.client_id, username=cleaned)
             auth_time = row.review_auth_time
-            _forget(row, current)
+            forget_review(row, current)
             session.add(row)
             session.flush()
             if user.pending_at is None:
@@ -148,15 +133,9 @@ def cancel_review(engine, token: str, secret: str | None, *, now: datetime | Non
     """Use up the sign-in and forget the login it held, returning the record for the client's error answer."""
     current = now_or(now)
     with Session(engine) as session, session.begin():
-        row = _review_row(session, token, secret, current, lock=True)
-        _forget(row, current)
+        row = review_row(session, token, secret, current, lock=True)
+        forget_review(row, current)
         session.add(row)
         session.flush()
         session.expunge(row)
     return row
-
-
-def _forget(row: LoginTransaction, current: datetime) -> None:
-    row.reviewed_at = current
-    row.review_subject = row.review_given_name = row.review_family_name = row.review_label = None
-    row.review_auth_time = None

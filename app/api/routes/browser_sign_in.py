@@ -24,14 +24,13 @@ from app.tables import LoginTransaction
 from app.auth.sign_in import AccountPending, record_refused_sign_in
 from app.auth.login_transactions import (
     LoginRefused, SignInUnavailable, InvalidLoginRequest, check_login_request, consume_login, create_handoff_code,
-    LOCAL_PROVIDER, client_redirect, create_local_code, create_login, sign_in_enabled, peek_login, error_destination, load_login_config, public_api_url, review_sign_in_again,
+    LOCAL_PROVIDER, client_redirect, create_local_code, create_login, sign_in_enabled, peek_login, error_destination, load_login_config, public_api_url, ReviewGone, review_sign_in_again,
 )
-from app.auth.linking import LinkRefused, LinkSessionStale, confirm_link, create_link_code, identity_read, open_link, preview_link, provider_fields
-from app.config import ORCID_ISSUERS
-from app.models.identities import IdentityRead, LinkCode, LinkPreviewRead
+from app.auth.linking import LinkRefused, LinkSessionStale, answer_link_review, begin_link_review, confirm_link, identity_read, open_link, open_link_review
+from app.models.identities import IdentityRead, LinkCode
 from app.auth.tokens import InvalidGrant
 from app.auth.password_registration import PAUSED, TRY_LATER, RegistrationRefused
-from app.auth.profile_review import ReviewGone, ReviewStarted, cancel_review, finish_review, open_review
+from app.auth.profile_review import ReviewStarted, cancel_review, finish_review, open_review
 from app.auth.sign_in import SignInRefused, WRONG_USER
 
 
@@ -199,14 +198,19 @@ async def _finish_sign_in(request: Request, engine, served: OidcProvider | None,
                 raise LoginRefused("server_error")
             identity = await verified_identity(provider, config.provider_callback_uri(provider), code, transaction.nonce, transaction.provider_code_verifier)
             if transaction.purpose == "link":
-                link_code = await run_in_threadpool(create_link_code, engine, transaction, provider, identity.subject, identity.auth_time, identity.label)
-                destination = client_redirect(transaction.callback_uri, {"code": link_code, "state": transaction.hub_state})
+                review = await run_in_threadpool(begin_link_review, engine, transaction, provider, identity.subject, identity.auth_time, identity.label)
+                if isinstance(review, str):
+                    response = browser_headers(RedirectResponse(client_redirect(transaction.callback_uri, {"code": review, "state": transaction.hub_state}), status_code=303))
+                else:
+                    token, secret = review
+                    response = browser_headers(RedirectResponse(f"{config.public_api_url}/oauth/link/review?{urlencode({'token': token})}", status_code=303))
+                    response.set_cookie(review_cookie_name(token), secret, max_age=600, path=_link_review_path(), secure=config.public_api_url.startswith("https://"), httponly=True, samesite="lax")
             else:
                 auth_time = identity.auth_time
                 if auth_time is None and session_step_up(provider, trusted(client_address(request))):
                     auth_time = datetime.now(timezone.utc)
                 _, destination = await run_in_threadpool(lambda: create_handoff_code(engine, transaction, provider, identity.subject, identity.given_name, identity.family_name, auth_time=auth_time, label=identity.label))
-            response = _deliver(request, transaction.client_id, destination, transaction.callback_uri, transaction.hub_state) if transaction.purpose != "link" else browser_headers(RedirectResponse(destination, status_code=302))
+                response = _deliver(request, transaction.client_id, destination, transaction.callback_uri, transaction.hub_state)
         except AccountPending:
             response = pending_page(request)
         except ReviewStarted as review:
@@ -289,30 +293,19 @@ async def link_start(request: Request, token: str = Query(min_length=1, max_leng
 _LINK_CODE_RESPONSES = {401: {"description": "Invalid client, link code or session, or `insufficient_user_authentication` when the session that started the link has no sign-in within 10 minutes"}, 503: {"description": "Hub sign-in unavailable"}}
 
 
-@link_router.post("/preview", response_model=LinkPreviewRead, responses=_LINK_CODE_RESPONSES)
-def link_preview(body: LinkCode, response: Response, client_id: str = Depends(require_client), engine=Depends(get_engine)) -> LinkPreviewRead:
-    """Name the login a link code would add, for the confirmation page. Changes nothing."""
-    try:
-        preview = preview_link(engine, body.code, body.code_verifier, client_id, body.redirect_uri, body.session_token)
-    except LinkSessionStale:
-        raise HTTPException(status_code=401, detail={"code": "insufficient_user_authentication", "message": "The session confirming this link needs a sign-in within the last 10 minutes"})
-    except InvalidGrant:
-        raise HTTPException(status_code=401, detail="Invalid or expired link code")
-    response.headers["Cache-Control"] = "no-store"
-    return LinkPreviewRead(**provider_fields(preview.issuer), label=preview.label, orcid=preview.subject if preview.issuer in ORCID_ISSUERS else None, status=preview.status)
-
-
-@link_router.post("/confirm", response_model=IdentityRead, responses={**_LINK_CODE_RESPONSES, 409: {"description": "The preview status that refuses the link: `linked_to_another_account`, `provider_already_linked`"}})
+@link_router.post("/confirm", response_model=IdentityRead, responses={**_LINK_CODE_RESPONSES, 201: {"description": "The login was added"}, 409: {"description": "The status that refuses the link: `linked_to_another_account`, `provider_already_linked`"}})
 def link_confirm(body: LinkCode, response: Response, client_id: str = Depends(require_client), engine=Depends(get_engine)) -> IdentityRead:
-    """Add the login to the account of the person who started the link and is confirming it now."""
+    """Add the login to the account of the person who started the link and is confirming it now:
+    201 when it is added, 200 when it was already on the account and is now verified."""
     try:
-        identity = confirm_link(engine, body.code, body.code_verifier, client_id, body.redirect_uri, body.session_token)
+        identity, added = confirm_link(engine, body.code, body.code_verifier, client_id, body.redirect_uri, body.session_token)
     except LinkSessionStale:
         raise HTTPException(status_code=401, detail={"code": "insufficient_user_authentication", "message": "The session confirming this link needs a sign-in within the last 10 minutes"})
     except InvalidGrant:
         raise HTTPException(status_code=401, detail="Invalid or expired link code")
     except LinkRefused as refused:
         raise HTTPException(status_code=409, detail={"code": refused.reason, "message": "This login cannot be added to the account"})
+    response.status_code = 201 if added else 200
     response.headers["Cache-Control"] = "no-store"
     return identity_read(identity)
 
@@ -542,4 +535,48 @@ async def review_profile_submit(
     else:
         response = _deliver(request, row.client_id, client_redirect(row.callback_uri, {"code": code, "state": row.hub_state}), row.callback_uri, row.hub_state, status=303)
     response.delete_cookie(review_cookie_name(token), path=_review_path())
+    return response
+
+
+LINK_REFUSALS = {
+    "provider_already_linked": "Your account already has a login from this provider. Remove it before adding a different one.",
+    "linked_to_another_account": "This login already belongs to another Crucible account, so it can't be added to yours. If both accounts are yours, ask an administrator.",
+}
+
+
+def _link_gone(request: Request) -> Response:
+    return page(request, "device_done.html", {"heading": "This link expired", "message": "Go back to your account and add the sign-in method again."}, 400)
+
+
+def _link_review_path() -> str:
+    return f"{get_api_root_path()}/oauth/link/review"
+
+
+@link_router.get("/review", response_class=HTMLResponse, responses={400: {"description": "Unknown, used or expired link, or another browser", "content": {"text/html": {}}}})
+def link_review_page(request: Request, token: str = Query(min_length=1, max_length=128), engine=Depends(get_engine)) -> Response:
+    """After the provider: the login, the account it would join, and Add or Cancel."""
+    try:
+        review = open_link_review(engine, token, request.cookies.get(review_cookie_name(token)))
+    except ReviewGone:
+        return _link_gone(request)
+    provider = get_settings().auth.provider(review.provider_key)
+    return page(request, "link_confirm.html", {
+        "token": token, "status": review.status, "refusal": LINK_REFUSALS.get(review.status), "person": review.person, "username": review.username,
+        "login": {"provider_name": provider.display_name, "is_orcid": provider.is_orcid, "logo_uri": provider.logo_uri, "label": review.label},
+    }, form_action=f"'self' {_origin(review.callback_uri)}")
+
+
+@link_router.post("/review", response_class=RedirectResponse, status_code=303, responses={
+    303: {"description": "Back to the Hub's link callback with code and state after Add, or with error and state: access_denied after Cancel, or the refusing status"},
+    400: {"description": "Unknown, used or expired link, or another browser", "content": {"text/html": {}}},
+})
+def link_review_answer(request: Request, token: str = Form(min_length=1, max_length=128), decision: str = Form(pattern="^(add|cancel)$"), engine=Depends(get_engine)) -> Response:
+    """The person's answer. Add gives the Hub a code, which it confirms with the session that started the link."""
+    try:
+        row, code, error = answer_link_review(engine, token, request.cookies.get(review_cookie_name(token)), add=decision == "add")
+    except ReviewGone:
+        return _link_gone(request)
+    destination = client_redirect(row.callback_uri, {"code": code, "state": row.hub_state}) if code else error_destination(row.callback_uri, row.hub_state, error)
+    response = browser_headers(RedirectResponse(destination, status_code=303))
+    response.delete_cookie(review_cookie_name(token), path=_link_review_path())
     return response

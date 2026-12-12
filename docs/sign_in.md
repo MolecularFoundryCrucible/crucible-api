@@ -93,7 +93,7 @@ An administrator's session acts with ordinary privileges unless a request carrie
 | Route | Description |
 |---|---|
 | `GET /account/identities`, `DELETE /account/identities/{id}` | List linked identities; remove one (never the last) |
-| `POST /account/identities/{provider}/link` | Start linking an identity; then `/oauth/link/preview` and `/oauth/link/confirm` |
+| `POST /account/identities/{provider}/link` | Start linking an identity; the person confirms it on `/oauth/link/review`, then the client calls `/oauth/link/confirm` |
 | `POST /account/password` | Set or change the caller's password |
 | `GET /account/auth-events` | The caller's sign-in history |
 | `POST /users/{user_ref}/disable`, `/enable` | Administrators disable or enable an account; a disabled account's sessions and keys stop working |

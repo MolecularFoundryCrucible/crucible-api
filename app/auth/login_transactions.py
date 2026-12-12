@@ -21,6 +21,29 @@ CODE_LIFETIME = timedelta(minutes=1)
 PUBLIC_CODE_LIFETIME = timedelta(minutes=5)
 
 
+def code_lifetime(client_id: str) -> timedelta:
+    """A public client's code waits behind a confirmation page, so it gets a few minutes."""
+    client = client_by_id(client_id)
+    return PUBLIC_CODE_LIFETIME if client is not None and client.is_public else CODE_LIFETIME
+
+
+class ReviewGone(Exception):
+    """A review page that is unknown, used or expired, or opened in another browser."""
+
+
+def review_row(session: Session, token: str, secret: str | None, current: datetime, *, lock: bool, purpose: str = "sign_in") -> LoginTransaction:
+    """The sign-in or link record a review page names, if it is still open in this browser."""
+    if not token or not secret or len(token) > 128 or len(secret) > 128:
+        raise ReviewGone
+    query = select(LoginTransaction).where(LoginTransaction.review_token_hash == sha256_hex(token))
+    row = session.exec(query.with_for_update() if lock else query).one_or_none()
+    if row is None or row.purpose != purpose or row.reviewed_at is not None or current >= row.expires_at or row.review_subject is None:
+        raise ReviewGone
+    if row.browser_secret_hash is None or not secrets.compare_digest(row.browser_secret_hash, sha256_hex(secret)):
+        raise ReviewGone
+    return row
+
+
 def review_sign_in_again(engine, token: str) -> str | None:
     """Where an ended review page sends the person to sign in again: back to the client that started
     the sign-in, with access_denied. None for a token no record holds."""
@@ -31,10 +54,12 @@ def review_sign_in_again(engine, token: str) -> str | None:
         return None if row is None else error_destination(row.callback_uri, row.hub_state, "access_denied")
 
 
-def code_lifetime(client_id: str) -> timedelta:
-    """A public client's code waits behind a confirmation page, so it gets a few minutes."""
-    client = client_by_id(client_id)
-    return PUBLIC_CODE_LIFETIME if client is not None and client.is_public else CODE_LIFETIME
+def forget_review(row: LoginTransaction, current: datetime) -> None:
+    row.reviewed_at = current
+    row.review_subject = row.review_given_name = row.review_family_name = row.review_label = None
+    row.review_auth_time = None
+
+
 CHALLENGE_PATTERN = re.compile(r"[A-Za-z0-9_-]{43}\Z")
 
 

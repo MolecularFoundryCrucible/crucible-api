@@ -36,8 +36,8 @@ def list_account_identities(auth_res: Annotated[Principal, Depends(authorize_use
 @router.post("/account/identities/{provider_key}/link", response_model=LinkStartRead, responses={**_STEP_UP, 400: {"description": "Unknown provider or invalid link request"}, 429: {"description": "`too_many_links`: more than 5 links started in 10 minutes"}, 503: {"description": "Hub sign-in unavailable, or the provider cannot be reached"}})
 async def start_account_link(provider_key: Annotated[str, Path(max_length=32)], body: LinkStart, auth_res: Annotated[Principal, Depends(authorize_user)]):
     """Start adding another way to sign in. Returns a one-time address on the API to send the
-    person's browser to; the provider asks them to sign in, and the Hub then previews and confirms
-    the link with POST /oauth/link/preview and /oauth/link/confirm."""
+    person's browser to; the provider asks them to sign in, the API's page asks them to confirm, and
+    the Hub then writes the link with POST /oauth/link/confirm."""
     require_recent_session(auth_res, SESSION_ONLY)
     try:
         config = await run_in_threadpool(load_login_config)

@@ -61,7 +61,7 @@ def bearer(token):
     return {"Authorization": f"Bearer {token}"}
 
 
-def provider_sign_in(world, start_url, *, subject, provider="lab", auth_time=0, email="ada@lab.example", keep_cookie=True, prompt="login"):
+def provider_sign_in(world, start_url, *, subject, provider="lab", auth_time=0, email="ada@lab.example", keep_cookie=True, prompt="login", answer="add"):
     fakes, client, _ = world
     opened = client.get(urlparse(start_url).path + "?" + urlparse(start_url).query, follow_redirects=False)
     assert opened.status_code == 302, opened.text
@@ -72,7 +72,16 @@ def provider_sign_in(world, start_url, *, subject, provider="lab", auth_time=0, 
     if not keep_cookie:
         client.cookies.clear()
     path = "/oauth/callback/lab" if provider == "lab" else "/oauth/callback/orcid"
-    return client.get(path, params={"code": "provider-code", "state": query["state"][0]}, follow_redirects=False)
+    response = client.get(path, params={"code": "provider-code", "state": query["state"][0]}, follow_redirects=False)
+    if answer is None or urlparse(response.headers.get("location", "")).path != "/oauth/link/review":
+        return response
+    return client.post("/oauth/link/review", data={"token": review_token(response), "decision": answer}, follow_redirects=False)
+
+
+def review_token(response):
+    location = urlparse(response.headers["location"])
+    assert location.path == "/oauth/link/review", response.headers["location"]
+    return parse_qs(location.query)["token"][0]
 
 
 def start_link(world, session_token, provider="lab", hub_state="link-hub-state-0001"):
@@ -83,10 +92,15 @@ def start_link(world, session_token, provider="lab", hub_state="link-hub-state-0
 
 
 def link_code(response):
-    assert response.status_code == 302, response.text
+    assert response.status_code == 303, response.text
     query = parse_qs(urlparse(response.headers["location"]).query)
     assert response.headers["location"].startswith(LINK_CALLBACK)
     return query["code"][0]
+
+
+def refusal(response):
+    assert response.status_code == 303, response.text
+    return parse_qs(urlparse(response.headers["location"]).query)["error"][0]
 
 
 def code_body(code, session_token):
@@ -98,21 +112,40 @@ def linked(world, issuer=LAB_ISSUER):
         return [(row.user_id, row.subject, row.verified_at is not None) for row in session.exec(select(UserIdentity).where(UserIdentity.issuer == issuer)).all()]
 
 
-def test_link_adds_a_verified_login_after_a_preview(world):
+def test_link_adds_a_verified_login_after_the_person_confirms_it(world):
     _, client, engine = world
     ada = hub_session(engine, ADA)
-    code = link_code(provider_sign_in(world, start_link(world, ada), subject="ada-lab"))
-    preview = client.post("/oauth/link/preview", auth=HUB, json=code_body(code, ada))
-    assert preview.status_code == 200, preview.text
-    assert {key: preview.json()[key] for key in ("provider_key", "provider_name", "label", "orcid", "status")} == {"provider_key": "lab", "provider_name": "Example Lab", "label": "ada@lab.example", "orcid": None, "status": "available"}
+    signed_in = provider_sign_in(world, start_link(world, ada), subject="ada-lab", answer=None)
+    page = client.get("/oauth/link/review", params={"token": review_token(signed_in)})
+    assert page.status_code == 200
+    assert all(text in page.text for text in ("Add Example Lab as a sign-in method?", "ada@lab.example", "A B (snh0)", "Add sign-in method"))
+    assert linked(world) == []
+    code = link_code(client.post("/oauth/link/review", data={"token": review_token(signed_in), "decision": "add"}, follow_redirects=False))
     assert linked(world) == []
     confirmed = client.post("/oauth/link/confirm", auth=HUB, json=code_body(code, ada))
-    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.status_code == 201, confirmed.text
     assert linked(world) == [(user_id(engine, ADA), "ada-lab", True)]
     listed = client.get("/account/identities", headers=bearer(ada)).json()
     assert [(item["provider_key"], item["label"], item["orcid"]) for item in listed] == [("orcid", None, ADA_ORCID), ("lab", "ada@lab.example", None)]
     with Session(engine) as session:
         assert session.exec(select(AuthEvent.event)).all() == ["identity_linked"]
+
+
+def test_cancelling_the_confirmation_writes_nothing_and_ends_the_link(world):
+    _, client, engine = world
+    signed_in = provider_sign_in(world, start_link(world, hub_session(engine, ADA)), subject="ada-lab", answer=None)
+    cancelled = client.post("/oauth/link/review", data={"token": review_token(signed_in), "decision": "cancel"}, follow_redirects=False)
+    assert refusal(cancelled) == "access_denied"
+    assert client.post("/oauth/link/review", data={"token": review_token(signed_in), "decision": "add"}, follow_redirects=False).status_code == 400
+    assert linked(world) == []
+
+
+def test_the_confirmation_page_opens_only_in_the_browser_that_signed_in(world):
+    _, client, engine = world
+    signed_in = provider_sign_in(world, start_link(world, hub_session(engine, ADA)), subject="ada-lab", answer=None)
+    client.cookies.clear()
+    assert client.get("/oauth/link/review", params={"token": review_token(signed_in)}).status_code == 400
+    assert client.post("/oauth/link/review", data={"token": review_token(signed_in), "decision": "add"}, follow_redirects=False).status_code == 400
 
 
 def test_victim_opening_attackers_link_address_writes_nothing(world):
@@ -128,7 +161,6 @@ def test_attackers_login_cannot_be_linked_to_victims_account(world):
     attacker, victim = hub_session(engine, BOB), hub_session(engine, ADA)
     start_link(world, victim, hub_state="victims-hub-state-01")
     attackers_code = link_code(provider_sign_in(world, start_link(world, attacker, hub_state="attacker-hub-state1"), subject="attacker-lab"))
-    assert client.post("/oauth/link/preview", auth=HUB, json=code_body(attackers_code, victim)).status_code == 401
     assert client.post("/oauth/link/confirm", auth=HUB, json=code_body(attackers_code, victim)).status_code == 401
     assert linked(world) == []
 
@@ -152,7 +184,7 @@ def test_link_code_is_single_use_and_cannot_sign_in(world):
     ada = hub_session(engine, ADA)
     code = link_code(provider_sign_in(world, start_link(world, ada), subject="ada-lab"))
     assert client.post("/oauth/token", auth=HUB, data={"grant_type": "authorization_code", "code": code, "code_verifier": VERIFIER, "redirect_uri": LINK_CALLBACK}).json()["error"] == "invalid_grant"
-    assert client.post("/oauth/link/confirm", auth=HUB, json=code_body(code, ada)).status_code == 200
+    assert client.post("/oauth/link/confirm", auth=HUB, json=code_body(code, ada)).status_code == 201
     assert client.post("/oauth/link/confirm", auth=HUB, json=code_body(code, ada)).status_code == 401
 
 
@@ -191,27 +223,27 @@ def test_a_provider_without_max_age_links_after_the_person_picks_the_account(wor
     _, client, engine = world
     ada = hub_session(engine, ADA)
     code = link_code(provider_sign_in(world, start_link(world, ada), subject="ada-lab", auth_time=None, prompt="select_account"))
-    assert client.post("/oauth/link/confirm", auth=HUB, json=code_body(code, ada)).status_code == 200
+    assert client.post("/oauth/link/confirm", auth=HUB, json=code_body(code, ada)).status_code == 201
     assert linked(world) == [(user_id(engine, ADA), "ada-lab", True)]
 
 
 @pytest.mark.parametrize("subject, provider, status", [
     ("bob-lab", "lab", "linked_to_another_account"),
     (BOB_ORCID, "orcid", "linked_to_another_account"),
-    (ADA_ORCID, "orcid", "linked_to_your_account"),
     ("ada-second-lab", "lab", "provider_already_linked"),
 ])
-def test_preview_names_the_status(world, subject, provider, status):
+def test_the_confirmation_page_refuses_a_login_that_cannot_be_added(world, subject, provider, status):
     _, client, engine = world
     with Session(engine) as session:
         session.add(UserIdentity(user_id=user_id(engine, BOB), issuer=LAB_ISSUER, subject="bob-lab"))
         session.add(UserIdentity(user_id=user_id(engine, ADA), issuer=LAB_ISSUER, subject="ada-lab"))
         session.commit()
     ada = hub_session(engine, ADA)
-    code = link_code(provider_sign_in(world, start_link(world, ada, provider), subject=subject, provider=provider))
-    assert client.post("/oauth/link/preview", auth=HUB, json=code_body(code, ada)).json()["status"] == status
-    confirm = client.post("/oauth/link/confirm", auth=HUB, json=code_body(code, ada))
-    assert confirm.status_code == (200 if status == "linked_to_your_account" else 409)
+    signed_in = provider_sign_in(world, start_link(world, ada, provider), subject=subject, provider=provider, answer=None)
+    title = "Example Lab login already added" if status == "provider_already_linked" else "Login already in use"
+    assert title in client.get("/oauth/link/review", params={"token": review_token(signed_in)}).text
+    answered = client.post("/oauth/link/review", data={"token": review_token(signed_in), "decision": "add"}, follow_redirects=False)
+    assert refusal(answered) == status
 
 
 def test_a_second_orcid_is_refused_even_when_it_is_another_persons_id(world):
@@ -221,8 +253,7 @@ def test_a_second_orcid_is_refused_even_when_it_is_another_persons_id(world):
         session.commit()
     ada = hub_session(engine, ADA)
     for subject, status in (("0000-0004-0000-0004", "provider_already_linked"), ("0000-0003-0000-0003", "provider_already_linked")):
-        code = link_code(provider_sign_in(world, start_link(world, ada, "orcid"), subject=subject, provider="orcid"))
-        assert client.post("/oauth/link/confirm", auth=HUB, json=code_body(code, ada)).json()["detail"]["code"] == status
+        assert refusal(provider_sign_in(world, start_link(world, ada, "orcid"), subject=subject, provider="orcid")) == status
 
 
 def test_another_accounts_orcid_id_is_linked_elsewhere(world):
@@ -235,11 +266,10 @@ def test_another_accounts_orcid_id_is_linked_elsewhere(world):
         session.add(UserIdentity(user_id=dana.id, issuer=LAB_ISSUER, subject="dana-lab"))
         session.commit()
     dana = hub_session(engine, "0tmnyhfztdwc1000w2kspzsnh2")
-    code = link_code(provider_sign_in(world, start_link(world, dana, "orcid"), subject="0000-0003-0000-0003", provider="orcid"))
-    assert client.post("/oauth/link/confirm", auth=HUB, json=code_body(code, dana)).json()["detail"]["code"] == "linked_to_another_account"
+    assert refusal(provider_sign_in(world, start_link(world, dana, "orcid"), subject="0000-0003-0000-0003", provider="orcid")) == "linked_to_another_account"
 
 
-def test_linking_an_unverified_orcid_verifies_it(world):
+def test_linking_a_login_already_on_the_account_skips_the_page_and_verifies_it(world):
     _, client, engine = world
     with Session(engine) as session:
         row = session.exec(select(UserIdentity).where(UserIdentity.subject == ADA_ORCID)).one()
@@ -247,7 +277,7 @@ def test_linking_an_unverified_orcid_verifies_it(world):
         session.add(row)
         session.commit()
     ada = hub_session(engine, ADA)
-    code = link_code(provider_sign_in(world, start_link(world, ada, "orcid"), subject=ADA_ORCID, provider="orcid"))
+    code = link_code(provider_sign_in(world, start_link(world, ada, "orcid"), subject=ADA_ORCID, provider="orcid", answer=None))
     assert client.post("/oauth/link/confirm", auth=HUB, json=code_body(code, ada)).status_code == 200
     assert (user_id(engine, ADA), ADA_ORCID, True) in linked(world, ORCID_ISSUER)
 
@@ -275,13 +305,15 @@ def test_last_method_cannot_be_unlinked(world):
 def test_unlink_ends_other_sessions_keeps_this_one_and_voids_live_links(world):
     _, client, engine = world
     ada, other = hub_session(engine, ADA), hub_session(engine, ADA)
-    client.post("/oauth/link/confirm", auth=HUB, json=code_body(link_code(provider_sign_in(world, start_link(world, ada), subject="ada-lab")), ada))
     pending = link_code(provider_sign_in(world, start_link(world, ada, hub_state="pending-hub-state-01"), subject="ada-second-lab", email="second@lab.example"))
+    waiting = provider_sign_in(world, start_link(world, ada, hub_state="waiting-hub-state-01"), subject="ada-third-lab", answer=None)
+    client.post("/oauth/link/confirm", auth=HUB, json=code_body(link_code(provider_sign_in(world, start_link(world, ada), subject="ada-lab")), ada))
     orcid_row = next(item for item in client.get("/account/identities", headers=bearer(ada)).json() if item["provider_key"] == "orcid")
     assert client.delete(f"/account/identities/{orcid_row['id']}", headers=bearer(ada)).status_code == 204
     assert client.get("/account/identities", headers=bearer(ada)).status_code == 200
     assert client.get("/account/identities", headers=bearer(other)).status_code == 401
     assert client.post("/oauth/link/confirm", auth=HUB, json=code_body(pending, ada)).status_code == 401
+    assert client.post("/oauth/link/review", data={"token": review_token(waiting), "decision": "add"}, follow_redirects=False).status_code == 400
     assert linked(world, ORCID_ISSUER) == [(user_id(engine, BOB), BOB_ORCID, True)]
     with Session(engine) as session:
         assert session.exec(select(AuthEvent.event)).all() == ["identity_linked", "identity_unlinked"]
@@ -300,10 +332,10 @@ def test_a_link_belongs_to_the_client_whose_session_started_it(world, monkeypatc
     hub, other = (HUB[0], "h" * 40), ("other-app", "o" * 40)
     ada = hub_session(engine, ADA)
     code = link_code(provider_sign_in(world, start_link(world, ada), subject="ada-lab"))
-    assert client.post("/oauth/link/preview", auth=other, json=code_body(code, ada)).status_code == 401
+    assert client.post("/oauth/link/confirm", auth=other, json=code_body(code, ada)).status_code == 401
     other_session = issue_tokens(engine, user_id(engine, ADA), "other-app", auth_time=datetime.now(timezone.utc)).access_token
     assert client.post("/oauth/link/confirm", auth=hub, json=code_body(code, other_session)).status_code == 401
-    assert client.post("/oauth/link/confirm", auth=hub, json=code_body(code, ada)).status_code == 200
+    assert client.post("/oauth/link/confirm", auth=hub, json=code_body(code, ada)).status_code == 201
 
 
 def test_only_the_session_that_started_a_link_can_confirm_it(world):
@@ -311,9 +343,8 @@ def test_only_the_session_that_started_a_link_can_confirm_it(world):
     ada = hub_session(engine, ADA)
     code = link_code(provider_sign_in(world, start_link(world, ada), subject="ada-lab"))
     other_tab = hub_session(engine, ADA)
-    assert client.post("/oauth/link/preview", auth=HUB, json=code_body(code, other_tab)).status_code == 401
     assert client.post("/oauth/link/confirm", auth=HUB, json=code_body(code, other_tab)).status_code == 401
-    assert client.post("/oauth/link/confirm", auth=HUB, json=code_body(code, ada)).status_code == 200
+    assert client.post("/oauth/link/confirm", auth=HUB, json=code_body(code, ada)).status_code == 201
 
 
 def test_confirming_needs_a_recent_sign_in_again(world):
@@ -356,7 +387,7 @@ def test_link_routes_record_the_client(world):
     start_url = start_link(world, ada)
     assert urlparse(start_url).path == "/oauth/link/start"
     code = link_code(provider_sign_in(world, start_url, subject="ada-lab"))
-    assert client.post("/oauth/link/confirm", auth=HUB, json=code_body(code, ada)).status_code == 200
+    assert client.post("/oauth/link/confirm", auth=HUB, json=code_body(code, ada)).status_code == 201
     with Session(engine) as session:
         assert session.exec(select(AuthEvent.client_id).where(AuthEvent.event == "identity_linked")).all() == [HUB[0]]
 

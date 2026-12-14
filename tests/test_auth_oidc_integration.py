@@ -8,7 +8,7 @@ import re
 from html import unescape
 from urllib.parse import parse_qs, quote, urljoin, urlparse
 
-import httpx
+import httpx2
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -145,7 +145,7 @@ def start(api, key, **extra):
 
 
 def sign_in(api, key, sign_in_at_provider, username="ada", **extra):
-    with httpx.Client(timeout=30) as browser:
+    with httpx2.Client(timeout=30) as browser:
         callback = sign_in_at_provider(browser, start(api, key, **extra), username)
     assert callback.startswith(f"{API_URL}/oauth/callback/{key}?"), callback
     return api.get(callback.removeprefix(API_URL), follow_redirects=False)

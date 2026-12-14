@@ -269,19 +269,19 @@ def owner_reference(record, owner: Optional[User]) -> Optional[str]:
 
 
 def owner_fields(record, owners: dict, include_owner: bool = False) -> dict:
-    """`owner_orcid`, and with include_owner the public `owner`, read from the owner's user row."""
+    """`owner_orcid` (the owner's ORCID login), and with include_owner the public `owner`, read from the owner's user row."""
     from app.models.users import UserPublicRead
 
     owner = owners.get(record.owner_user_id) if record.owner_user_id is not None else None
-    fields = {"owner_orcid": owner.unique_id if owner is not None else None}
+    fields = {"owner_orcid": owner.profile_orcid if owner is not None else None}
     if include_owner:
         fields["owner"] = UserPublicRead.model_validate(owner) if owner is not None else None
     return fields
 
 
-def owner_unique_id(session, record) -> Optional[str]:
+def record_owner_orcid(session, record) -> Optional[str]:
     owner = session.get(User, record.owner_user_id) if record.owner_user_id is not None else None
-    return owner_reference(record, owner)
+    return owner.profile_orcid if owner is not None else None
 
 
 def owned_by_any(session, owner_user_id_column, values):

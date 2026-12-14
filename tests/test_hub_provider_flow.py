@@ -303,6 +303,13 @@ def test_max_age_zero_forces_fresh_sign_in_for_each_method(client, remote):
         assert query["max_age"] == ["0"] and query["prompt"] == ["login"]
 
 
+def test_a_provider_sends_its_authorization_params_unless_a_fresh_sign_in_needs_the_prompt(client, remote, configure):
+    configure(ORCID_ENTRY, {**LAB_ENTRY, "authorization_params": {"prompt": "select_account", "hd": "lab.example"}})
+    query = start(client, remote, "lab")
+    assert (query["prompt"], query["hd"]) == (["select_account"], ["lab.example"])
+    assert start(client, remote, "lab", max_age="0")["prompt"] == ["login"]
+
+
 def test_a_provider_without_max_age_is_not_offered_for_a_recent_sign_in(client, configure):
     configure(ORCID_ENTRY, {**LAB_ENTRY, "max_age_supported": False})
     fresh = client.get("/oauth/authorize", params={**LOGIN, "max_age": "0"}, follow_redirects=False)

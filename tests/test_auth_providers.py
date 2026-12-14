@@ -99,6 +99,10 @@ def test_orcid_status_comes_only_from_the_exact_issuer(monkeypatch, issuer, expe
     assert get_settings().auth.providers[0].is_orcid is expected
 
 
+def test_authorization_params_cannot_set_the_protocol_parameters(monkeypatch):
+    assert "redirect_uri, state" in provider_problem(monkeypatch, {**ORCID_ENTRY, "authorization_params": {"state": "x", "redirect_uri": "https://evil.example"}})
+
+
 def test_legacy_callback_is_refused(monkeypatch):
     assert "/oauth/callback/" in provider_problem(monkeypatch, {**ORCID_ENTRY, "legacy_callback": True})
 

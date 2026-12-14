@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `authorization_params` on a sign-in provider: extra parameters sent to its authorization endpoint, such as Google's `prompt` and `hd`.
+
 ## [4.4.0] - 2026-12-14
 
 ### Upgrade notes

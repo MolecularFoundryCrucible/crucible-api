@@ -1,11 +1,17 @@
 {% extends "sign_in_base.html" %}
 {% from "marks/provider_icon.html" import provider_icon %}
 {% from "messages.html" import expired_alert %}
-{% block title %}Sign in to Crucible{% endblock %}
+{% block title %}{% if expired or form or methods %}Sign in to Crucible{% else %}No sign-in method available{% endif %}{% endblock %}
 {% block content %}
     {% if expired %}
     {{ expired_alert("sign-in") }}
+    {% elif not form and not methods %}
+    <p>None of the sign-in methods on your account can be used here.</p>
+    <div class="actions">
+      <a class="button" href="{{ cancel }}">Close</a>
+    </div>
     {% else %}
+    {% if form %}
     <form method="post" autocomplete="on">
       {% if problem %}<p class="alert" role="alert">{{ problem }}</p>{% endif %}
       <input type="hidden" name="state" value="{{ state }}">
@@ -19,22 +25,27 @@
       <label class="check"><input type="checkbox" id="show-password"> Show password</label>
       <button class="button primary" type="submit">Sign in</button>
     </form>
+    {% endif %}
     {% if methods %}
-    <p class="divider">or</p>
+    {% if form %}<p class="divider">or</p>{% endif %}
     <ul>
       {% for method in methods %}
       <li><a class="button" href="{{ method.href }}">{{ provider_icon(method.display_name, method.is_orcid, method.logo_uri) }}<span>Sign in with {{ method.display_name }}</span></a></li>
       {% endfor %}
     </ul>
     {% endif %}
+    {% if form or can_register %}
     <div class="foot">
-      <p>Forgot your password? Ask an administrator for a new link.</p>
+      {% if form %}<p>Forgot your password? Ask an administrator for a new link.</p>{% endif %}
       {% if can_register %}<p>No account? <a href="register">Request one</a></p>{% endif %}
     </div>
+    {% endif %}
+    {% if form %}
     <script nonce="{{ script_nonce }}">
       document.getElementById("show-password").addEventListener("change", function (event) {
         document.getElementById("password").type = event.target.checked ? "text" : "password";
       });
     </script>
+    {% endif %}
     {% endif %}
 {% endblock %}

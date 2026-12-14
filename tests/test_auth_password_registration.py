@@ -71,14 +71,17 @@ def test_asking_for_an_account_creates_one_that_waits_for_approval(client, setup
 
 
 def test_the_sign_in_page_links_to_registration_only_when_it_is_open(client, monkeypatch):
-    from app.api.routes.browser_sign_in import _password_page
-    from starlette.requests import Request
+    from tests.hub_clients import HUB_TEST_CALLBACK
 
-    request = Request({"type": "http", "method": "GET", "path": "/oauth/password", "headers": [], "query_string": b""})
-    assert 'href="register"' in _password_page(request, state="s").body.decode()
+    def page():
+        params = {"response_type": "code", "client_id": "crucible-hub", "redirect_uri": HUB_TEST_CALLBACK, "state": "client-state-123456789", "code_challenge": "a" * 43, "code_challenge_method": "S256", "provider": "password"}
+        started = client.get("/oauth/authorize", params=params, follow_redirects=False)
+        return client.get(started.headers["location"], headers={"cookie": started.headers["set-cookie"].split(";")[0]}).text
+
+    assert 'href="register"' in page()
     monkeypatch.setenv("CRUCIBLE_AUTH_PASSWORD_REGISTRATION", "closed")
     config.get_settings.cache_clear()
-    assert 'href="register"' not in _password_page(request, state="s").body.decode()
+    assert 'href="register"' not in page()
 
 
 @pytest.mark.parametrize("taken", [{"username": "ada"}, {"username": "a-da"}, {"email": "ADA@example.org"}])

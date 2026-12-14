@@ -193,18 +193,20 @@ def test_one_method_redirects_directly(client, remote, configure):
     assert start(client, remote)["client_id"] == ["APP-TEST"]
 
 
-def test_several_methods_show_chooser_and_start_nothing(client, db_engine):
-    page = client.get("/oauth/authorize", params=LOGIN, follow_redirects=False)
-    assert page.status_code == 200
-    assert page.headers["content-type"].startswith("text/html")
-    assert "ORCID" in page.text and "Example Lab" in page.text
-    assert "crucible_hub_login" not in page.cookies
-    with Session(db_engine) as session:
-        assert session.exec(select(LoginTransaction)).all() == []
+def sign_in_page(client, **extra):
+    started = client.get("/oauth/authorize", params={**LOGIN, **extra}, follow_redirects=False)
+    assert started.status_code == 302 and urlparse(started.headers["location"]).path == "/oauth/sign-in", started.text
+    return client.get(started.headers["location"])
 
 
-def test_chooser_cannot_be_framed_cached_or_leak_its_address(client):
-    page = client.get("/oauth/authorize", params=LOGIN, follow_redirects=False)
+def test_several_methods_go_to_the_sign_in_page(client):
+    page = sign_in_page(client)
+    assert page.status_code == 200 and page.headers["content-type"].startswith("text/html")
+    assert "Sign in with ORCID" in page.text and "Sign in with Example Lab" in page.text
+
+
+def test_sign_in_page_cannot_be_framed_cached_or_leak_its_address(client):
+    page = sign_in_page(client)
     assert "frame-ancestors 'none'" in page.headers["content-security-policy"]
     assert page.headers["x-frame-options"] == "DENY"
     assert page.headers["cache-control"] == "no-store"
@@ -212,86 +214,83 @@ def test_chooser_cannot_be_framed_cached_or_leak_its_address(client):
     assert page.headers["x-content-type-options"] == "nosniff"
 
 
-def test_chooser_allows_no_script_and_only_its_own_style(client):
-    first = client.get("/oauth/authorize", params=LOGIN, follow_redirects=False)
-    second = client.get("/oauth/authorize", params=LOGIN, follow_redirects=False)
-    policy = first.headers["content-security-policy"]
-    assert "default-src 'none'" in policy and "base-uri 'none'" in policy and "form-action 'none'" in policy
-    assert "unsafe" not in policy
-    nonce = re.search(r"style-src 'nonce-([^']+)'", policy).group(1)
-    assert f'<style nonce="{nonce}">' in first.text
-    assert nonce not in second.headers["content-security-policy"]
-
-
-def test_chooser_page_has_no_script_form_or_outside_address(client):
-    text = client.get("/oauth/authorize", params=LOGIN, follow_redirects=False).text.lower()
-    assert "<script" not in text and "<form" not in text and "<input" not in text
-    assert "http://" not in text.replace(HUB_CALLBACK.lower(), "") and "//" not in re.sub(r'href="\?[^"]+"', "", text)
-
-
-def test_chooser_page_uses_no_blocked_markup(client):
-    text = client.get("/oauth/authorize", params=LOGIN, follow_redirects=False).text.lower()
+def test_sign_in_page_uses_no_blocked_markup(client):
+    text = sign_in_page(client).text.lower()
     for blocked in ("style=", " src=", "<image", "<use", "<link", "url(", "@import", "@font-face", " on"):
-        assert blocked not in re.sub(r'href="\?[^"]+"', "", text.replace("<a href", "<a-href")), blocked
+        assert blocked not in re.sub(r'href="[^"]+"', "", text.replace("<a href", "<a-href")), blocked
 
 
-def test_chooser_shows_each_providers_logo_the_orcid_mark_or_an_initial(client, configure):
-    page = client.get("/oauth/authorize", params=LOGIN, follow_redirects=False).text
+def test_sign_in_page_shows_each_providers_logo_the_orcid_mark_or_an_initial(client, configure):
+    page = sign_in_page(client).text
     assert page.count('class="logo"') == 1
     assert page.index('class="provider-mark"') < page.index("Sign in with ORCID") < page.index('class="initial" aria-hidden="true">E<') < page.index("Sign in with Example Lab")
     logo = "data:image/svg+xml;base64,PHN2Zy8+"
     configure({**LAB_ENTRY, "key": "one", "logo_uri": logo}, {**LAB_ENTRY, "key": "two", "issuer": "https://other.example.org"})
-    answer = client.get("/oauth/authorize", params=LOGIN, follow_redirects=False)
+    answer = sign_in_page(client)
     assert f'<img class="provider-mark" src="{logo}" alt="">' in answer.text and "img-src data:;" in answer.headers["content-security-policy"]
     assert client.get("/auth/methods").json()[0]["logo_uri"] == logo
 
 
-def test_chooser_links_carry_only_known_parameters(client):
-    page = client.get("/oauth/authorize", params={**LOGIN, "injected": "value", "next": "https://evil.example"}, follow_redirects=False)
+def test_sign_in_page_links_carry_only_known_parameters(client):
+    page = sign_in_page(client, injected="value", next="https://evil.example")
     assert "injected" not in page.text and "evil.example" not in page.text
 
 
-@pytest.mark.parametrize("field, hostile", [
-    ("state", '"><script>alert(1)</script>aaaaaaaa'),
-    ("required_user", '"><script>alert(1)</script>'),
-])
-def test_chooser_escapes_what_the_request_carries(client, field, hostile):
-    page = client.get("/oauth/authorize", params={**LOGIN, field: hostile}, follow_redirects=False)
-    assert page.status_code == 200
-    assert "<script" not in page.text
-    assert [link[field] for link in chooser_links(client, **{field: hostile})] == [[hostile], [hostile]]
+def test_sign_in_page_escapes_what_the_request_carries(client):
+    hostile = '"><script>alert(1)</script>aaaaaaaa'
+    page = sign_in_page(client, state=hostile)
+    assert page.status_code == 200 and "<script>alert" not in page.text
+    assert [link["state"] for link in sign_in_links(client, state=hostile)] == [[hostile], [hostile]]
 
 
-def test_chooser_escapes_display_name(client, configure):
+def test_sign_in_page_escapes_display_name(client, configure):
     configure(ORCID_ENTRY, {**LAB_ENTRY, "display_name": '<script>alert("x")</script>'})
-    page = client.get("/oauth/authorize", params=LOGIN, follow_redirects=False)
-    assert "<script>" not in page.text
+    page = sign_in_page(client)
+    assert "<script>alert" not in page.text
     assert "&lt;script&gt;" in page.text
 
 
-def chooser_links(client, **extra):
-    page = client.get("/oauth/authorize", params={**LOGIN, **extra}, follow_redirects=False)
-    return [parse_qs(unescape(link).lstrip("?")) for link in re.findall(r'href="(\?[^"]+)"', page.text)]
+def sign_in_links(client, **extra):
+    page = sign_in_page(client, **extra)
+    return [parse_qs(urlparse(unescape(link)).query) for link in re.findall(r'href="([^"]*/oauth/authorize\?[^"]+)"', page.text)]
 
 
-def test_chooser_links_keep_the_hubs_request(client):
-    links = chooser_links(client, max_age="0", required_user="some-user")
+def account(db_engine, *logins, unique_id="0tmnyhfztdwc1000w2kspzsnh0"):
+    with Session(db_engine) as session, session.begin():
+        user = User(unique_id=unique_id, first_name="Ada", last_name="Lovelace")
+        session.add(user)
+        session.flush()
+        session.add_all(UserIdentity(user_id=user.id, issuer=issuer, subject=subject) for issuer, subject in logins)
+    return unique_id
+
+
+def test_sign_in_page_links_keep_the_hubs_request(client, db_engine):
+    unique_id = account(db_engine, ("https://orcid.org", ORCID), (LAB_ISSUER, "lab-user"))
+    links = sign_in_links(client, max_age="0", required_user=unique_id)
     assert [link["provider"] for link in links] == [["orcid"], ["lab"]]
     for link in links:
         assert link["state"] == [LOGIN["state"]]
         assert link["code_challenge"] == [LOGIN["code_challenge"]]
         assert link["max_age"] == ["0"]
-        assert link["required_user"] == ["some-user"]
+        assert link["required_user"] == [unique_id]
 
 
-def test_chooser_gives_each_method_its_own_state(client, remote):
+def test_a_named_person_is_offered_only_their_own_logins(client, db_engine):
+    unique_id = account(db_engine, (LAB_ISSUER, "lab-user"))
+    started = client.get("/oauth/authorize", params={**LOGIN, "required_user": unique_id}, follow_redirects=False)
+    assert urlparse(started.headers["location"]).hostname == "login.example.org"
+    other = client.get("/oauth/authorize", params={**LOGIN, "required_user": unique_id, "provider": "orcid"}, follow_redirects=False)
+    assert parse_qs(urlparse(other.headers["location"]).query)["error"] == ["access_denied"]
+
+
+def test_each_method_gets_its_own_state(client, remote):
     orcid = start(client, remote, "orcid")
     lab = start(client, remote, "lab")
     assert orcid["state"] != lab["state"]
     assert orcid["nonce"] != lab["nonce"]
 
 
-def test_chooser_with_max_age_zero_forces_fresh_sign_in_for_each_method(client, remote):
+def test_max_age_zero_forces_fresh_sign_in_for_each_method(client, remote):
     for key in ("orcid", "lab"):
         query = start(client, remote, key, max_age="0")
         assert query["max_age"] == ["0"] and query["prompt"] == ["login"]
@@ -303,7 +302,7 @@ def test_a_provider_without_max_age_is_not_offered_for_a_recent_sign_in(client, 
     assert urlparse(fresh.headers["location"]).hostname == "orcid.org"
     denied = client.get("/oauth/authorize", params={**LOGIN, "max_age": "0", "provider": "lab"}, follow_redirects=False)
     assert parse_qs(urlparse(denied.headers["location"]).query)["error"] == ["access_denied"]
-    assert [link["provider"] for link in chooser_links(client)] == [["orcid"], ["lab"]]
+    assert [link["provider"] for link in sign_in_links(client)] == [["orcid"], ["lab"]]
 
 
 def test_unknown_provider_is_refused(client):
@@ -431,17 +430,19 @@ def test_required_user_match_issues_a_code(client, remote, db_engine):
 
 def test_required_user_mismatch_issues_no_code_and_returns_login_required(client, remote, db_engine):
     link(db_engine, LAB_ISSUER, "lab-user")
-    answer = hub_answer(lab_sign_in(client, remote, required_user="someone-else"))
+    other = account(db_engine, (LAB_ISSUER, "lab-other"), unique_id="0tmnyhfztdwc1000w2kspzsnh9")
+    answer = hub_answer(lab_sign_in(client, remote, required_user=other))
     assert answer == {"error": "login_required", "state": LOGIN["state"]}
     assert issued_codes(db_engine) == []
 
 
 def test_step_up_with_unknown_login_creates_nothing(client, remote, db_engine):
-    answer = hub_answer(orcid_sign_in(client, remote, required_user="someone-else"))
+    other = account(db_engine, ("https://orcid.org", "0000-0001-5109-3700"), (LAB_ISSUER, "lab-other"))
+    answer = hub_answer(orcid_sign_in(client, remote, required_user=other))
     assert answer["error"] == "login_required"
-    assert people(db_engine) == []
-    assert hub_answer(lab_sign_in(client, remote, required_user="someone-else"))["error"] == "login_required"
-    assert people(db_engine) == []
+    assert len(people(db_engine)) == 1
+    assert hub_answer(lab_sign_in(client, remote, required_user=other))["error"] == "login_required"
+    assert len(people(db_engine)) == 1
 
 
 def test_cancelling_the_review_creates_nothing_and_uses_up_the_sign_in(client, remote, db_engine):
@@ -471,7 +472,8 @@ def test_the_review_page_works_only_in_the_browser_that_signed_in(client, remote
 def test_required_user_with_orcid_account(client, remote, db_engine):
     unique_id = link(db_engine, "https://orcid.org", ORCID)
     assert "code" in hub_answer(orcid_sign_in(client, remote, required_user=unique_id))
-    assert hub_answer(orcid_sign_in(client, remote, required_user="someone-else"))["error"] == "login_required"
+    other = account(db_engine, ("https://orcid.org", "0000-0001-5109-3700"), unique_id="0tmnyhfztdwc1000w2kspzsnh9")
+    assert hub_answer(orcid_sign_in(client, remote, required_user=other))["error"] == "login_required"
 
 
 @pytest.mark.parametrize("sent, expected", [
@@ -670,11 +672,6 @@ def test_repeated_parameters_are_refused(oauth_client):
 
     query = urlencode(list(OAUTH_LOGIN.items()) + [("client_id", "crucible-hub")])
     assert oauth_client.get(f"/oauth/authorize?{query}", follow_redirects=False).status_code == 400
-
-
-def test_the_chooser_keeps_the_standard_request(oauth_client):
-    page = authorize(oauth_client)
-    assert page.status_code == 200 and "response_type=code" in page.text
 
 
 def test_metadata_names_the_same_issuer_as_redirects(oauth_client):

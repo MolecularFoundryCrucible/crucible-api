@@ -2,9 +2,7 @@
 
 ## [Unreleased]
 
-### Added
-
-- Providers take `icon`, a mark the API ships (`orcid` or `berkeley-lab`), shown on sign-in pages and returned by `GET /auth/methods`.
+## [4.4.0] - 2026-12-14
 
 ### Upgrade notes
 
@@ -13,6 +11,7 @@
 - Run migrations `32a5c0c808df`, `2e65c154c37d`, `626f0f9eccf1` and `7b3e91d4c2a8`.
 - Deploy the crucible-hub release without the link confirmation dialog in the same rollout.
 - Move any reverse-proxy rule written for `/oauth/password` to `/oauth/sign-in`.
+- Follow [Upgrading from 4.3.2 to 4.4.0](docs/upgrading/4.3-to-4.4.md).
 
 ### Removed
 
@@ -23,14 +22,13 @@
 
 ### Added
 
-
 - Providers take `required_claims`, claim values the ID token must carry.
 - Providers take `logo_uri`, an icon shown on sign-in pages and returned by `GET /auth/methods`.
 - Providers take `max_age_supported`; with `false`, the provider is linked without a fresh sign-in and is not offered for a recent sign-in.
 - Providers take `session_step_up` (`never`, `trusted`, `any`): where a sign-in through a provider with `max_age_supported` false counts as recent.
+- Providers take `icon`, a mark the API ships (`orcid` or `berkeley-lab`), shown on sign-in pages and returned by `GET /auth/methods`.
 
 ### Changed
-
 
 - Linking a new login is confirmed on an API page that shows the account it joins; a login already on the account skips the page.
 - `POST /oauth/link/confirm` answers 201 for a new login and 200 for one already on the account.

@@ -7,6 +7,7 @@ The [OpenAPI document](https://crucible.lbl.gov/api/v4/docs) served by each depl
 | Page | Description |
 |---|---|
 | [crucible-selfhost](https://github.com/MolecularFoundryCrucible/crucible-selfhost) | Installing and running your own Crucible, with the Docker Compose bundle |
+| [Upgrading from 4.3.2 to 4.4.0](upgrading/4.3-to-4.4.md) | The 4.4.0 rollout with the matching Hub, and the sign-in changes for client authors |
 | [Upgrading from 3.3.1 to 4.0.0](upgrading/3.3-to-4.0.md) | Upgrade checklists for Kubernetes, Docker Compose and client authors |
 | [Authentication configuration](sign_in_operations.md) | Identity providers, OAuth clients, passwords, administrative commands |
 | [Database migrations](../migrations/README.md) | Applying migrations, schema changes, data corrections |

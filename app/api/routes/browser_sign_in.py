@@ -348,7 +348,7 @@ def _refusal_page(request: Request, transaction: LoginTransaction, provider: Oid
     return page(request, "sign_in_refused.html", {
         "reason": reason, "again": again, "cancel": error_destination(transaction.callback_uri, transaction.hub_state, "access_denied"),
         "register": f"{public_api_url()}/oauth/register" if reason == NOT_LINKED and registration_open() and passwords_usable(client_address(request)) else None,
-        "login": {"provider_name": provider.display_name, "is_orcid": provider.is_orcid, "logo_uri": provider.logo_uri, "label": label},
+        "login": {"provider_name": provider.display_name, "mark": provider.mark, "logo_uri": provider.logo_uri, "label": label},
     }, 403)
 
 
@@ -365,7 +365,7 @@ def _sign_in_page(request: Request, engine, *, state: str = "", username: str = 
     listed, form = _offered(client_address(request), max_age, account)
     restart = _client_request(transaction, max_age)
     methods = [
-        {"display_name": provider.display_name, "is_orcid": provider.is_orcid, "logo_uri": provider.logo_uri, "href": f"{public_api_url()}/oauth/authorize?{urlencode({**restart, 'provider': provider.key})}"}
+        {"display_name": provider.display_name, "mark": provider.mark, "logo_uri": provider.logo_uri, "href": f"{public_api_url()}/oauth/authorize?{urlencode({**restart, 'provider': provider.key})}"}
         for provider in listed
     ]
     targets = f"'self' {_origin(transaction.callback_uri)}"
@@ -491,7 +491,7 @@ def _review_path() -> str:
 def _review_page(request: Request, review, *, token: str, first_name: str, last_name: str, username: str, problem: str | None = None, status: int = 200) -> Response:
     """The form posts to itself, then the answer redirects to the client, so form-action names both."""
     provider = get_settings().auth.provider(review.provider_key)
-    login = {"provider_name": provider.display_name if provider else review.provider_key, "is_orcid": bool(provider and provider.is_orcid), "logo_uri": provider and provider.logo_uri, "label": review.label}
+    login = {"provider_name": provider.display_name if provider else review.provider_key, "mark": provider and provider.mark, "logo_uri": provider and provider.logo_uri, "label": review.label}
     return page(request, "review_profile.html", {
         "token": token, "login": login, "first_name": first_name, "last_name": last_name, "username": username, "problem": problem,
         "approval": bool(provider and provider.registration == "approval"),
@@ -584,7 +584,7 @@ def link_review_page(request: Request, token: str = Query(min_length=1, max_leng
     provider = get_settings().auth.provider(review.provider_key)
     return page(request, "link_confirm.html", {
         "token": token, "status": review.status, "refusal": LINK_REFUSALS.get(review.status), "person": review.person, "username": review.username,
-        "login": {"provider_name": provider.display_name, "is_orcid": provider.is_orcid, "logo_uri": provider.logo_uri, "label": review.label},
+        "login": {"provider_name": provider.display_name, "mark": provider.mark, "logo_uri": provider.logo_uri, "label": review.label},
     }, form_action=f"'self' {_origin(review.callback_uri)}")
 
 

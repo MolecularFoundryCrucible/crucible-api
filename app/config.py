@@ -255,7 +255,8 @@ class OidcProvider(BaseModel):
     required_claims: dict[str, str] = Field(default_factory=dict, description="Claims the ID token must carry with exactly these values, as Kubernetes' --oidc-required-claim: {\"hd\": \"lbl.gov\"} admits only that Google Workspace domain.")
     max_age_supported: bool = Field(True, description="Whether the provider honors max_age and prompt=login and reports auth_time, so it can confirm a fresh sign-in. Google does not: with false, linking it asks the person to pick the account instead, and it is not offered when a recent sign-in is required unless session_step_up allows it.")
     session_step_up: Literal["never", "trusted", "any"] = Field("never", description="For a provider with max_age_supported false: where a sign-in through it counts as recent (a step-up), although it only proves a live provider session. never, only from CRUCIBLE_AUTH_TRUSTED_NETWORKS, or any network.")
-    logo_uri: str | None = Field(None, max_length=65536, description="Icon shown with the provider on sign-in pages: an https address or a data:image/ URI. Without it, ORCID shows its mark and other providers their initial.")
+    icon: Literal["orcid", "berkeley-lab"] | None = Field(None, description="A mark the API ships, shown with the provider on sign-in pages. ORCID providers get the orcid mark unless logo_uri is set.")
+    logo_uri: str | None = Field(None, max_length=65536, description="Icon shown with the provider on sign-in pages: an https address or a data:image/ URI. Without it or icon, the provider shows its initial.")
     legacy_callback: bool = Field(default=False, exclude=True)
 
     @field_validator("issuer")
@@ -289,6 +290,12 @@ class OidcProvider(BaseModel):
         return value
 
     @model_validator(mode="after")
+    def one_icon(self) -> "OidcProvider":
+        if self.icon is not None and self.logo_uri is not None:
+            raise ValueError("set icon or logo_uri, not both")
+        return self
+
+    @model_validator(mode="after")
     def session_step_up_needs_a_provider_without_max_age(self) -> "OidcProvider":
         if self.session_step_up != "never" and self.max_age_supported:
             raise ValueError("session_step_up applies only with max_age_supported false; this provider can confirm a fresh sign-in itself")
@@ -297,6 +304,13 @@ class OidcProvider(BaseModel):
     @property
     def is_orcid(self) -> bool:
         return self.issuer in ORCID_ISSUERS
+
+    @property
+    def mark(self) -> str | None:
+        """The shipped mark to show, if any."""
+        if self.icon is not None:
+            return self.icon
+        return "orcid" if self.is_orcid and self.logo_uri is None else None
 
     @property
     def secret_name(self) -> str:

@@ -231,6 +231,13 @@ def test_sign_in_page_shows_each_providers_logo_the_orcid_mark_or_an_initial(cli
     assert client.get("/auth/methods").json()[0]["logo_uri"] == logo
 
 
+def test_a_provider_can_show_a_shipped_mark(client, configure):
+    configure(ORCID_ENTRY, {**LAB_ENTRY, "icon": "berkeley-lab"})
+    page = sign_in_page(client).text
+    assert page.count('<svg xmlns="http://www.w3.org/2000/svg" class="provider-mark" viewBox="0 0 140 140"') == 1 and 'class="initial"' not in page
+    assert client.get("/auth/methods").json()[1]["logo_uri"].startswith("data:image/svg+xml;base64,")
+
+
 def test_sign_in_page_links_carry_only_known_parameters(client):
     page = sign_in_page(client, injected="value", next="https://evil.example")
     assert "injected" not in page.text and "evil.example" not in page.text

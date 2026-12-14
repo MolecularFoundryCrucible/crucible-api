@@ -1,6 +1,6 @@
 from typing import Annotated, List
 
-import httpx
+import httpx2
 from fastapi import APIRouter, Depends, HTTPException, Path
 from fastapi.concurrency import run_in_threadpool
 from sqlmodel import Session
@@ -53,7 +53,7 @@ async def start_account_link(provider_key: Annotated[str, Path(max_length=32)], 
         raise HTTPException(status_code=400, detail="Invalid link request")
     except TooManyLinks:
         raise HTTPException(status_code=429, detail={"code": "too_many_links", "message": "Too many links started recently; try again in a few minutes"}, headers={"Retry-After": "600"})
-    except (ProviderUnavailable, ConfigurationError, httpx.HTTPError):
+    except (ProviderUnavailable, ConfigurationError, httpx2.HTTPError):
         raise HTTPException(status_code=503, detail="The provider cannot be reached")
     return LinkStartRead(authorization_url=f"{config.public_api_url}/oauth/link/start?token={start}")
 

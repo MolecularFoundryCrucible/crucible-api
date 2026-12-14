@@ -92,7 +92,7 @@ A sign-in method can be limited to trusted networks, as Entra ID's trusted locat
 
 - `CRUCIBLE_AUTH_TRUSTED_NETWORKS` lists the networks in CIDR notation, IPv4 or IPv6, comma separated, such as `192.0.2.0/24, 2001:db8::/32`. Use the addresses the API sees: public addresses when people reach it over the internet.
 - Limit passwords with `CRUCIBLE_AUTH_PASSWORD_NETWORKS=trusted`, and a provider with `"networks": "trusted"` in its entry. The server refuses to start when a method is limited and no network is listed.
-- From elsewhere, `GET /auth/methods` leaves the limited methods out, `/oauth/authorize` answers the client with `access_denied`, and the password form shows that passwords cannot be used here. API keys, existing sessions and password links are not affected: the check applies when a person signs in.
+- From elsewhere, `GET /auth/methods` leaves the limited methods out, `/oauth/authorize` answers the client with `access_denied`, and the sign-in page leaves the password form out. API keys, existing sessions and password links are not affected: the check applies when a person signs in.
 - The check relies on the client address, so behind a proxy `FORWARDED_ALLOW_IPS` must list only the proxy, and no other host may reach the API directly; otherwise a client inside that range can send any `X-Forwarded-For` it likes. The server refuses to start with `FORWARDED_ALLOW_IPS=*`, but cannot tell whether a listed range holds other hosts.
 - A limited method still needs its credential and keeps its attempt limits; the network check never replaces them.
 

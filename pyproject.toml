@@ -34,7 +34,6 @@ dependencies = [
     "protobuf>=5.29.6,<6",
     "authlib>=1.9.5,<2",
     "pwdlib[argon2]==0.4.2",
-    "httpx>=0.28.1",
     "itsdangerous>=2.2.0",
     "python-dotenv>=1.0.1",
     "pydantic-settings==2.16.4",
@@ -45,6 +44,7 @@ dependencies = [
     "email-validator>=2.2",
     "uvicorn-worker>=0.4.0",
     "jsonschema>=4.23",
+    "httpx2>=2.18.1",
 ]
 
 [tool.uv]

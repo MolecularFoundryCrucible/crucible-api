@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 
-import httpx
+import httpx2
 from authlib.integrations.base_client.errors import OAuthError
 from authlib.integrations.starlette_client import OAuth, StarletteOAuth2App
 from authlib.oauth2.rfc7636 import create_s256_code_challenge
@@ -36,7 +36,7 @@ class ClaimRefused(Exception):
     """The ID token is valid but lacks a claim value the provider's required_claims demand."""
 
 
-TOKEN_FAILURES = (ProviderUnavailable, ConfigurationError, OAuthError, JoseError, httpx.HTTPError, TypeError, ValueError, KeyError)
+TOKEN_FAILURES = (ProviderUnavailable, ConfigurationError, OAuthError, JoseError, httpx2.HTTPError, TypeError, ValueError, KeyError)
 
 
 @dataclass(frozen=True)
@@ -119,7 +119,7 @@ async def _with_discovery(name: str, client: StarletteOAuth2App, issuer: str) ->
         raise ProviderUnavailable("waiting before trying discovery again")
     try:
         _check_discovery(await client.load_server_metadata(), issuer)
-    except (ProviderUnavailable, httpx.HTTPError, ValueError) as error:
+    except (ProviderUnavailable, httpx2.HTTPError, ValueError) as error:
         _clients.pop(name, None)
         _recent_failures[name] = True
         logger.warning("provider %s discovery unusable: %s", name, error or type(error).__name__)

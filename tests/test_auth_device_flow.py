@@ -79,7 +79,7 @@ def approve_in_browser(client, user_code, decision="approve"):
     assert authorize.status_code == 302, authorize.text
     form = urlparse(authorize.headers["location"])
     state = parse_qs(form.query)["state"][0]
-    signed_in = client.post("/oauth/password", data={"username": "ada.lovelace", "password": RIGHT, "state": state}, follow_redirects=False)
+    signed_in = client.post("/oauth/sign-in", data={"username": "ada.lovelace", "password": RIGHT, "state": state}, follow_redirects=False)
     assert signed_in.status_code == 303, signed_in.text
     confirm = client.get(signed_in.headers["location"].removeprefix(API_URL))
     assert confirm.status_code == 200, confirm.text
@@ -159,7 +159,7 @@ def test_a_tampered_decision_is_refused(client, db_engine, tamper):
     entered = client.post("/oauth/device", data={"user_code": body["user_code"]}, follow_redirects=False)
     authorize = client.get(entered.headers["location"].removeprefix(API_URL), follow_redirects=False)
     state = parse_qs(urlparse(authorize.headers["location"]).query)["state"][0]
-    signed_in = client.post("/oauth/password", data={"username": "ada.lovelace", "password": RIGHT, "state": state}, follow_redirects=False)
+    signed_in = client.post("/oauth/sign-in", data={"username": "ada.lovelace", "password": RIGHT, "state": state}, follow_redirects=False)
     confirm = client.get(signed_in.headers["location"].removeprefix(API_URL))
     token = re.search(r'name="decision_token" value="([^"]+)"', confirm.text).group(1)
     if tamper == "another browser":

@@ -15,7 +15,7 @@ Both credentials are sent in the same header: `Authorization: Bearer <access tok
 
 Crucible is a standard OAuth 2.0 authorization server with PKCE. `GET <API>/.well-known/oauth-authorization-server` lists the endpoints below.
 
-1. Redirect the user's browser to `GET /oauth/authorize` with `response_type=code`, the `client_id`, the exact `redirect_uri`, a random `state` (16 to 256 characters), and `code_challenge` with `code_challenge_method=S256`. Optional parameters: `provider` to go straight to one sign-in method (without it the user sees the password form with the identity providers below it, or a list of providers when passwords are disabled), `max_age=0` to force reauthentication, `required_user` to require a specific account.
+1. Redirect the user's browser to `GET /oauth/authorize` with `response_type=code`, the `client_id`, the exact `redirect_uri`, a random `state` (16 to 256 characters), and `code_challenge` with `code_challenge_method=S256`. Optional parameters: `provider` to go straight to one sign-in method (without it the browser goes to the sign-in page, `/oauth/sign-in`, which shows the password form where passwords can be used and the identity providers; with a single method and no password it goes straight to that method), `max_age=0` to force reauthentication, `required_user` to require a specific account (the page then offers only that account's own logins, and the password form only if it has a password).
 2. The user signs in. Someone signing in through a provider for the first time reviews their name and chooses a username before their account exists. For a public client, sign-in ends on a consent page where the user confirms the client application.
 3. The browser returns to the `redirect_uri` with `code`, `state` and `iss`, or with `error`. Verify that `state` matches the value sent and that `iss` is the API's address.
 4. Exchange the code at `POST /oauth/token`, form-encoded: `grant_type=authorization_code`, `code`, `redirect_uri`, `code_verifier`. A confidential client authenticates with HTTP Basic; a public client sends `client_id`.
@@ -62,7 +62,7 @@ When authentication fails after a valid authorization request, the browser retur
 
 | `error` | Meaning |
 |---|---|
-| `access_denied` | The user declined, the identity is not linked to an account, or the method cannot be used from the user's network |
+| `access_denied` | The user declined, the identity is not linked to an account, the method cannot be used from the user's network, or `required_user` has no login with that method |
 | `login_required` | A user other than `required_user` signed in |
 | `temporarily_unavailable` | The identity provider is unreachable; retry later |
 | `server_error` | The identity provider's response failed verification |

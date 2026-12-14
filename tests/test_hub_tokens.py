@@ -295,7 +295,7 @@ def test_browser_login_and_code_exchange_routes(engine, monkeypatch, orcid_provi
 
 @pytest.fixture
 def hub_routes(engine, monkeypatch, orcid_provider_settings):
-    import httpx
+    import httpx2
     import app.api.routes.browser_sign_in as routes
     from tests.test_auth_providers import FakeProvider
 
@@ -311,7 +311,7 @@ def hub_routes(engine, monkeypatch, orcid_provider_settings):
         await request.aread()
         return fake.respond(request)
 
-    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", handle)
     app = FastAPI()
     app.include_router(routes.callback_router)
     app.include_router(oauth_routes.router)
@@ -401,7 +401,7 @@ def test_login_accepts_only_an_exact_configured_callback(engine, monkeypatch, or
 
 
 def test_a_refused_provider_token_is_logged_with_its_error_but_not_the_code(hub_routes, caplog, monkeypatch):
-    import httpx
+    import httpx2
 
     client, fake = hub_routes
     state = start_hub_login(client, fake)
@@ -409,7 +409,7 @@ def test_a_refused_provider_token_is_logged_with_its_error_but_not_the_code(hub_
 
     def refuse(request):
         if request.url.path.endswith("/oauth/token"):
-            return httpx.Response(400, json={"error": "invalid_grant", "error_description": "Invalid authorization code: orcid-code"})
+            return httpx2.Response(400, json={"error": "invalid_grant", "error_description": "Invalid authorization code: orcid-code"})
         return answer(request)
 
     monkeypatch.setattr(fake, "respond", refuse)

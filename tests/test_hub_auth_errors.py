@@ -19,7 +19,7 @@ AUTH = ("crucible-hub", "test-client-secret-padded-to-32-chars00")
 
 @pytest.fixture
 def client(monkeypatch, caplog, orcid_provider_settings):
-    caplog.set_level(logging.WARNING, logger="httpx")
+    caplog.set_level(logging.WARNING, logger="httpx2")
     monkeypatch.setenv("HUB_AUTH_ENABLED", "true")
     monkeypatch.setenv("HUB_AUTH_CLIENT_ID", AUTH[0])
     monkeypatch.setenv("HUB_AUTH_CLIENT_SECRET", AUTH[1])

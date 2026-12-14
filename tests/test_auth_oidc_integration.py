@@ -8,7 +8,7 @@ import re
 from html import unescape
 from urllib.parse import parse_qs, quote, urljoin, urlparse
 
-import httpx
+import httpx2
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -128,6 +128,7 @@ def api(db_engine, monkeypatch, seen):
     app = FastAPI()
     app.include_router(oauth_routes.router)
     app.include_router(routes.callback_router)
+    app.include_router(routes.password_router)
     app.dependency_overrides[get_engine] = lambda: db_engine
     with TestClient(app, base_url=API_URL) as client:
         yield client
@@ -145,7 +146,7 @@ def start(api, key, **extra):
 
 
 def sign_in(api, key, sign_in_at_provider, username="ada", **extra):
-    with httpx.Client(timeout=30) as browser:
+    with httpx2.Client(timeout=30) as browser:
         callback = sign_in_at_provider(browser, start(api, key, **extra), username)
     assert callback.startswith(f"{API_URL}/oauth/callback/{key}?"), callback
     return api.get(callback.removeprefix(API_URL), follow_redirects=False)
@@ -236,9 +237,10 @@ def test_dex_identical_subject_at_a_second_issuer_stays_separate(api, monkeypatc
 @pytest.mark.skipif(not (DEX_ISSUER and SECOND_DEX_ISSUER), reason="requires two running dex servers")
 def test_dex_choice_page_leads_to_the_chosen_provider(api, monkeypatch):
     configure(monkeypatch, entry("dex", DEX_ISSUER), entry("second", SECOND_DEX_ISSUER))
-    page = api.get("/oauth/authorize", params=LOGIN, follow_redirects=False)
+    started = api.get("/oauth/authorize", params=LOGIN, follow_redirects=False)
+    page = api.get(started.headers["location"])
     assert page.status_code == 200
-    links = [unescape(link) for link in re.findall(r'href="(\?[^"]+)"', page.text)]
+    links = [urlparse(unescape(link)) for link in re.findall(r'href="([^"]*/oauth/authorize\?[^"]+)"', page.text)]
     assert len(links) == 2
-    chosen = api.get(f"/oauth/authorize{links[1]}", follow_redirects=False)
+    chosen = api.get(f"{links[1].path}?{links[1].query}", follow_redirects=False)
     assert chosen.headers["location"].startswith(f"{SECOND_DEX_ISSUER}/auth?")

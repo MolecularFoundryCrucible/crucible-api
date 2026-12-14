@@ -32,6 +32,7 @@ from app.auth.tokens import InvalidGrant
 from app.auth.password_registration import PAUSED, TRY_LATER, RegistrationRefused
 from app.auth.profile_review import ReviewStarted, cancel_review, finish_review, open_review
 from app.auth.sign_in import DISABLED, NOT_LINKED, SignInRefused, WRONG_USER
+from app.auth.identity import AccountLogins, account_logins
 
 
 callback_router = APIRouter(prefix="/oauth/callback", tags=["auth"])
@@ -94,11 +95,18 @@ def pending_page(request: Request) -> Response:
     return page(request, "account_pending.html", {}, 403)
 
 
-def _chooser(request: Request, listed: list[OidcProvider], hub_request: dict[str, str | int | None]) -> Response:
-    """Starts nothing: each link returns to this route with a provider, which then starts that sign-in."""
-    known = {name: value for name, value in hub_request.items() if value is not None}
-    methods = [{"display_name": provider.display_name, "is_orcid": provider.is_orcid, "logo_uri": provider.logo_uri, "href": f"?{urlencode({**known, 'provider': provider.key})}"} for provider in listed]
-    return page(request, "sign_in_chooser.html", {"methods": methods})
+def _account_logins(engine, required_user: str | None) -> AccountLogins | None:
+    """The logins of the person a client names with required_user, so only those are offered."""
+    if required_user is None:
+        return None
+    with Session(engine) as session:
+        return account_logins(session, required_user)
+
+
+def _offered(address: str | None, max_age: int | None, account: AccountLogins | None) -> tuple[list[OidcProvider], bool]:
+    """The providers and whether the password form are offered to this address, limited to the named account's own logins."""
+    listed = [provider for provider in usable_providers(address, max_age=max_age) if account is None or provider.issuer in account.issuers]
+    return listed, passwords_usable(address) and (account is None or account.password)
 
 
 _AUTHORIZATION_PARAMETERS = frozenset({"response_type", "client_id", "redirect_uri", "state", "scope", "code_challenge", "code_challenge_method"})
@@ -128,24 +136,17 @@ async def start_sign_in(request: Request, engine, *, path: str, response_type: s
             raise HTTPException(status_code=400, detail="Invalid sign-in request")
         return _client_error(redirect_uri, state, "invalid_request")
     auth = get_settings().auth
-    address = client_address(request)
-    listed = usable_providers(address, max_age=max_age)
-    passwords = passwords_usable(address)
-    if provider is None and len(listed) > 1 and not passwords:
-        return _chooser(request, listed, {
-            "response_type": response_type,
-            "client_id": client_id, "redirect_uri": redirect_uri, "state": state, "code_challenge": code_challenge,
-            "code_challenge_method": code_challenge_method, "max_age": max_age, "required_user": required_user,
-        })
-    if provider == LOCAL_PROVIDER or (provider is None and (passwords or not listed)):
-        if not passwords:
+    account = await run_in_threadpool(_account_logins, engine, required_user)
+    listed, passwords = _offered(client_address(request), max_age, account)
+    if provider == LOCAL_PROVIDER or (provider is None and (passwords or len(listed) != 1)):
+        if (provider == LOCAL_PROVIDER and not passwords) or (account is None and not passwords and not listed):
             if auth.password_enabled or (provider is None and auth.providers):
                 return _client_error(redirect_uri, state, "access_denied")
             raise HTTPException(status_code=400, detail="Invalid sign-in request")
         provider_state, browser_secret, _ = await run_in_threadpool(create_login, engine, config, client_id, redirect_uri, state, code_challenge, provider_key=LOCAL_PROVIDER, required_user=required_user)
         form = {"state": provider_state} | ({"max_age": max_age} if max_age is not None else {})
-        response = browser_headers(RedirectResponse(f"{config.public_api_url}/oauth/password?{urlencode(form)}", status_code=302))
-        response.set_cookie(login_cookie_name(provider_state), browser_secret, max_age=600, path=_password_path(), secure=config.public_api_url.startswith("https://"), httponly=True, samesite="lax")
+        response = browser_headers(RedirectResponse(f"{config.public_api_url}/oauth/sign-in?{urlencode(form)}", status_code=302))
+        response.set_cookie(login_cookie_name(provider_state), browser_secret, max_age=600, path=_sign_in_path(), secure=config.public_api_url.startswith("https://"), httponly=True, samesite="lax")
         return response
     chosen = listed[0] if provider is None else next((usable for usable in listed if usable.key == provider), None)
     if chosen is None:
@@ -318,8 +319,8 @@ DEVICE_COOKIE = "crucible_device"
 SIGN_IN_FAILED = "Sign-in failed. Check your details, or try again in a few minutes."
 
 
-def _password_path() -> str:
-    return f"{get_api_root_path()}/oauth/password"
+def _sign_in_path() -> str:
+    return f"{get_api_root_path()}/oauth/sign-in"
 
 
 def _origin(uri: str) -> str:
@@ -351,26 +352,28 @@ def _refusal_page(request: Request, transaction: LoginTransaction, provider: Oid
     }, 403)
 
 
-def _other_methods(transaction: LoginTransaction, max_age: int | None, address: str | None) -> list[dict]:
-    """The providers a person can choose in place of the password, each restarting this sign-in at
-    the authorization endpoint with the client's own request."""
-    request = _client_request(transaction, max_age)
-    return [
-        {"display_name": provider.display_name, "is_orcid": provider.is_orcid, "logo_uri": provider.logo_uri, "href": f"{public_api_url()}/oauth/authorize?{urlencode({**request, 'provider': provider.key})}"}
-        for provider in usable_providers(address, max_age=max_age)
-    ]
-
-
-def _password_page(request: Request, *, state: str = "", username: str = "", problem: str | None = None, expired: bool = False, transaction: LoginTransaction | None = None, max_age: int | None = None, status: int = 200) -> Response:
-    """The form posts to itself, then the answer redirects to the client, so form-action names both."""
+def _sign_in_page(request: Request, engine, *, state: str = "", username: str = "", problem: str | None = None, expired: bool = False, transaction: LoginTransaction | None = None, max_age: int | None = None, status: int = 200) -> Response:
+    """The one sign-in page: the password form where passwords can be used, and the providers, each
+    restarting this sign-in at the authorization endpoint with the client's own request. For a named
+    person, only their own logins. The form posts to itself, then the answer redirects to the client,
+    so form-action names both."""
     from app.auth.password_registration import registration_open
 
-    callback_uri = transaction.callback_uri if transaction is not None else None
-    targets = "'self'" + (f" {_origin(callback_uri)}" if callback_uri else "")
-    return page(request, "password_form.html", {
-        "state": state, "username": username, "problem": problem, "expired": expired,
-        "can_register": registration_open(), "max_age": max_age, "methods": _other_methods(transaction, max_age, client_address(request)) if transaction is not None else [],
-    }, status, form_action=targets, scripts=True)
+    if transaction is None:
+        return page(request, "sign_in.html", {"expired": True}, status, scripts=True)
+    account = _account_logins(engine, transaction.required_user)
+    listed, form = _offered(client_address(request), max_age, account)
+    restart = _client_request(transaction, max_age)
+    methods = [
+        {"display_name": provider.display_name, "is_orcid": provider.is_orcid, "logo_uri": provider.logo_uri, "href": f"{public_api_url()}/oauth/authorize?{urlencode({**restart, 'provider': provider.key})}"}
+        for provider in listed
+    ]
+    targets = f"'self' {_origin(transaction.callback_uri)}"
+    return page(request, "sign_in.html", {
+        "state": state, "username": username, "problem": problem, "form": form, "methods": methods, "max_age": max_age,
+        "can_register": transaction.required_user is None and registration_open() and passwords_usable(client_address(request)),
+        "cancel": error_destination(transaction.callback_uri, transaction.hub_state, "access_denied"),
+    }, status if form or methods else 403, form_action=targets, scripts=True)
 
 
 def _password_holder(engine, username: str) -> tuple[int, str, bool] | None:
@@ -403,20 +406,17 @@ def _not_on_this_network(request: Request) -> Response | None:
     return page(request, "device_done.html", {"heading": "Passwords cannot be used here", "message": "Password sign-in works only from this organization's trusted networks. Sign in another way, or connect to a trusted network first."}, 403)
 
 
-@password_router.get("/password", response_class=HTMLResponse, responses={400: {"description": "Unknown, used or expired sign-in", "content": {"text/html": {}}}, 404: {"description": "Passwords are off"}})
-def password_form(request: Request, state: str = Query(min_length=1, max_length=128), max_age: int | None = Query(default=None, ge=0, le=86400), engine=Depends(get_engine)) -> Response:
-    """The password form for a sign-in started at /oauth/authorize, with the listed providers offered below it."""
-    _require_passwords()
-    if (refused := _not_on_this_network(request)) is not None:
-        return refused
+@password_router.get("/sign-in", response_class=HTMLResponse, responses={400: {"description": "Unknown, used or expired sign-in", "content": {"text/html": {}}}, 403: {"description": "None of the named person's logins can be used here", "content": {"text/html": {}}}})
+def sign_in_page(request: Request, state: str = Query(min_length=1, max_length=128), max_age: int | None = Query(default=None, ge=0, le=86400), engine=Depends(get_engine)) -> Response:
+    """The sign-in page for a sign-in started at /oauth/authorize."""
     try:
         transaction = peek_login(engine, state, request.cookies.get(login_cookie_name(state)))
     except InvalidLoginRequest:
-        return _password_page(request, expired=True, status=400)
-    return _password_page(request, state=state, transaction=transaction, max_age=max_age)
+        return _sign_in_page(request, engine, expired=True, status=400)
+    return _sign_in_page(request, engine, state=state, transaction=transaction, max_age=max_age)
 
 
-@password_router.post("/password", response_class=RedirectResponse, status_code=303, responses={
+@password_router.post("/sign-in", response_class=RedirectResponse, status_code=303, responses={
     303: {"description": "Back to the client with code, state and iss"}, 400: {"description": "Unknown, used or expired sign-in", "content": {"text/html": {}}},
     401: {"description": "Sign-in failed; the same answer for every reason", "content": {"text/html": {}}}, 403: {"description": "The account waits for approval, or passwords cannot be used from this network", "content": {"text/html": {}}}, 404: {"description": "Passwords are off"},
 })
@@ -439,7 +439,7 @@ async def password_sign_in(
     try:
         transaction = await run_in_threadpool(peek_login, engine, state, browser_secret)
     except InvalidLoginRequest:
-        return _password_page(request, expired=True, status=400)
+        return await run_in_threadpool(lambda: _sign_in_page(request, engine, expired=True, status=400))
     holder = await run_in_threadpool(_password_holder, engine, username)
     user_id = holder[0] if holder else None
     device = await run_in_threadpool(read_device_cookie, request.cookies.get(DEVICE_COOKIE), user_id) if user_id is not None else None
@@ -448,7 +448,7 @@ async def password_sign_in(
     except HashBusy:
         valid = False
     if not valid:
-        return _password_page(request, state=state, username=username.strip(), problem=SIGN_IN_FAILED, transaction=transaction, max_age=max_age, status=401)
+        return await run_in_threadpool(lambda: _sign_in_page(request, engine, state=state, username=username.strip(), problem=SIGN_IN_FAILED, transaction=transaction, max_age=max_age, status=401))
     _, unique_id, pending = holder
     if pending:
         await run_in_threadpool(consume_login, engine, state, browser_secret)
@@ -460,13 +460,13 @@ async def password_sign_in(
         try:
             destination = await run_in_threadpool(create_local_code, engine, state, browser_secret, user_id)
         except InvalidLoginRequest:
-            return _password_page(request, expired=True, status=400)
+            return await run_in_threadpool(lambda: _sign_in_page(request, engine, expired=True, status=400))
         response = _deliver(request, transaction.client_id, destination, transaction.callback_uri, transaction.hub_state, status=303)
     secure = request.url.scheme == "https" or public_api_url().startswith("https://")
     changed = await run_in_threadpool(_password_changed_at, engine, user_id)
     device_cookie = await run_in_threadpool(issue_device_cookie, user_id, changed)
-    response.set_cookie(DEVICE_COOKIE, device_cookie, max_age=get_settings().auth.device_cookie_days * 86400, path=_password_path(), secure=secure, httponly=True, samesite="lax")
-    response.delete_cookie(login_cookie_name(state), path=_password_path())
+    response.set_cookie(DEVICE_COOKIE, device_cookie, max_age=get_settings().auth.device_cookie_days * 86400, path=_sign_in_path(), secure=secure, httponly=True, samesite="lax")
+    response.delete_cookie(login_cookie_name(state), path=_sign_in_path())
     return response
 
 

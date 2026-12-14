@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- Move any reverse-proxy rule written for `/oauth/password` to `/oauth/sign-in`.
+
+### Changed
+
+- `/oauth/authorize` sends the browser to one sign-in page, `/oauth/sign-in`, with the password form where passwords can be used and the identity providers.
+- With `required_user`, the sign-in page offers only that account's own logins, and the password form only if it has a password.
+
+### Removed
+
+- `GET` and `POST /oauth/password`.
+
 ### Changed
 
 - A provider sign-in that finds no account, a disabled account or a refused login shows the reason on an API page instead of returning `access_denied`.

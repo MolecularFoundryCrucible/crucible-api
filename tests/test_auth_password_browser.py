@@ -108,7 +108,7 @@ def test_a_real_browser_reaches_a_client_on_another_origin_after_the_form(server
             violations = []
             page.on("console", lambda message: violations.append(message.text) if "form-action" in message.text else None)
             page.goto(f"{api_url}/oauth/authorize?{urlencode(params)}")
-            assert urlparse(page.url).path == "/oauth/password"
+            assert urlparse(page.url).path == "/oauth/sign-in"
             page.fill('input[name="username"]', "ada.lovelace")
             page.fill('input[name="password"]', RIGHT)
             page.check("#show-password")

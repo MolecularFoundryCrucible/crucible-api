@@ -76,12 +76,12 @@ def start(client, **extra):
     started = client.get("/oauth/authorize", params=params, follow_redirects=False)
     assert started.status_code == 302, started.text
     location = urlparse(started.headers["location"])
-    assert location.path == "/oauth/password"
+    assert location.path == "/oauth/sign-in"
     return parse_qs(location.query)["state"][0]
 
 
 def submit(client, state, username="ada.lovelace", password=RIGHT):
-    return client.post("/oauth/password", data={"username": username, "password": password, "state": state}, follow_redirects=False)
+    return client.post("/oauth/sign-in", data={"username": username, "password": password, "state": state}, follow_redirects=False)
 
 
 def answer(response):
@@ -93,7 +93,7 @@ def answer(response):
 def test_password_sign_in_returns_a_code_that_gives_a_recent_session(client, db_engine):
     person(db_engine)
     state = start(client)
-    form = client.get("/oauth/password", params={"state": state})
+    form = client.get("/oauth/sign-in", params={"state": state})
     assert form.status_code == 200 and 'autocomplete="current-password"' in form.text and 'autocomplete="username"' in form.text
     result = answer(submit(client, state))
     assert (result["state"], result["iss"]) == ("client-state-123456789", API_URL)
@@ -111,9 +111,9 @@ def test_the_password_form_comes_first_and_offers_the_providers_below(client, db
     started = client.get("/oauth/authorize", params={"response_type": "code", "client_id": "crucible-hub", "redirect_uri": CALLBACK, "state": "client-state-123456789", "code_challenge": CHALLENGE, "code_challenge_method": "S256", "max_age": 0}, follow_redirects=False)
     assert started.status_code == 302, started.text
     location = urlparse(started.headers["location"])
-    assert location.path == "/oauth/password" and parse_qs(location.query)["max_age"] == ["0"]
+    assert location.path == "/oauth/sign-in" and parse_qs(location.query)["max_age"] == ["0"]
     state = parse_qs(location.query)["state"][0]
-    for page in (client.get("/oauth/password", params={"state": state, "max_age": 0}), client.post("/oauth/password", data={"username": "ada.lovelace", "password": "not the right one, but long", "state": state, "max_age": 0})):
+    for page in (client.get("/oauth/sign-in", params={"state": state, "max_age": 0}), client.post("/oauth/sign-in", data={"username": "ada.lovelace", "password": "not the right one, but long", "state": state, "max_age": 0})):
         assert 'autocomplete="current-password"' in page.text and "Sign in with ORCID" in page.text and 'name="max_age" value="0"' in page.text
         link = urlparse(re.search(r'href="([^"]+provider=orcid[^"]*)"', page.text).group(1).replace("&amp;", "&"))
         assert f"{link.scheme}://{link.netloc}{link.path}" == f"{API_URL}/oauth/authorize"
@@ -121,7 +121,7 @@ def test_the_password_form_comes_first_and_offers_the_providers_below(client, db
             "response_type": "code", "client_id": "crucible-hub", "redirect_uri": CALLBACK, "state": "client-state-123456789",
             "code_challenge": CHALLENGE, "code_challenge_method": "S256", "max_age": "0", "provider": "orcid",
         }
-    assert "Sign in with ORCID" not in client.get("/oauth/password", params={"state": "unknown"}).text
+    assert "Sign in with ORCID" not in client.get("/oauth/sign-in", params={"state": "unknown"}).text
 
 
 def test_a_named_provider_still_skips_the_password_form(client, orcid_provider_settings, monkeypatch):
@@ -131,7 +131,7 @@ def test_a_named_provider_still_skips_the_password_form(client, orcid_provider_s
         raise routes.ProviderUnavailable
     monkeypatch.setattr(routes, "new_code_verifier", unreachable)
     named = client.get("/oauth/authorize", params={"response_type": "code", "client_id": "crucible-hub", "redirect_uri": CALLBACK, "state": "client-state-123456789", "code_challenge": CHALLENGE, "code_challenge_method": "S256", "provider": "orcid"}, follow_redirects=False)
-    assert named.status_code == 302 and "/oauth/password" not in named.headers["location"]
+    assert named.status_code == 302 and "/oauth/sign-in" not in named.headers["location"]
 
 
 @pytest.mark.parametrize("case", ["unknown user", "wrong password", "delayed", "locked", "disabled", "no password set", "service account"])
@@ -187,8 +187,8 @@ def test_marker_password_in_no_log_or_response(client, db_engine, caplog):
     with caplog.at_level(logging.DEBUG):
         state = start(client)
         responses = [submit(client, state, "ada.lovelace", MARKER), submit(client, state, "nobody", MARKER)]
-        responses.append(client.post("/oauth/password", data={"username": "ada.lovelace", "password": MARKER * 40, "state": state}))
-        responses.append(client.post("/oauth/password", data={"password": MARKER}))
+        responses.append(client.post("/oauth/sign-in", data={"username": "ada.lovelace", "password": MARKER * 40, "state": state}))
+        responses.append(client.post("/oauth/sign-in", data={"password": MARKER}))
     assert all(MARKER not in response.text for response in responses)
     assert MARKER not in caplog.text
 
@@ -227,7 +227,7 @@ def test_post_without_the_browser_cookie_is_refused(client, db_engine):
 def test_get_never_authenticates(client, db_engine):
     person(db_engine)
     state = start(client)
-    page = client.get("/oauth/password", params={"state": state, "username": "ada.lovelace", "password": RIGHT}, follow_redirects=False)
+    page = client.get("/oauth/sign-in", params={"state": state, "username": "ada.lovelace", "password": RIGHT}, follow_redirects=False)
     assert page.status_code == 200 and "location" not in page.headers
 
 
@@ -238,19 +238,26 @@ def test_uppercase_and_spaced_username_finds_account_and_password_never_altered(
     assert submit(client, start(client), "ada.lovelace", RIGHT.upper()).status_code == 401
 
 
-def test_routes_are_404_when_passwords_are_off(client, monkeypatch):
+def test_password_sign_in_is_404_and_the_form_is_gone_when_passwords_are_off(client, monkeypatch):
     state = start(client)
     monkeypatch.setenv("CRUCIBLE_AUTH_PASSWORD_ENABLED", "false")
     config.get_settings.cache_clear()
-    assert client.get("/oauth/password", params={"state": state}).status_code == 404
+    assert 'name="password"' not in client.get("/oauth/sign-in", params={"state": state}).text
     assert submit(client, state).status_code == 404
+
+
+def test_a_named_person_without_a_password_is_not_shown_the_form(client, db_engine):
+    person(db_engine, password=None)
+    state = start(client, required_user="0tmnyhfztdwc1000w2ksp12ada")
+    page = client.get("/oauth/sign-in", params={"state": state})
+    assert page.status_code == 403 and "<h1>No sign-in method available</h1>" in page.text and 'name="password"' not in page.text
 
 
 def test_step_up_with_max_age_shows_the_form_again(client, db_engine):
     person(db_engine)
     answer(submit(client, start(client)))
     state = start(client, max_age="0")
-    assert client.get("/oauth/password", params={"state": state}).status_code == 200
+    assert client.get("/oauth/sign-in", params={"state": state}).status_code == 200
 
 
 def test_device_cookie_set_on_success_and_used_next_time(client, db_engine):
@@ -258,12 +265,12 @@ def test_device_cookie_set_on_success_and_used_next_time(client, db_engine):
     response = submit(client, start(client))
     answer(response)
     cookie = [header for header in response.headers.get_list("set-cookie") if header.startswith("crucible_device=")]
-    assert cookie and "HttpOnly" in cookie[0] and "Path=/oauth/password" in cookie[0]
+    assert cookie and "HttpOnly" in cookie[0] and "Path=/oauth/sign-in" in cookie[0]
 
 
 def test_form_allows_paste_and_its_script_runs_under_the_csp(client):
     state = start(client)
-    form = client.get("/oauth/password", params={"state": state})
+    form = client.get("/oauth/sign-in", params={"state": state})
     csp = form.headers["content-security-policy"]
     script_nonce = re.search(r"script-src 'nonce-([^']+)'", csp).group(1)
     assert f'<script nonce="{script_nonce}">' in form.text

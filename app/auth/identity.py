@@ -1,13 +1,30 @@
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import TypeVar
 
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.config import get_settings
-from app.tables import User, UserIdentity
+from app.tables import LocalCredential, User, UserIdentity
 
 T = TypeVar("T")
+
+
+@dataclass(frozen=True)
+class AccountLogins:
+    issuers: frozenset[str]
+    password: bool
+
+
+def account_logins(session: Session, unique_id: str) -> AccountLogins:
+    """What the named account can sign in with: its providers' issuers and whether it has a password.
+    Nothing for an unknown, disabled or service account."""
+    user = session.exec(select(User).where(User.unique_id == unique_id)).first()
+    if user is None or user.disabled_at is not None or user.is_service_account:
+        return AccountLogins(frozenset(), False)
+    issuers = session.exec(select(UserIdentity.issuer).where(UserIdentity.user_id == user.id)).all()
+    return AccountLogins(frozenset(issuers), session.get(LocalCredential, user.id) is not None)
 
 
 class IdentityTaken(ValueError):

@@ -4,7 +4,7 @@ import pytest
 from fastapi import HTTPException
 from sqlmodel import Session, select
 
-from app.tables import Instrument, Resource, UploadSession, User
+from app.tables import UserIdentity, Instrument, Resource, UploadSession, User
 from app.services.files import multipart
 from app.auth.permissions import PlatformRole, Principal
 
@@ -17,6 +17,7 @@ def _seed(db_engine):
         user = User(unique_id=OLD, first_name="Ada", last_name="L", email=None, username="ada")
         session.add(user)
         session.flush()
+        session.add(UserIdentity(user_id=user.id, issuer="https://orcid.org", subject=OLD))
         session.add_all([
             Instrument(unique_id="inst-owned", instrument_id="owned", instrument_name="Owned", owner=OLD, owner_user_id=user.id, location="A"),
             Instrument(unique_id="inst-unmatched", instrument_id="unmatched", instrument_name="Unmatched", owner="Foundry", location="B"),
@@ -35,15 +36,15 @@ def test_instrument_owner_follows_the_person_and_unmatched_owners_show_none(clie
     _seed(db_engine)
     auth_as("viewer", platform_role=PlatformRole.ADMIN)
     items = {item["unique_id"]: item for item in client.get("/instruments", params={"status": "active", "include_owner": "true"}).json()["items"]}
-    assert (items["inst-owned"]["owner_orcid"], items["inst-owned"]["owner"]["unique_id"]) == (NEW, NEW)
+    assert (items["inst-owned"]["owner_orcid"], items["inst-owned"]["owner"]["unique_id"]) == (OLD, NEW)
     assert (items["inst-unmatched"]["owner_orcid"], items["inst-unmatched"]["owner"]) == (None, None)
-    assert client.get("/resources/inst-owned").json()["owner_orcid"] == NEW
+    assert client.get("/resources/inst-owned").json()["owner_orcid"] == OLD
     owned = client.get("/instruments", params={"owner_id": NEW}).json()["items"]
     assert [item["unique_id"] for item in owned] == ["inst-owned"]
-    assert client.get("/instruments", params={"owner_id": OLD}).json()["items"] == []
+    assert [item["unique_id"] for item in client.get("/instruments", params={"owner_id": OLD}).json()["items"]] == ["inst-owned"]
     assert client.get("/instruments", params={"owner": "Foundry"}).json()["items"] == []
     without_owner = client.get("/instruments", params={"include_owner": "false"}).json()["items"]
-    assert {item["unique_id"]: (item["owner_orcid"], item["owner"]) for item in without_owner}["inst-owned"] == (NEW, None)
+    assert {item["unique_id"]: (item["owner_orcid"], item["owner"]) for item in without_owner}["inst-owned"] == (OLD, None)
 
 
 def test_upload_session_owner_check_uses_the_internal_id(db_engine):

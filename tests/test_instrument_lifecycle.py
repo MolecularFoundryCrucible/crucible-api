@@ -47,7 +47,6 @@ class TestCreateInstrument:
         resp = client.post("/instruments", json=INSTRUMENT_PAYLOAD)
         assert resp.status_code == 200, resp.text
         mfid = resp.json()["unique_id"]
-        assert resp.json()["owner_orcid"] == "admin-1"
         assert resp.json()["owner"]["unique_id"] == "admin-1"
         assert resp.json()["capabilities"] == {
             "can_edit": True,
@@ -101,7 +100,6 @@ class TestCreateInstrument:
         auth_as("0000-0001", groups=[("0000-0001", owner_group_id, Role.OWNER)])
         resp = client.post("/instruments", json=INSTRUMENT_PAYLOAD)
         assert resp.status_code == 200, resp.text
-        assert resp.json()["owner_orcid"] == "0000-0001"
         assert resp.json()["owner"]["unique_id"] == "0000-0001"
         assert resp.json()["capabilities"]["can_transfer"] is True
 
@@ -128,7 +126,6 @@ class TestCreateInstrument:
         auth_as("admin-3", groups=[], platform_role=PlatformRole.ADMIN)
         resp = client.post("/instruments", json={**INSTRUMENT_PAYLOAD, "owner_orcid": "0000-0004"})
         assert resp.status_code == 200, resp.text
-        assert resp.json()["owner_orcid"] == "0000-0004"
         assert resp.json()["owner"]["unique_id"] == "0000-0004"
 
         with Session(db_engine) as session:

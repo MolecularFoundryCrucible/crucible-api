@@ -45,7 +45,7 @@ from app.utils.sql_utils import offset_page
 
 from app.services.resources.records import write_record, sample_record
 from app.models.query_params import requested_owners
-from app.services.users import owned_by_any, owner_fields, owner_unique_id, owners_of, resolve_create_owner
+from app.services.users import owned_by_any, owner_fields, record_owner_orcid, owners_of, resolve_create_owner
 from app.models.response_schemas import MessageResponse
 from app.services.resources.details import ResourceDetailOptions, load_sample_detail
 from app.services.resources.facets import list_sample_facets
@@ -186,7 +186,7 @@ def update_sample(auth_res: Annotated[Principal, Depends(authorize_user)], sampl
         session.commit()
         session.refresh(sample)
         public = is_public(session, sample.unique_id)
-        background_tasks.add_task(write_record, sample.unique_id, sample_record(sample, ri, public, owner_unique_id(session, sample)), user_unique_id, "update")
+        background_tasks.add_task(write_record, sample.unique_id, sample_record(sample, ri, public, record_owner_orcid(session, sample)), user_unique_id, "update")
         project_references = resolve_project_mfids_to_references([sample.project_mfid], session)
         project_reference = project_references.get(sample.project_mfid)
         return SampleResponse.model_validate({
@@ -271,7 +271,7 @@ def create_sample(auth_res: Annotated[Principal, Depends(authorize_user)], S: Sa
         session.commit()
         session.refresh(sample)
         public = is_public(session, sample.unique_id)
-        background_tasks.add_task(write_record, sample.unique_id, sample_record(sample, ri, public, owner_unique_id(session, sample)), user_unique_id, "create")
+        background_tasks.add_task(write_record, sample.unique_id, sample_record(sample, ri, public, record_owner_orcid(session, sample)), user_unique_id, "create")
         project_references = resolve_project_mfids_to_references([sample.project_mfid], session)
         project_reference = project_references.get(sample.project_mfid)
         return SampleResponse.model_validate({

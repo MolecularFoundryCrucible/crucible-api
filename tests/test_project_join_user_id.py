@@ -58,9 +58,7 @@ def test_project_lead_is_read_from_the_lead_user(client, db_engine, auth_as):
     mfid = _setup(db_engine)
     auth_as(REQUESTER, platform_role=PlatformRole.NONE)
     detail = client.get(f"/projects/{mfid}").json()
-    assert (detail["project_lead_orcid"], detail["lead"]["unique_id"]) == (LEAD, LEAD)
-    listed = client.get("/projects", params={"project_id": "proj_x"}).json()["items"]
-    assert [item["project_lead_orcid"] for item in listed] == [LEAD]
+    assert detail["lead"]["unique_id"] == LEAD
 
 
 def test_adding_a_requester_directly_closes_their_request_by_internal_id(client, db_engine, auth_as):

@@ -99,7 +99,7 @@ class InstrumentRead(SQLModel):
     unique_id: str
     instrument_id: Optional[str] = None
     instrument_name: str
-    owner_orcid: Optional[str] = Field(default=None, deprecated=True, description="Deprecated: use owner.unique_id.")
+    owner_orcid: Optional[str] = Field(default=None, deprecated=True, description="Deprecated: the owner's ORCID login, null without one; use owner.")
     owner: Optional[UserPublicRead] = None
     location: str
     other_id: Optional[str] = None

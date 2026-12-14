@@ -84,7 +84,7 @@ from app.services.resources.instruments import (
 from app.services.resources.links import reject_lineage_cycle, reject_self_link, require_link_create_permissions
 from app.utils.search_utils import NAME_SEARCHES, name_search
 from app.models.query_params import requested_owners
-from app.services.users import owned_by_any, owner_fields, owner_unique_id, owners_of, resolve_create_owner
+from app.services.users import owned_by_any, owner_fields, record_owner_orcid, owners_of, resolve_create_owner
 from app.services.resources.rows import record_resource, assert_mfid_available, touch_resource_modification_time
 from app.services.resources.access import is_public, public_grant_exists, sql_create_resource_acl, create_standard_acls, set_public
 from app.utils.sql_utils import add_or_update, offset_page
@@ -229,7 +229,7 @@ def create_dataset(auth_res: Annotated[Principal, Depends(authorize_user)],
                 instrument.unique_id,
             )
         public = is_public(session, ds.unique_id)
-        background_tasks.add_task(write_record, ds.unique_id, dataset_record(ds, ri, public, owner_unique_id(session, ds)), user_unique_id, "create")
+        background_tasks.add_task(write_record, ds.unique_id, dataset_record(ds, ri, public, record_owner_orcid(session, ds)), user_unique_id, "create")
         project_references = resolve_project_mfids_to_references([ds.project_mfid], session)
         return DatasetResponse.model_validate({
             **ds.model_dump(),
@@ -299,7 +299,7 @@ def update_dataset(auth_res: Annotated[Principal, Depends(authorize_user)], dsid
         session.commit()
         session.refresh(upds)
         public = is_public(session, upds.unique_id)
-        background_tasks.add_task(write_record, upds.unique_id, dataset_record(upds, ri, public, owner_unique_id(session, upds)), user_unique_id, "update")
+        background_tasks.add_task(write_record, upds.unique_id, dataset_record(upds, ri, public, record_owner_orcid(session, upds)), user_unique_id, "update")
         instrument_references = resolve_instrument_mfids_to_references([upds.instrument_mfid], session)
         project_references = resolve_project_mfids_to_references([upds.project_mfid], session)
         instrument_reference = instrument_references.get(upds.instrument_mfid)
@@ -400,7 +400,7 @@ def assign_dataset_instrument(auth_res: Annotated[Principal, Depends(authorize_u
         session.commit()
         session.refresh(ds)
 
-        background_tasks.add_task(write_record, ds.unique_id, dataset_record(ds, ri, is_public(session, ds.unique_id), owner_unique_id(session, ds)),
+        background_tasks.add_task(write_record, ds.unique_id, dataset_record(ds, ri, is_public(session, ds.unique_id), record_owner_orcid(session, ds)),
                                   user_unique_id, "update")
         return DatasetInstrumentRead(
             dataset_mfid=dsid,

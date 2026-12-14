@@ -3,7 +3,7 @@ import time
 from datetime import datetime, timezone
 from urllib.parse import parse_qs, urlparse
 
-import httpx
+import httpx2
 import pytest
 from cachetools import TTLCache
 from joserfc import jwt
@@ -188,17 +188,17 @@ class FakeProvider:
 
     def respond(self, request):
         if self.down:
-            raise httpx.ConnectError("unreachable")
+            raise httpx2.ConnectError("unreachable")
         path = request.url.path
         if path.endswith("/.well-known/openid-configuration"):
             self.discovery_calls += 1
-            return httpx.Response(200, json=self.metadata)
+            return httpx2.Response(200, json=self.metadata)
         if path.endswith("/oauth/jwks"):
-            return httpx.Response(200, json={"keys": [self.key.as_dict(private=False)]})
+            return httpx2.Response(200, json={"keys": [self.key.as_dict(private=False)]})
         if path.endswith("/oauth/token"):
             self.token_requests.append(request)
-            return httpx.Response(200, json={"access_token": "access", "token_type": "bearer", "id_token": self.id_token()})
-        return httpx.Response(404)
+            return httpx2.Response(200, json={"access_token": "access", "token_type": "bearer", "id_token": self.id_token()})
+        return httpx2.Response(404)
 
 
 @pytest.fixture
@@ -209,7 +209,7 @@ def remote(monkeypatch):
         await request.aread()
         return fakes[request.url.host].respond(request)
 
-    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", handle)
     monkeypatch.setenv("OIDC_ORCID_CLIENT_SECRET", "orcid-secret")
     monkeypatch.setenv("OIDC_LAB_CLIENT_SECRET", "lab-secret")
     set_providers(monkeypatch, ORCID_ENTRY, LAB_ENTRY)
@@ -311,7 +311,7 @@ async def test_hs256_signed_with_the_client_secret_is_refused(remote):
 async def test_response_without_an_id_token_is_refused(remote, monkeypatch):
     fake = remote["orcid.org"]
     original = fake.respond
-    monkeypatch.setattr(fake, "respond", lambda request: httpx.Response(200, json={"access_token": "a", "token_type": "bearer"}) if request.url.path.endswith("/oauth/token") else original(request))
+    monkeypatch.setattr(fake, "respond", lambda request: httpx2.Response(200, json={"access_token": "a", "token_type": "bearer"}) if request.url.path.endswith("/oauth/token") else original(request))
     with pytest.raises(providers.TOKEN_FAILURES):
         await providers.verified_identity(provider("orcid"), CALLBACK, "the-code", "the-nonce")
 
@@ -405,7 +405,7 @@ async def test_discovery_address_drops_a_trailing_slash_but_the_issuer_stays_exa
         paths.append(request.url.path)
         return fake.respond(request)
 
-    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", handle)
     monkeypatch.setenv("OIDC_LAB_CLIENT_SECRET", "lab-secret")
     set_providers(monkeypatch, {**LAB_ENTRY, "issuer": issuer})
     await providers.authorization_url(get_settings().auth.providers[0], CALLBACK, "s", "n")

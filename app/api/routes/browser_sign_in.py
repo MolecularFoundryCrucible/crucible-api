@@ -3,7 +3,7 @@ import logging
 from datetime import datetime, timezone
 from urllib.parse import urlencode
 
-import httpx
+import httpx2
 from sqlmodel import Session, select
 from fastapi import APIRouter, Depends, Form, HTTPException, Path, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -156,7 +156,7 @@ async def start_sign_in(request: Request, engine, *, path: str, response_type: s
         code_verifier = await new_code_verifier(chosen)
         provider_state, browser_secret, nonce = await run_in_threadpool(create_login, engine, config, client_id, redirect_uri, state, code_challenge, provider_key=chosen.key, code_verifier=code_verifier, required_user=required_user)
         destination = await authorization_url(chosen, config.provider_callback_uri(chosen), provider_state, nonce, max_age, code_verifier)
-    except (ProviderUnavailable, ConfigurationError, httpx.HTTPError) as error:
+    except (ProviderUnavailable, ConfigurationError, httpx2.HTTPError) as error:
         logger.warning("Hub sign-in could not reach provider %s: %s", chosen.key, type(error).__name__)
         return _client_error(redirect_uri, state, "temporarily_unavailable")
     response = browser_headers(RedirectResponse(destination, status_code=302))
@@ -231,7 +231,7 @@ async def _finish_sign_in(request: Request, engine, served: OidcProvider | None,
         except IssuerMismatch as mismatch:
             logger.warning("Hub sign-in refused, the response did not come from the expected provider: %s", mismatch)
             response = _client_error(transaction.callback_uri, transaction.hub_state, "access_denied")
-        except (ProviderUnavailable, ConfigurationError, httpx.HTTPError) as failure:
+        except (ProviderUnavailable, ConfigurationError, httpx2.HTTPError) as failure:
             logger.warning("Hub sign-in could not reach the provider: %s", type(failure).__name__)
             response = _client_error(transaction.callback_uri, transaction.hub_state, "temporarily_unavailable")
         except TOKEN_FAILURES as failure:
@@ -285,7 +285,7 @@ async def link_start(request: Request, token: str = Query(min_length=1, max_leng
         return _client_error(transaction.callback_uri, transaction.hub_state, "access_denied")
     try:
         destination = await authorization_url(provider, config.provider_callback_uri(provider), provider_state, transaction.nonce, 0, transaction.provider_code_verifier)
-    except (ProviderUnavailable, ConfigurationError, httpx.HTTPError) as error:
+    except (ProviderUnavailable, ConfigurationError, httpx2.HTTPError) as error:
         logger.warning("Linking could not reach provider %s: %s", provider.key, type(error).__name__)
         return _client_error(transaction.callback_uri, transaction.hub_state, "temporarily_unavailable")
     response = browser_headers(RedirectResponse(destination, status_code=302))

@@ -253,7 +253,7 @@ def test_the_token_never_reaches_the_logs(client, auth_as, caplog):
     url = issue(client).json()["url"]
     _, form_token = open_link(client, url)
     submit(client, form_token)
-    server = "\n".join(record.getMessage() for record in caplog.records if record.name != "httpx")
+    server = "\n".join(record.getMessage() for record in caplog.records if record.name != "httpx2")
     assert "password-link" in server and token_of(url) not in server and NEW not in server
 
 

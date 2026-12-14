@@ -73,11 +73,13 @@ class SignInUnavailable(Exception):
 
 class LoginRefused(Exception):
     """The person proved who they are, but no code may be issued. `error` is the RFC 6749 4.1.2.1
-    code the Hub receives."""
+    code the Hub receives; `reason`, when set, is why the sign-in refused the person, for the page
+    that tells them."""
 
-    def __init__(self, error: str):
+    def __init__(self, error: str, reason: str | None = None):
         super().__init__(error)
         self.error = error
+        self.reason = reason
 
 
 @dataclass(frozen=True)
@@ -202,7 +204,7 @@ def create_handoff_code(engine, transaction: LoginTransaction, provider: OidcPro
         retry_after_concurrent_first_write(write)
     except SignInRefused as refused:
         record_refused_sign_in(engine, provider.issuer)
-        raise LoginRefused("login_required" if refused.reason == WRONG_USER else "access_denied") from None
+        raise LoginRefused("login_required" if refused.reason == WRONG_USER else "access_denied", refused.reason) from None
     except ReviewNeeded:
         from app.auth.profile_review import begin_review
 

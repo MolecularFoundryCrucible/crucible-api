@@ -30,6 +30,7 @@
 - A person can link one login per provider; a second is refused as `provider_already_linked`.
 - Removing your own last login that can confirm a recent sign-in is refused as `last_step_up_method`.
 - `POST /account/sync-projects` uses only a production ORCID login.
+- A provider sign-in that finds no account, a disabled account or a refused login shows the reason on an API page instead of returning `access_denied`.
 
 ### Removed
 

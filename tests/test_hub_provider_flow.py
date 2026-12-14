@@ -122,6 +122,12 @@ def hub_answer(response):
     return answer
 
 
+def refused(response, title):
+    assert response.status_code == 403, response.text
+    assert f"<h1>{title}</h1>" in response.text, response.text
+    return response.text
+
+
 def review_address(response):
     assert response.status_code == 303, response.text
     location = urlparse(response.headers["location"])
@@ -370,8 +376,8 @@ def test_orcid_sign_in_creates_an_account_with_an_mfid_after_the_review(client, 
 
 
 def test_non_orcid_login_for_a_stranger_is_denied_and_creates_nothing(client, remote, db_engine):
-    answer = hub_answer(lab_sign_in(client, remote))
-    assert answer == {"error": "access_denied", "state": LOGIN["state"]}
+    page = refused(lab_sign_in(client, remote), "No Crucible account for this login")
+    assert "Sign in another way" in page and f'href="{HUB_CALLBACK}?error=access_denied' in page
     assert people(db_engine) == []
     assert issued_codes(db_engine) == []
 
@@ -382,8 +388,8 @@ def test_required_claims_admit_only_a_matching_id_token(client, remote, db_engin
     link(db_engine, LAB_ISSUER, "lab-user")
     query = start(client, remote, "lab")
     remote["login.example.org"].claims = {"nonce": query["nonce"][0], "sub": "lab-user", **claims}
-    answer = hub_answer(finish(client, "/oauth/callback/lab", query))
-    assert ("code" in answer, answer.get("error")) == ((True, None) if admitted else (False, "access_denied"))
+    answer = finish(client, "/oauth/callback/lab", query)
+    assert "code" in hub_answer(answer) if admitted else refused(answer, "You can't sign in with this login")
     with Session(db_engine) as session:
         assert session.exec(select(AuthEvent.event)).all() == (["sign_in"] if admitted else ["provider_refused"])
 
@@ -397,19 +403,25 @@ def test_linked_person_with_an_mfid_can_finish(client, remote, db_engine):
 
 def test_same_subject_at_another_issuer_stays_separate(client, remote, db_engine):
     link(db_engine, "https://elsewhere.example", "lab-user")
-    assert hub_answer(lab_sign_in(client, remote))["error"] == "access_denied"
+    refused(lab_sign_in(client, remote), "No Crucible account for this login")
 
 
 def test_orcid_shaped_subject_from_another_provider_gets_no_orcid_treatment(client, remote, db_engine):
     with Session(db_engine) as session, session.begin():
         session.add(User(unique_id=ORCID, first_name="Real", last_name="Researcher"))
-    assert hub_answer(lab_sign_in(client, remote, subject=ORCID))["error"] == "access_denied"
+    refused(lab_sign_in(client, remote, subject=ORCID), "No Crucible account for this login")
     assert issued_codes(db_engine) == []
 
 
 def test_linked_service_account_is_refused(client, remote, db_engine):
     link(db_engine, LAB_ISSUER, "lab-user", is_service_account=True)
-    assert hub_answer(lab_sign_in(client, remote))["error"] == "access_denied"
+    refused(lab_sign_in(client, remote), "You can't sign in with this login")
+
+
+def test_disabled_person_is_told_and_offered_no_other_way(client, remote, db_engine):
+    link(db_engine, LAB_ISSUER, "lab-user", disabled_at=datetime.now(timezone.utc))
+    page = refused(lab_sign_in(client, remote), "This account is disabled")
+    assert "Contact an administrator." in page and "Sign in another way" not in page
 
 
 def test_required_user_match_issues_a_code(client, remote, db_engine):

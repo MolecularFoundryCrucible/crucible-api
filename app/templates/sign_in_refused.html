@@ -1,0 +1,15 @@
+{% extends "sign_in_base.html" %}
+{% block title %}{% if reason == "not_linked" %}No Crucible account for this login{% elif reason == "disabled" %}This account is disabled{% else %}You can't sign in with this login{% endif %}{% endblock %}
+{% block content %}
+{% include "login_row.html" %}
+    {% if reason == "disabled" %}<p>Contact an administrator.</p>{% endif %}
+    <div class="actions">
+      {% if again %}<a class="button primary" href="{{ again }}">Sign in another way</a>{% endif %}
+      <a class="button" href="{{ cancel }}">{% if again %}Cancel{% else %}Close{% endif %}</a>
+    </div>
+    {% if register %}
+    <div class="foot">
+      <p>No account? <a href="{{ register }}">Request one</a></p>
+    </div>
+    {% endif %}
+{% endblock %}

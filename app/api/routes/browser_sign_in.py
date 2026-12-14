@@ -31,7 +31,7 @@ from app.models.identities import IdentityRead, LinkCode
 from app.auth.tokens import InvalidGrant
 from app.auth.password_registration import PAUSED, TRY_LATER, RegistrationRefused
 from app.auth.profile_review import ReviewStarted, cancel_review, finish_review, open_review
-from app.auth.sign_in import SignInRefused, WRONG_USER
+from app.auth.sign_in import DISABLED, NOT_LINKED, SignInRefused, WRONG_USER
 
 
 callback_router = APIRouter(prefix="/oauth/callback", tags=["auth"])
@@ -219,12 +219,15 @@ async def _finish_sign_in(request: Request, engine, served: OidcProvider | None,
         except RegistrationRefused as refused:
             response = page(request, "device_done.html", {"heading": PAUSED, "message": TRY_LATER}, refused.problem.status)
         except LoginRefused as refused:
-            logger.warning("Hub sign-in refused: %s", refused.error)
-            response = _client_error(transaction.callback_uri, transaction.hub_state, refused.error)
+            logger.warning("Hub sign-in refused: %s", refused.reason or refused.error)
+            if refused.reason in (None, WRONG_USER):
+                response = _client_error(transaction.callback_uri, transaction.hub_state, refused.error)
+            else:
+                response = _refusal_page(request, transaction, provider, identity.label, refused.reason)
         except ClaimRefused as refused:
             logger.warning("Hub sign-in refused, the ID token does not carry the required %s", refused)
             await run_in_threadpool(record_refused_sign_in, engine, provider.issuer)
-            response = _client_error(transaction.callback_uri, transaction.hub_state, "access_denied")
+            response = _refusal_page(request, transaction, provider, None, "claims")
         except IssuerMismatch as mismatch:
             logger.warning("Hub sign-in refused, the response did not come from the expected provider: %s", mismatch)
             response = _client_error(transaction.callback_uri, transaction.hub_state, "access_denied")
@@ -326,13 +329,32 @@ def _origin(uri: str) -> str:
     return f"{parts.scheme}://{parts.netloc}"
 
 
-def _other_methods(transaction: LoginTransaction, max_age: int | None, address: str | None) -> list[dict]:
-    """The providers a person can choose in place of the password, each restarting this sign-in at
-    the authorization endpoint with the client's own request."""
-    request = {
+def _client_request(transaction: LoginTransaction, max_age: int | None) -> dict:
+    """The client's own authorization request, to restart this sign-in with."""
+    return {
         "response_type": "code", "client_id": transaction.client_id, "redirect_uri": transaction.callback_uri, "state": transaction.hub_state,
         "code_challenge": transaction.code_challenge, "code_challenge_method": "S256",
     } | ({"max_age": max_age} if max_age is not None else {}) | ({"required_user": transaction.required_user} if transaction.required_user else {})
+
+
+def _refusal_page(request: Request, transaction: LoginTransaction, provider: OidcProvider, label: str | None, reason: str) -> Response:
+    """Why a provider sign-in did not let the person in. Shown only after the provider proved who
+    they are. A recent sign-in for a named person (required_user) is not restarted here, since the
+    restart would drop its max_age."""
+    from app.auth.password_registration import registration_open
+
+    again = None if transaction.required_user or reason == DISABLED else f"{public_api_url()}/oauth/authorize?{urlencode(_client_request(transaction, None))}"
+    return page(request, "sign_in_refused.html", {
+        "reason": reason, "again": again, "cancel": error_destination(transaction.callback_uri, transaction.hub_state, "access_denied"),
+        "register": f"{public_api_url()}/oauth/register" if reason == NOT_LINKED and registration_open() and passwords_usable(client_address(request)) else None,
+        "login": {"provider_name": provider.display_name, "is_orcid": provider.is_orcid, "logo_uri": provider.logo_uri, "label": label},
+    }, 403)
+
+
+def _other_methods(transaction: LoginTransaction, max_age: int | None, address: str | None) -> list[dict]:
+    """The providers a person can choose in place of the password, each restarting this sign-in at
+    the authorization endpoint with the client's own request."""
+    request = _client_request(transaction, max_age)
     return [
         {"display_name": provider.display_name, "is_orcid": provider.is_orcid, "logo_uri": provider.logo_uri, "href": f"{public_api_url()}/oauth/authorize?{urlencode({**request, 'provider': provider.key})}"}
         for provider in usable_providers(address, max_age=max_age)

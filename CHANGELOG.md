@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Providers take `icon`, a mark the API ships (`orcid` or `berkeley-lab`), shown on sign-in pages and returned by `GET /auth/methods`.
+
 ### Upgrade notes
 
 - If `CRUCIBLE_AUTH_IDENTITY_LOOKUP` is `false`, run `python -m app.cli identity backfill --issuer https://orcid.org --commit` before upgrading.

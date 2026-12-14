@@ -1,5 +1,7 @@
 """The HTML pages the API shows a browser during sign-in, device approval and password links."""
+import base64
 import secrets
+from functools import cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -11,6 +13,14 @@ from itsdangerous import BadData, URLSafeTimedSerializer
 from app.config import get_secret, get_settings
 
 templates = Jinja2Templates(directory=Path(__file__).resolve().parents[1] / "templates")
+_MARK_FILES = {"orcid": "orcid_id.svg", "berkeley-lab": "berkeley_lab.svg"}
+
+
+@cache
+def mark_uri(mark: str) -> str:
+    """A shipped mark as a data: URI, for clients that draw provider icons themselves."""
+    svg = (Path(templates.env.loader.searchpath[0]) / "marks" / _MARK_FILES[mark]).read_bytes()
+    return "data:image/svg+xml;base64," + base64.b64encode(svg).decode()
 
 
 def browser_headers(response: Response) -> Response:

@@ -12,6 +12,7 @@ def list_sign_in_methods(request: Request):
     sign-in routes; empty when sign-in is off. Methods limited to trusted networks are left out elsewhere.
     With passwords usable, the last entry is `password`, which carries `registration_url` while people
     can ask for an account."""
+    from app.api.browser_pages import mark_uri
     from app.auth.clients import sign_in_enabled
     from app.auth.networks import passwords_usable, usable_providers
     from app.auth.throttle import client_address
@@ -21,7 +22,7 @@ def list_sign_in_methods(request: Request):
     if not sign_in_enabled():
         return []
     address = client_address(request)
-    methods = [AuthMethodRead(key=provider.key, display_name=provider.display_name, is_orcid=provider.is_orcid, logo_uri=provider.logo_uri) for provider in usable_providers(address)]
+    methods = [AuthMethodRead(key=provider.key, display_name=provider.display_name, is_orcid=provider.is_orcid, logo_uri=provider.logo_uri or (mark_uri(provider.icon) if provider.icon else None)) for provider in usable_providers(address)]
     if passwords_usable(address):
         registration_url = None
         if registration_open():

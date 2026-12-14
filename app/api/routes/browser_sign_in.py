@@ -352,7 +352,7 @@ def _refusal_page(request: Request, transaction: LoginTransaction, provider: Oid
     }, 403)
 
 
-def _sign_in_page(request: Request, engine, *, state: str = "", username: str = "", problem: str | None = None, expired: bool = False, transaction: LoginTransaction | None = None, max_age: int | None = None, status: int = 200) -> Response:
+def _sign_in_page(request: Request, engine, *, state: str = "", username: str = "", problem: str | None = None, transaction: LoginTransaction | None = None, max_age: int | None = None, status: int = 200) -> Response:
     """The one sign-in page: the password form where passwords can be used, and the providers, each
     restarting this sign-in at the authorization endpoint with the client's own request. For a named
     person, only their own logins. The form posts to itself, then the answer redirects to the client,
@@ -360,7 +360,7 @@ def _sign_in_page(request: Request, engine, *, state: str = "", username: str = 
     from app.auth.password_registration import registration_open
 
     if transaction is None:
-        return page(request, "sign_in.html", {"expired": True}, status, scripts=True)
+        return page(request, "sign_in.html", {"expired": True}, status)
     account = _account_logins(engine, transaction.required_user)
     listed, form = _offered(client_address(request), max_age, account)
     restart = _client_request(transaction, max_age)
@@ -373,7 +373,7 @@ def _sign_in_page(request: Request, engine, *, state: str = "", username: str = 
         "state": state, "username": username, "problem": problem, "form": form, "methods": methods, "max_age": max_age,
         "can_register": transaction.required_user is None and registration_open() and passwords_usable(client_address(request)),
         "cancel": error_destination(transaction.callback_uri, transaction.hub_state, "access_denied"),
-    }, status if form or methods else 403, form_action=targets, scripts=True)
+    }, status if form or methods else 403, form_action=targets, scripts=form)
 
 
 def _password_holder(engine, username: str) -> tuple[int, str, bool] | None:
@@ -412,7 +412,7 @@ def sign_in_page(request: Request, state: str = Query(min_length=1, max_length=1
     try:
         transaction = peek_login(engine, state, request.cookies.get(login_cookie_name(state)))
     except InvalidLoginRequest:
-        return _sign_in_page(request, engine, expired=True, status=400)
+        return _sign_in_page(request, engine, status=400)
     return _sign_in_page(request, engine, state=state, transaction=transaction, max_age=max_age)
 
 
@@ -439,7 +439,7 @@ async def password_sign_in(
     try:
         transaction = await run_in_threadpool(peek_login, engine, state, browser_secret)
     except InvalidLoginRequest:
-        return await run_in_threadpool(lambda: _sign_in_page(request, engine, expired=True, status=400))
+        return await run_in_threadpool(lambda: _sign_in_page(request, engine, status=400))
     holder = await run_in_threadpool(_password_holder, engine, username)
     user_id = holder[0] if holder else None
     device = await run_in_threadpool(read_device_cookie, request.cookies.get(DEVICE_COOKIE), user_id) if user_id is not None else None
@@ -460,7 +460,7 @@ async def password_sign_in(
         try:
             destination = await run_in_threadpool(create_local_code, engine, state, browser_secret, user_id)
         except InvalidLoginRequest:
-            return await run_in_threadpool(lambda: _sign_in_page(request, engine, expired=True, status=400))
+            return await run_in_threadpool(lambda: _sign_in_page(request, engine, status=400))
         response = _deliver(request, transaction.client_id, destination, transaction.callback_uri, transaction.hub_state, status=303)
     secure = request.url.scheme == "https" or public_api_url().startswith("https://")
     changed = await run_in_threadpool(_password_changed_at, engine, user_id)

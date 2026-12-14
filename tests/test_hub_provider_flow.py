@@ -279,16 +279,18 @@ def test_a_named_person_is_offered_only_their_own_logins(client, db_engine):
     unique_id = account(db_engine, (LAB_ISSUER, "lab-user"))
     started = client.get("/oauth/authorize", params={**LOGIN, "required_user": unique_id}, follow_redirects=False)
     assert urlparse(started.headers["location"]).hostname == "login.example.org"
+    other = client.get("/oauth/authorize", params={**LOGIN, "required_user": unique_id, "provider": "orcid"}, follow_redirects=False)
+    assert parse_qs(urlparse(other.headers["location"]).query)["error"] == ["access_denied"]
 
 
-def test_chooser_gives_each_method_its_own_state(client, remote):
+def test_each_method_gets_its_own_state(client, remote):
     orcid = start(client, remote, "orcid")
     lab = start(client, remote, "lab")
     assert orcid["state"] != lab["state"]
     assert orcid["nonce"] != lab["nonce"]
 
 
-def test_chooser_with_max_age_zero_forces_fresh_sign_in_for_each_method(client, remote):
+def test_max_age_zero_forces_fresh_sign_in_for_each_method(client, remote):
     for key in ("orcid", "lab"):
         query = start(client, remote, key, max_age="0")
         assert query["max_age"] == ["0"] and query["prompt"] == ["login"]

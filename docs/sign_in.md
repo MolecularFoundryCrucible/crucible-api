@@ -62,7 +62,7 @@ When authentication fails after a valid authorization request, the browser retur
 
 | `error` | Meaning |
 |---|---|
-| `access_denied` | The user declined, the identity is not linked to an account, or the method cannot be used from the user's network |
+| `access_denied` | The user declined, the identity is not linked to an account, the method cannot be used from the user's network, or `required_user` has no login with that method |
 | `login_required` | A user other than `required_user` signed in |
 | `temporarily_unavailable` | The identity provider is unreachable; retry later |
 | `server_error` | The identity provider's response failed verification |

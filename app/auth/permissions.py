@@ -1,7 +1,7 @@
 """Pure permission model — no database, no HTTP, no FastAPI.
 
 Everything here is a plain value or a function over plain values, which is what
-makes the combinatorial matrix in tests/test_permissions.py cheap to run
+makes the combinatorial matrix in tests/access/test_permissions.py cheap to run
 exhaustively. The fetch-and-raise layer lives in app.auth.authorization.
 
 Design reference: docs/permissions.md

@@ -238,8 +238,14 @@ class ApiSettings(SettingsGroup):
         return value
 
 
+_PROTOCOL_PARAMS = frozenset({
+    "client_id", "redirect_uri", "response_type", "response_mode", "scope", "state", "nonce",
+    "code_challenge", "code_challenge_method", "max_age", "request", "request_uri",
+})
+
+
 class OidcProvider(BaseModel):
-    """One entry of CRUCIBLE_AUTH_PROVIDERS. Every field but networks, required_claims, max_age_supported and
+    """One entry of CRUCIBLE_AUTH_PROVIDERS. Every field but networks, required_claims, authorization_params, max_age_supported and
     session_step_up is required, so a deployment states what it runs. The client secret stays out of this list, in OIDC_{KEY}_CLIENT_SECRET."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
@@ -253,6 +259,7 @@ class OidcProvider(BaseModel):
     registration: Literal["closed", "approval", "open"]
     networks: Literal["any", "trusted"] = Field("any", description="Where this provider may be used to sign in: any network, or only CRUCIBLE_AUTH_TRUSTED_NETWORKS.")
     required_claims: dict[str, str] = Field(default_factory=dict, description="Claims the ID token must carry with exactly these values, as Kubernetes' --oidc-required-claim: {\"hd\": \"lbl.gov\"} admits only that Google Workspace domain.")
+    authorization_params: dict[str, str] = Field(default_factory=dict, description="Extra parameters sent to the provider's authorization endpoint, such as {\"prompt\": \"select_account\", \"hd\": \"lbl.gov\"} for Google. They cannot set the parameters the sign-in itself sends.")
     max_age_supported: bool = Field(True, description="Whether the provider honors max_age and prompt=login and reports auth_time, so it can confirm a fresh sign-in. Google does not: with false, linking it asks the person to pick the account instead, and it is not offered when a recent sign-in is required unless session_step_up allows it.")
     session_step_up: Literal["never", "trusted", "any"] = Field("never", description="For a provider with max_age_supported false: where a sign-in through it counts as recent (a step-up), although it only proves a live provider session. never, only from CRUCIBLE_AUTH_TRUSTED_NETWORKS, or any network.")
     icon: Literal["orcid", "berkeley-lab"] | None = Field(None, description="A mark the API ships, shown with the provider on sign-in pages. ORCID providers get the orcid mark unless logo_uri is set.")
@@ -280,6 +287,13 @@ class OidcProvider(BaseModel):
     def legacy_callback_is_gone(cls, value: bool) -> bool:
         if value:
             raise ValueError("the /auth/hub/callback address was removed: register <API address>/oauth/callback/<key> with the provider, then remove legacy_callback")
+        return value
+
+    @field_validator("authorization_params")
+    @classmethod
+    def authorization_params_leave_the_protocol_alone(cls, value: dict[str, str]) -> dict[str, str]:
+        if reserved := sorted(set(value) & _PROTOCOL_PARAMS):
+            raise ValueError(f"cannot set {', '.join(reserved)}")
         return value
 
     @field_validator("logo_uri")

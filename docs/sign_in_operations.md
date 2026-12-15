@@ -24,7 +24,7 @@ Authentication is enabled when at least one client is registered, and requires a
 
 ## The provider list
 
-`CRUCIBLE_AUTH_PROVIDERS` is a JSON list. Every field below is required except `networks`, `required_claims`, `max_age_supported` and `session_step_up`, and an unknown field stops the server at startup. [`auth-providers.example.json`](https://github.com/MolecularFoundryCrucible/crucible-selfhost/blob/main/compose/auth-providers.example.json) is a complete example.
+`CRUCIBLE_AUTH_PROVIDERS` is a JSON list. Every field below is required except `networks`, `required_claims`, `authorization_params`, `max_age_supported` and `session_step_up`, and an unknown field stops the server at startup. [`auth-providers.example.json`](https://github.com/MolecularFoundryCrucible/crucible-selfhost/blob/main/compose/auth-providers.example.json) is a complete example.
 
 | Field | Description |
 |---|---|
@@ -39,6 +39,7 @@ Authentication is enabled when at least one client is registered, and requires a
 | `required_claims` | Claims the ID token must carry with exactly these values, such as `{"hd": "example.org"}` to admit only one Google Workspace domain. A missing or different claim refuses the sign-in. |
 | `icon` | A mark the API ships, shown with the provider on sign-in pages and returned by `GET /auth/methods`: `orcid` or `berkeley-lab`. ORCID providers get `orcid` unless `logo_uri` is set. |
 | `logo_uri` | Icon shown with the provider on sign-in pages: an https address or a `data:image/` URI. Set `icon` or `logo_uri`, not both; without either, the provider shows its initial. |
+| `authorization_params` | Extra parameters sent to the provider's authorization endpoint. For Google, `{"prompt": "select_account", "hd": "example.org"}` always shows the account chooser and lists only that domain's accounts; `hd` is a hint, so keep `required_claims` to enforce the domain. They cannot set the parameters the sign-in sends itself (`client_id`, `redirect_uri`, `response_type`, `response_mode`, `scope`, `state`, `nonce`, `code_challenge`, `code_challenge_method`, `max_age`, `request`, `request_uri`), and a sign-in that must be recent sets its own `prompt`. |
 | `max_age_supported` | `true` (default) when the provider honors `max_age` and `prompt=login` and reports `auth_time`. Set `false` for Google, which does none of these: linking it then asks the person to pick the account (`prompt=select_account`) instead of signing in again, and it is not offered when the Hub needs a recent sign-in, unless `session_step_up` allows it. |
 | `session_step_up` | For a provider with `max_age_supported` false: where a sign-in through it counts as recent, for actions that need one: `never` (the default), `trusted` (only from [trusted networks](#trusted-networks)) or `any`. It proves only that the provider session in that browser is live, so someone at an unlocked computer, or holding cookies copied from it, passes too; the provider's own session policy, such as a Google Workspace reauthentication interval, sets how strong it is. |
 

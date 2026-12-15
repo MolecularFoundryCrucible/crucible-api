@@ -10,7 +10,7 @@ description: Use when adding or changing a database table or column, writing an 
 1. Edit the table in `app/tables.py`.
 2. Write the revision in `migrations/versions/`, named `YYYYMMDD_<revision>_<what>.py`, with a one-line docstring saying what it does. Autogenerate needs a migrated local database: `DB_CONF_FILE=.env.local uv run alembic revision --autogenerate -m "<what>"`, then review it by hand.
 3. Keep one head: `uv run alembic heads` prints a single revision.
-4. Write `downgrade`.
+4. Write no `downgrade`: a failed release is undone by restoring the backup taken before the migration.
 
 ## 2. Keep running servers working
 

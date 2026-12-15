@@ -9,7 +9,7 @@ from alembic.config import Config
 from sqlalchemy import inspect, text
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-BASELINE_REVISION = "b8f2d6e41c07"
+BASELINE_REVISION = "7b3e91d4c2a8"
 BASELINE_SQL = REPO_ROOT / "migrations" / "schema" / f"baseline_{BASELINE_REVISION}.sql"
 UPGRADE_LOCK = "hashtext('crucible db upgrade')"
 
@@ -44,6 +44,7 @@ def _upgrade(engine, alembic_ini, production_confirmed: bool) -> str:
         _apply_baseline(engine)
         result = "initialized"
     elif "alembic_version" in tables:
+        _refuse_revisions_before_the_baseline(engine, alembic_ini)
         result = "upgraded"
     else:
         raise RuntimeError("The database has tables but no alembic_version table; refusing to guess its schema")
@@ -53,6 +54,24 @@ def _upgrade(engine, alembic_ini, production_confirmed: bool) -> str:
         config.attributes["connection"] = connection
         command.upgrade(config, "head")
     return result
+
+
+def _refuse_revisions_before_the_baseline(engine, alembic_ini) -> None:
+    from alembic.script import ScriptDirectory
+
+    scripts = ScriptDirectory.from_config(Config(str(alembic_ini)))
+    with engine.connect() as connection:
+        current = connection.execute(text("SELECT version_num FROM alembic_version")).scalars().all()
+    unknown = [revision for revision in current if not _known(scripts, revision)]
+    if unknown:
+        raise RuntimeError(f"The database is at revision {', '.join(unknown)}, which this release does not know; upgrade it with release 4.4.x first")
+
+
+def _known(scripts, revision: str) -> bool:
+    try:
+        return scripts.get_revision(revision) is not None
+    except Exception:
+        return False
 
 
 def _apply_baseline(engine) -> None:

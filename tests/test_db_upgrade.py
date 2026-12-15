@@ -39,6 +39,16 @@ def test_second_run_is_upgrade_noop(empty_db):
         assert connection.execute(text("SELECT version_num FROM alembic_version")).scalars().all() == [HEAD]
 
 
+def test_a_database_older_than_the_baseline_is_refused_unchanged(empty_db):
+    db.upgrade_database(empty_db)
+    with empty_db.begin() as connection:
+        connection.execute(text("UPDATE alembic_version SET version_num = '626f0f9eccf1'"))
+    with pytest.raises(RuntimeError, match="upgrade it with release 4.4.x first"):
+        db.upgrade_database(empty_db)
+    with empty_db.connect() as connection:
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "626f0f9eccf1"
+
+
 def test_tables_without_revision_refused(empty_db):
     with empty_db.begin() as connection:
         connection.execute(text("CREATE TABLE stray (id integer)"))
@@ -121,19 +131,13 @@ def test_readiness_expects_migration_heads_when_unset(monkeypatch):
     assert misc._expected_schema_revisions() == ["b8f2d6e41c07"]
 
 
-def test_a_held_lock_stops_the_upgrade_quickly_and_keeps_earlier_migrations(empty_db, monkeypatch):
+def test_a_held_lock_stops_the_upgrade_quickly_and_keeps_earlier_migrations(empty_db, monkeypatch, next_migration):
     import time
 
-    from alembic import command
-    from alembic.config import Config
     from sqlalchemy.exc import OperationalError
 
+    ini, revision = next_migration
     db.upgrade_database(empty_db)
-    config = Config(str(db.REPO_ROOT / "alembic.ini"))
-    with empty_db.connect() as connection:
-        config.attributes["connection"] = connection
-        command.downgrade(config, "f3a9d1c7b842")
-        connection.commit()
     monkeypatch.setenv("ALEMBIC_LOCK_TIMEOUT", "300ms")
     reader = empty_db.connect()
     reader.execute(text("SET idle_in_transaction_session_timeout = '20s'"))
@@ -141,7 +145,7 @@ def test_a_held_lock_stops_the_upgrade_quickly_and_keeps_earlier_migrations(empt
     started = time.monotonic()
     try:
         with pytest.raises(OperationalError, match="lock timeout"):
-            db.upgrade_database(empty_db)
+            db.upgrade_database(empty_db, ini)
     finally:
         try:
             reader.rollback()
@@ -149,10 +153,10 @@ def test_a_held_lock_stops_the_upgrade_quickly_and_keeps_earlier_migrations(empt
             reader.close()
     assert time.monotonic() - started < 4
     with empty_db.connect() as connection:
-        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "a8c2e5f1d903"
-    assert db.upgrade_database(empty_db) == "upgraded"
-    with empty_db.connect() as connection:
         assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == HEAD
+    assert db.upgrade_database(empty_db, ini) == "upgraded"
+    with empty_db.connect() as connection:
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == revision
 
 
 def test_lock_limit_is_not_left_on_pooled_connections_and_empty_means_default(empty_db, monkeypatch):

@@ -1,6 +1,7 @@
 import pathlib
 import json
 
+from alembic.script import ScriptDirectory
 from app.api.routes import misc
 from app.build_info import api_version
 
@@ -131,7 +132,6 @@ def test_api_version_uses_project_metadata(monkeypatch):
 
 
 HEAD = misc._migration_scripts().get_current_head()
-PREVIOUS = misc._migration_scripts().get_revision(HEAD).down_revision
 
 
 def test_readiness_stays_ready_when_the_database_is_ahead(monkeypatch):
@@ -142,9 +142,11 @@ def test_readiness_stays_ready_when_the_database_is_ahead(monkeypatch):
     assert _response_body(response)["database"]["schema_state"] == "ahead"
 
 
-def test_readiness_fails_when_the_database_is_behind(monkeypatch):
-    monkeypatch.setenv("EXPECTED_DB_REVISIONS", HEAD)
-    monkeypatch.setattr(misc, "_check_db", lambda: ("ok", 2.5, [PREVIOUS]))
+def test_readiness_fails_when_the_database_is_behind(monkeypatch, next_migration):
+    ini, revision = next_migration
+    monkeypatch.setattr(misc, "_migration_scripts", lambda: ScriptDirectory(str(ini.parent / "migrations")))
+    monkeypatch.setenv("EXPECTED_DB_REVISIONS", revision)
+    monkeypatch.setattr(misc, "_check_db", lambda: ("ok", 2.5, [HEAD]))
     response = misc.readiness()
     assert response.status_code == 503
     assert _response_body(response)["database"]["schema_state"] == "behind"
@@ -158,8 +160,9 @@ def test_readiness_reports_current_schema(monkeypatch):
     assert _response_body(response)["database"]["schema_state"] == "current"
 
 
-def test_readiness_rejects_an_unknown_revision_when_not_expecting_this_builds_head(monkeypatch):
-    monkeypatch.setenv("EXPECTED_DB_REVISIONS", PREVIOUS)
+def test_readiness_rejects_an_unknown_revision_when_not_expecting_this_builds_head(monkeypatch, next_migration):
+    monkeypatch.setattr(misc, "_migration_scripts", lambda: ScriptDirectory(str(next_migration[0].parent / "migrations")))
+    monkeypatch.setenv("EXPECTED_DB_REVISIONS", HEAD)
     monkeypatch.setattr(misc, "_check_db", lambda: ("ok", 2.5, ["fffffffffff0"]))
     response = misc.readiness()
     assert response.status_code == 503

@@ -1,86 +1,36 @@
 """Project membership is the user's standing in the project's access group, keyed by the project MFID."""
-from sqlmodel import Session, select
+from sqlmodel import Session
 
-from app.tables import AccessGroup, Project, User, UserAccessGroupLink
 from app.services.resources.projects import is_project_group, is_project_member, sql_get_projects_for_user
-from app.auth.permissions import AccessGroupType
+from app.auth.permissions import Role
 
 
-def _user(session, orcid):
-    existing = session.exec(select(User).where(User.unique_id == orcid)).first()
-    if existing:
-        return existing
-    u = User(first_name="T", last_name="User", email=f"{orcid}@x.com", unique_id=orcid)
-    session.add(u)
-    session.commit()
-    session.refresh(u)
-    return u
-
-
-def _project(session, project_id, lead_orcid):
-    _user(session, lead_orcid)
-    proj = Project(project_id=project_id, organization="org")
-    session.add(proj)
-    session.commit()
-    session.refresh(proj)
-    return proj
-
-
-def test_real_access_group_standing_is_membership(db_engine):
+def test_real_access_group_standing_is_membership(db_engine, make):
+    user = make.person("ada")
+    make.project("proj_a", owner=make.person("lead"), members=[(user, Role.CONTRIBUTOR)])
     with Session(db_engine) as session:
-        proj = _project(session, "proj_a", "0000-0010")
-        ag = AccessGroup(group_name=proj.unique_id, group_type=AccessGroupType.PROJECT.value)
-        session.add(ag)
-        user = _user(session, "0000-0010")
-        session.commit()
-        session.refresh(ag)
-
-        session.add(UserAccessGroupLink(user_id=user.id, accessgroup_id=ag.id, role="contributor"))
-        session.commit()
-
         assert is_project_member(user.id, "proj_a", session) is True
 
 
-def test_access_group_viewer_standing_is_membership(db_engine):
+def test_access_group_viewer_standing_is_membership(db_engine, make):
+    user = make.person("ada")
+    make.project("proj_c", owner=make.person("lead"), members=[(user, Role.VIEWER)])
     with Session(db_engine) as session:
-        proj = _project(session, "proj_c", "0000-0012")
-        ag = AccessGroup(group_name=proj.unique_id, group_type=AccessGroupType.PROJECT.value)
-        session.add(ag)
-        user = _user(session, "0000-0012")
-        session.commit()
-        session.refresh(ag)
-
-        session.add(UserAccessGroupLink(user_id=user.id, accessgroup_id=ag.id, role="viewer"))
-        session.commit()
-
         assert is_project_member(user.id, "proj_c", session) is True
 
 
-def test_sql_get_projects_for_user_matches_is_project_member(db_engine):
+def test_sql_get_projects_for_user_matches_is_project_member(db_engine, make):
+    user = make.person("ada")
+    make.project("proj_d", owner=user)
     with Session(db_engine) as session:
-        proj = _project(session, "proj_d", "0000-0013")
-        ag = AccessGroup(group_name=proj.unique_id, group_type=AccessGroupType.PROJECT.value)
-        session.add(ag)
-        user = _user(session, "0000-0013")
-        session.commit()
-        session.refresh(ag)
-
-        session.add(UserAccessGroupLink(user_id=user.id, accessgroup_id=ag.id, role="owner"))
-        session.commit()
-
-        projects = sql_get_projects_for_user("0000-0013", session)
+        projects = sql_get_projects_for_user(user.unique_id, session)
         assert [p.project_id for p in projects] == ["proj_d"]
 
 
-def test_is_project_group_distinguishes_projects_from_other_groups(db_engine):
+def test_is_project_group_distinguishes_projects_from_other_groups(db_engine, make):
+    user = make.person("ada")
+    proj = make.project("real_proj", owner=user)
     with Session(db_engine) as session:
-        proj = _project(session, "real_proj", "0000-0014")
-        session.add(AccessGroup(
-            group_name=proj.unique_id,
-            group_type=AccessGroupType.PROJECT.value,
-        ))
-        session.commit()
-
         assert is_project_group(proj.unique_id, session) is True
-        assert is_project_group("0000-0014", session) is False  # an ORCID group
+        assert is_project_group(user.unique_id, session) is False  # an identity group
         assert is_project_group("some-instrument", session) is False

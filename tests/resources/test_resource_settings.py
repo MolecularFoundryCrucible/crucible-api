@@ -1,18 +1,14 @@
 import json
 
 import pytest
-from sqlmodel import Session
 
 from app.config import get_settings
-from app.tables import AccessGroup, Instrument, Resource, ResourceACL
 from app.auth.permissions import Role
-from tests.access.test_project_owner_appointment_guard import _setup as project_setup
 
 STORES = [
     {"id": "main", "display_name": "Foundry storage", "type": "gcs", "bucket": "mf-storage"},
     {"id": "vm", "display_name": "Lab VM", "type": "s3", "bucket": "crucible", "endpoint_url": "http://vm.test:9000"},
 ]
-LEAD = "0000-0001-1111-1111"
 
 
 @pytest.fixture(autouse=True)
@@ -28,24 +24,24 @@ def patch(client, url, body, if_match=None):
 
 
 @pytest.fixture
-def project(client, db_engine, auth_as):
-    group_id, mfid = project_setup(db_engine)
-    auth_as(LEAD, groups=[(mfid, group_id, Role.OWNER)])
-    return group_id, mfid
+def lead(make, act_as):
+    lead = make.person("lead")
+    act_as(lead)
+    return lead
 
 
 @pytest.fixture
-def instrument(client, db_engine, auth_as):
-    with Session(db_engine) as session:
-        session.add_all([Instrument(unique_id="in1", instrument_id="TEM_1", instrument_name="TEM", owner=LEAD, location="B67"), Resource(mfid="in1", resource_type="instrument")])
-        group = AccessGroup(group_name="in1-members")
-        session.add(group)
-        session.commit()
-        session.add(ResourceACL(mfid="in1", accessgroup_id=group.id, read=True, write=True, permission="admin"))
-        session.commit()
-        group_id = group.id
-    auth_as(LEAD, groups=[("in1-members", group_id, Role.ADMIN)])
-    return group_id
+def project(make, lead):
+    make.project("proj_x", owner=lead)
+
+
+@pytest.fixture
+def instrument(client, make, act_as, lead):
+    owner = make.person("owner")
+    mfid = make.instrument("TEM_1", owner=owner).unique_id
+    act_as(owner)
+    assert client.post(f"/instruments/{mfid}/users/{lead.unique_id}", params={"role": "admin"}).status_code == 200
+    act_as(lead)
 
 
 def test_a_default_store_no_longer_configured_is_flagged(client, project, monkeypatch):
@@ -97,9 +93,10 @@ def test_a_stale_if_match_is_refused(client, project):
 
 
 @pytest.mark.parametrize("role, can_change", [(Role.VIEWER, False), (Role.EDITOR, False), (Role.ADMIN, True)])
-def test_only_admins_change_resource_settings(client, project, auth_as, role, can_change):
-    group_id, mfid = project
-    auth_as("0000-0002-2222-2222", groups=[(mfid, group_id, role)])
+def test_only_admins_change_resource_settings(client, make, act_as, project, role, can_change):
+    member = make.person("member")
+    assert client.post(f"/projects/proj_x/users/{member.unique_id}", params={"role": role.db_value}).status_code == 200
+    act_as(member)
     assert client.get("/projects/proj_x/settings").status_code == 200
     assert patch(client, "/projects/proj_x/settings", {"default_store_id": "vm"}).status_code == (200 if can_change else 403)
 

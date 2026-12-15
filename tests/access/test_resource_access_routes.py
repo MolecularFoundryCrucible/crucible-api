@@ -7,40 +7,23 @@ import pytest
 from fastapi import HTTPException
 from sqlmodel import Session, select
 
-from app.tables import (
-    AccessGroup, Instrument, Project, Resource, ResourceACL, User, UserAccessGroupLink)
+from app.tables import AccessGroup, Instrument, Project, ResourceACL
 from app.auth.permissions import (
     PUBLIC_GROUP_NAME, AccessGroupType, GroupMembership, Principal, Role)
-from app.tables import UserIdentity
 
 MFID = "ds-1"
 OWNER_ORCID = "0000-0001-2345-6789"
 FRIEND_ORCID = "0000-0002-3456-7890"
 PROJ = "proj_x"
 
-TABLES = (AccessGroup, Instrument, Project, Resource, ResourceACL, User,
-          UserAccessGroupLink, UserIdentity)
-
 
 @pytest.fixture
-def session(db_engine):
+def session(db_engine, make):
+    ada = make.person("ada", unique_id=OWNER_ORCID)
+    make.person("friend", unique_id=FRIEND_ORCID)
+    make.project(PROJ, owner=ada)
+    make.dataset(owner=ada, unique_id=MFID)
     with Session(db_engine) as s:
-        s.add(Resource(mfid=MFID, resource_type="dataset"))
-        for orcid in (OWNER_ORCID, FRIEND_ORCID):
-            s.add(User(first_name="A", last_name="B", email=f"{orcid}@x", unique_id=orcid))
-            s.add(AccessGroup(group_name=orcid, group_type=AccessGroupType.IDENTITY.value))
-        s.flush()
-        proj = Project(project_id=PROJ, organization="LBNL")
-        s.add(proj)
-        s.commit()
-        s.refresh(proj)
-        s.add(AccessGroup(group_name=proj.unique_id, group_type=AccessGroupType.PROJECT.value))
-        s.commit()
-        owner_gid = s.exec(select(AccessGroup).where(
-            AccessGroup.group_name == OWNER_ORCID)).one().id
-        s.add(ResourceACL(mfid=MFID, accessgroup_id=owner_gid,
-                          read=True, write=True, permission=Role.OWNER.db_value))
-        s.commit()
         yield s
 
 
@@ -66,16 +49,9 @@ class TestAccessGrantRead:
         assert _access_grant_read(session, AccessGroup(group_name="admin", group_type=AccessGroupType.SYSTEM.value), "admin").principal_type == "system"
         assert _access_grant_read(session, AccessGroup(group_name="nothing-like-this"), "viewer").principal_type == "unknown"
 
-    def test_distinguishes_service_accounts(self, session):
+    def test_distinguishes_service_accounts(self, session, make):
         from app.services.resources.access import access_grant_read as _access_grant_read
-        session.add(User(first_name="", last_name="", email=None,
-                         unique_id="0tkn2knjast3h0008nyq9zps2c", is_service_account=True))
-        service_account_group = AccessGroup(
-            group_name="0tkn2knjast3h0008nyq9zps2c",
-            group_type=AccessGroupType.IDENTITY.value,
-        )
-        session.add(service_account_group)
-        session.commit()
+        service_account_group = session.get(AccessGroup, gid(session, make.service_account().unique_id))
         assert _access_grant_read(session, service_account_group, "contributor").principal_type == "service_account"
 
     def test_instrument_group_uses_the_instrument_mfid(self, session):
@@ -86,12 +62,6 @@ class TestAccessGrantRead:
             instrument_name="Beamline 1",
             owner="LBNL",
             location="Berkeley",
-            other_id=None,
-            other_id_source=None,
-            manufacturer=None,
-            model=None,
-            description=None,
-            instrument_type=None,
         )
         instrument_group = AccessGroup(
             group_name=instrument.unique_id,
@@ -131,15 +101,11 @@ class TestResolveGrantee:
         with pytest.raises(HTTPException):
             _resolve_grantee(session, "projects", FRIEND_ORCID)
 
-    def test_service_account_resolves_by_mfid(self, session):
+    def test_service_account_resolves_by_mfid(self, session, make):
         """An SA's identity is an mfid, not an ORCID — is_orcid rejects it, so
         it would otherwise fall through to a username lookup and 404."""
         from app.api.routes.resources import _resolve_grantee
-        sa_id = "0tkn2knjast3h0008nyq9zps2c"
-        session.add(User(first_name="", last_name="", email=None,
-                         unique_id=sa_id, is_service_account=True))
-        session.add(AccessGroup(group_name=sa_id, group_type=AccessGroupType.IDENTITY.value))
-        session.commit()
+        sa_id = make.service_account().unique_id
         ag, canonical = _resolve_grantee(session, "users", sa_id)
         assert canonical == sa_id
 

@@ -590,6 +590,31 @@ def test_tabs_finishing_the_same_first_sign_in_create_one_person_on_postgres(db_
     assert_one_person(db_engine)
 
 
+def test_a_tab_whose_first_sign_in_another_tab_finishes_meanwhile_signs_in_on_postgres(db_engine, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    from app.auth import profile_review
+    from app.auth.common import sha256_hex
+    from app.tables import LoginTransaction
+
+    now = datetime.now(timezone.utc)
+    with Session(db_engine) as session, session.begin():
+        for tab in range(2):
+            session.add(LoginTransaction(state_hash=f"s{tab}", browser_secret_hash=sha256_hex(f"secret{tab}"), review_token_hash=sha256_hex(f"token{tab}"), review_subject=ORCID, client_id="crucible-hub", callback_uri="https://hub.example/cb", hub_state="h" * 16, code_challenge="c" * 43, nonce="n", created_at=now, expires_at=now + timedelta(minutes=10)))
+    finish = lambda tab: profile_review.finish_review(db_engine, f"token{tab}", f"secret{tab}", ORCID_PROVIDER, first_name="Ada", last_name="Lovelace", username="ada", code_lifetime=lambda _: timedelta(minutes=1))
+    real_checked_profile = profile_review.checked_profile
+
+    def other_tab_finishes_first(*args, **kwargs):
+        monkeypatch.setattr(profile_review, "checked_profile", real_checked_profile)
+        finish(1)
+        return real_checked_profile(*args, **kwargs)
+
+    monkeypatch.setattr(profile_review, "checked_profile", other_tab_finishes_first)
+    _, code = finish(0)
+    assert code is not None
+    assert_one_person(db_engine)
+
+
 def test_first_sign_in_committed_between_the_two_lookups_is_found_on_postgres(db_engine, monkeypatch):
 
     from app.auth import sign_in as sign_in_module

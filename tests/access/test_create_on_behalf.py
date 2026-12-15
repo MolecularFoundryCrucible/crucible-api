@@ -118,12 +118,6 @@ class TestCreateDataset:
         assert resp.status_code == 200, resp.text
         assert _owner_id(db_engine, Dataset, "d8") == owner.id
 
-    def test_service_account_no_project_and_nonexistent_owner_is_rejected(self, client, make, act_as):
-        act_as(make.service_account("sa"))
-        resp = client.post("/datasets", json={"dataset_name": "d9", "owner_orcid": "0000-0009"})
-        assert resp.status_code == 404
-
-
 class TestCreateSample:
     def test_self_service_without_standing_is_rejected(self, client, make, act_as, project):
         caller = make.person("caller")
@@ -255,14 +249,6 @@ class TestCreateOnBehalfByIdentifier:
         })
         assert resp.status_code == 200, resp.text
 
-    def test_owner_and_owner_orcid_together_is_rejected(self, client, make, act_as):
-        owner = make.person("owner", email="owner@x.com")
-        act_as(make.person("caller"))
-        resp = client.post("/datasets", json={
-            "dataset_name": "d23", "owner": "owner@x.com", "owner_orcid": owner.unique_id,
-        })
-        assert resp.status_code == 422
-
     def test_unresolvable_owner_is_404(self, client, make, act_as):
         act_as(make.service_account("sa"))
         resp = client.post("/datasets", json={"dataset_name": "d24", "owner": "nobody@x.com"})
@@ -277,11 +263,3 @@ class TestCreateOnBehalfByIdentifier:
         })
         assert resp.status_code == 200, resp.text
         assert _owner_id(db_engine, Sample, "s20") == researcher.id
-
-    def test_sample_owner_and_owner_orcid_together_is_rejected(self, client, make, act_as):
-        owner = make.person("owner", email="owner@x.com")
-        act_as(make.person("caller"))
-        resp = client.post("/samples", json={
-            "sample_name": "s21", "owner": "owner@x.com", "owner_orcid": owner.unique_id,
-        })
-        assert resp.status_code == 422

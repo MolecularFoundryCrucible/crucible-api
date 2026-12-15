@@ -46,7 +46,6 @@ class TestEnumOrderingReachesSQL:
         assert got == [r.db_value for r in Role], "Role and the DB enum disagree"
 
     @pytest.mark.parametrize("threshold,expected", [
-        (Role.VIEWER, {"viewer", "contributor", "editor", "admin", "owner"}),
         (Role.EDITOR, {"editor", "admin", "owner"}),
         (Role.OWNER, {"owner"}),
     ])

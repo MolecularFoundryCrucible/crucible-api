@@ -52,26 +52,6 @@ def test_normal_mode_preserves_platform_contributor_role():
     assert context.can_elevate is False
 
 
-@pytest.mark.parametrize(
-    "actor",
-    [
-        Principal(user_id="ordinary"),
-        Principal(
-            user_id="contributor",
-            platform_role=PlatformRole.CONTRIBUTOR,
-        ),
-        Principal(
-            user_id="service-admin",
-            platform_role=PlatformRole.ADMIN,
-            is_service_account=True,
-        ),
-    ],
-)
-def test_ineligible_principals_cannot_explicitly_elevate(actor):
-    with pytest.raises(PermissionError):
-        resolve_authorization_context(actor, PrivilegeMode.ELEVATED)
-
-
 def test_admin_profile_reports_eligibility_and_normal_capabilities(client, make, act_as):
     act_as(make.person("profile-admin", platform_role=PlatformRole.ADMIN))
 

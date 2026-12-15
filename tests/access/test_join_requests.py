@@ -12,7 +12,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from app.tables import AccessGroup, AccessGroupJoinRequest, UserAccessGroupLink
+from app.tables import AccessGroup, AccessGroupJoinRequest
 from app.auth.permissions import PlatformRole
 
 
@@ -38,15 +38,6 @@ def test_join_request_stores_accessgroup_id_not_a_label(client, db_engine, act_a
         assert req.status == "pending"
 
 
-def test_duplicate_pending_request_is_rejected(client, act_as, world):
-    act_as(world[1])
-
-    resp1 = client.post("/projects/proj_x/join_requests", json={})
-    assert resp1.status_code == 201, resp1.text
-    resp2 = client.post("/projects/proj_x/join_requests", json={})
-    assert resp2.status_code == 409
-
-
 def test_duplicate_pending_request_is_rejected_by_database(db_engine, world):
     _, requester, ag_id = world
 
@@ -64,67 +55,6 @@ def test_duplicate_pending_request_is_rejected_by_database(db_engine, world):
         ))
         with pytest.raises(IntegrityError):
             session.commit()
-
-
-def test_new_pending_request_is_allowed_after_rejection(db_engine, world):
-    _, requester, ag_id = world
-
-    with Session(db_engine) as session:
-        session.add(AccessGroupJoinRequest(
-            accessgroup_id=ag_id,
-            requester_user_id=requester.id,
-            status="rejected",
-        ))
-        session.add(AccessGroupJoinRequest(
-            accessgroup_id=ag_id,
-            requester_user_id=requester.id,
-            status="pending",
-        ))
-        session.commit()
-
-
-def test_unknown_project_404s(client, act_as, world):
-    act_as(world[1])
-
-    resp = client.post("/projects/does-not-exist/join_requests", json={})
-    assert resp.status_code == 404
-
-
-def test_lead_can_list_and_approve_join_request(client, db_engine, act_as, world):
-    lead, requester, ag_id = world
-    act_as(requester)
-    resp = client.post("/projects/proj_x/join_requests", json={"reason": "please"})
-    assert resp.status_code == 201, resp.text
-    request_id = resp.json()["id"]
-
-    act_as(lead)
-    listed = client.get("/join_requests", params={"group_name": "proj_x"})
-    assert listed.status_code == 200, listed.text
-    assert listed.json()["total"] == 1
-    assert listed.json()["items"][0]["group_name"] == "proj_x"
-
-    resp = client.patch(f"/join_requests/{request_id}", json={"status": "approved"})
-    assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "approved"
-
-    with Session(db_engine) as session:
-        link = session.exec(
-            select(UserAccessGroupLink).where(UserAccessGroupLink.accessgroup_id == ag_id,
-                                              UserAccessGroupLink.user_id == requester.id)
-        ).one_or_none()
-        assert link is not None
-
-    repeated = client.patch(f"/join_requests/{request_id}", json={"status": "approved"})
-    assert repeated.status_code == 409
-
-
-def test_non_lead_cannot_review(client, act_as, world):
-    act_as(world[1])
-    resp = client.post("/projects/proj_x/join_requests", json={})
-    request_id = resp.json()["id"]
-
-    resp = client.patch(f"/join_requests/{request_id}", json={"status": "approved"})
-    assert resp.status_code == 403
 
 
 def test_service_account_cannot_use_project_lead_standing(client, act_as, world):

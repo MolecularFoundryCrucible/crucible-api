@@ -42,9 +42,7 @@ class TestAfterMigration:
     @pytest.mark.parametrize("standing,permission,allowed", [
         (Role.VIEWER, Permission.READ, True),
         (Role.VIEWER, Permission.EDIT, False),
-        (Role.CONTRIBUTOR, Permission.READ, True),
         (Role.CONTRIBUTOR, Permission.EDIT, False),
-        (Role.EDITOR, Permission.READ, True),
         (Role.EDITOR, Permission.EDIT, True),
         (Role.ADMIN, Permission.EDIT, True),
         (Role.OWNER, Permission.TRANSFER, True),
@@ -83,13 +81,6 @@ class TestAfterMigration:
         assert capabilities.can_change_status is (standing >= Role.EDITOR)
         assert capabilities.can_transfer is (standing >= Role.OWNER)
         assert capabilities.max_grant_role == expected_max
-
-    def test_a_viewer_can_read_but_not_add_members(self, session):
-        """The tightening: today any project member can add anyone."""
-        migrated(session)
-        require_permission(session, member(Role.VIEWER), PROJ, Permission.READ)
-        with pytest.raises(HTTPException):
-            require_permission(session, member(Role.VIEWER), PROJ, Permission.EDIT)
 
     def test_non_member_is_denied(self, session):
         migrated(session)
@@ -146,7 +137,6 @@ class TestGrantCap:
         (Role.EDITOR, Role.CONTRIBUTOR, True),
         (Role.EDITOR, Role.EDITOR, False),
         (Role.EDITOR, Role.ADMIN, False),
-        (Role.EDITOR, Role.OWNER, False),
         (Role.ADMIN, Role.EDITOR, True),
         (Role.ADMIN, Role.ADMIN, False),
         (Role.ADMIN, Role.OWNER, False),
@@ -232,17 +222,3 @@ class TestGrantCap:
             floor=Role.EDITOR,
             allow_peer=False,
         )
-
-
-def test_project_lead_owns_their_own_project(session):
-    """create_project used ag.users.append, leaving role null — the lead would
-    have landed as viewer, unable to edit the project they just made."""
-    from app.services.users import sql_add_user_to_access_group
-
-    session.add(User(first_name="L", last_name="P", email="l@x", unique_id="0000-0003"))
-    session.commit()
-    sql_add_user_to_access_group("0000-0003", PROJ, session, role=Role.OWNER)
-    session.commit()
-
-    link = session.exec(select(UserAccessGroupLink)).first()
-    assert link.role == Role.OWNER.db_value

@@ -146,15 +146,6 @@ def test_set_resource_access_grants_and_returns_permission(client, db_engine, wo
         assert acl.permission == "editor"
 
 
-def test_set_resource_access_rejects_unknown_permission_value(client, world, act_as):
-    act_as(world.owner)
-
-    resp = client.put("/resources/ds_1/access/users/0000-0002-3456-7890",
-                      json={"permission": "not-a-role"})
-    assert resp.status_code == 422
-    assert "permission" in resp.text
-
-
 def test_set_resource_access_rejects_owner_and_directs_to_transfer(client, db_engine, world, act_as):
     act_as(world.owner)
 

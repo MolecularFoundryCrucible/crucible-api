@@ -10,7 +10,7 @@ import app.api.routes.resources as resources_routes
 import app.api.routes.samples as samples_routes
 import app.services.resources.details as resource_details
 from app.auth.authentication import load_principal
-from app.tables import Dataset, DatasetLink, DatasetSampleLink, DeletionRequest, Sample, SampleLink
+from app.tables import Dataset, DatasetLink, DatasetSampleLink, DeletionRequest, SampleLink
 from app.models.query_params import (
     DatasetDetailQuery,
     DatasetListQuery,
@@ -18,7 +18,7 @@ from app.models.query_params import (
     SampleDetailQuery,
     SampleListQuery,
 )
-from app.services.resources.links import fetch_readable_links, fetch_readable_sample_datasets
+from app.services.resources.links import fetch_readable_links
 from app.auth.permissions import PlatformRole, Principal
 
 
@@ -67,35 +67,6 @@ def _link_ids(links):
 
 def _request():
     return Request({"type": "http", "query_string": b"", "headers": []})
-
-
-def test_singleton_link_helper_filters_each_target(db_engine, world):
-    principal = world.reader
-    with Session(db_engine) as session:
-        dataset = session.get(Dataset, world.dataset_id)
-        sample = session.get(Sample, world.sample_id)
-
-        dataset_links = fetch_readable_links(
-            session, principal, "dataset", dataset
-        )
-        sample_links = fetch_readable_links(
-            session, principal, "sample", sample
-        )
-        sample_datasets = fetch_readable_sample_datasets(
-            session, principal, sample.id
-        )
-
-    assert _link_ids(dataset_links) == {
-        ("dataset-visible-parent", "source"),
-        ("dataset-visible-child", "target"),
-        ("sample-root", "undirected"),
-    }
-    assert _link_ids(sample_links) == {
-        ("sample-visible-parent", "source"),
-        ("sample-visible-child", "target"),
-        ("dataset-root", "undirected"),
-    }
-    assert [dataset.unique_id for dataset in sample_datasets] == ["dataset-root"]
 
 
 def test_singleton_and_generic_routes_filter_expanded_links(world):

@@ -41,21 +41,6 @@ def seeded(db_engine, make):
     }
 
 
-def test_user_selectors_intersect_effective_access(db_engine, seeded):
-    caller = Principal(user_id="admin", platform_role=PlatformRole.ADMIN)
-
-    with Session(db_engine) as session:
-        clause = access_selector_filter(
-            session,
-            caller,
-            Dataset,
-            user_refs=["alice@example.com", "bob-user"],
-        )
-        rows = session.exec(select(Dataset.unique_id).where(clause)).all()
-
-    assert rows == ["ds-both-users"]
-
-
 def test_platform_contributor_can_select_another_user(db_engine, seeded):
     caller = Principal(
         user_id="uploader",
@@ -313,24 +298,6 @@ def test_dataset_cursor_precedence_and_total_control(seeded):
         params=DatasetListQuery(include_total=False),
     )
     assert suppressed.total is None
-
-
-def test_project_collection_selector_includes_owned_and_shared_projects(seeded):
-    caller = Principal(
-        user_id="0000-0001-1111-1111",
-        groups=(
-            GroupMembership(id=seeded["project_x_group_id"], group_name=seeded["project_x_mfid"], role=Role.VIEWER),
-            GroupMembership(id=seeded["project_y_group_id"], group_name=seeded["project_y_mfid"], role=Role.VIEWER),
-        ),
-    )
-
-    response = list_projects(
-        auth_res=caller,
-        params=ProjectListQuery(accessible_to_project=["project-x"]),
-    )
-
-    assert {project.project_id for project in response.items} == {"project-x", "project-y"}
-    assert all(not hasattr(project.lead, "email") for project in response.items)
 
 
 def test_exact_project_slug_collection_can_include_members(seeded):

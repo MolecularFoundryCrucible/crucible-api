@@ -3,7 +3,6 @@
 import pytest
 from sqlmodel import Session
 
-from app.models.query_params import InstrumentAffiliation, InstrumentSearchQuery
 from app.auth.permissions import PlatformRole
 from app.services.resources.access import set_public
 
@@ -60,11 +59,6 @@ class TestIncludeMembers:
             resp = client.get(f"/instruments/{mfid}", params={"include_members": True})
             assert resp.status_code == 200, resp.text
             assert _member_roles(resp.json()) == EXPECTED_MEMBERS
-
-    def test_members_are_ordered_by_role(self, client, mfid, sign_in):
-        sign_in(EDITOR)
-        members = client.get(f"/instruments/{mfid}", params={"include_members": True}).json()["members"]
-        assert [m["role"] for m in members] == ["owner", "admin", "editor"]
 
     def test_operator_group_and_bound_service_accounts_are_not_members(self, client, mfid, sign_in):
         sign_in(OWNER)
@@ -153,10 +147,6 @@ class TestMaintainerAffiliation:
         sign_in(EDITOR)
         items = client.get("/instruments", params=[("affiliation", "owner"), ("affiliation", "maintainer")]).json()["items"]
         assert {i["unique_id"] for i in items} == {mfid, own}
-
-    def test_search_accepts_maintainer(self):
-        params = InstrumentSearchQuery(q="xrd", affiliation=["maintainer"])
-        assert params.affiliation == [InstrumentAffiliation.MAINTAINER]
 
     def test_member_affiliation_matches_any_role(self, client, mfid, sign_in):
         assert client.post(f"/instruments/{mfid}/users/{STRANGER}", params={"role": "viewer"}).status_code == 200

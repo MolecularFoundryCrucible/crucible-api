@@ -10,89 +10,36 @@ routes.
 The access group is keyed by the project's MFID (Project.unique_id), not its
 project_id — see docs/permissions.md, "Groups".
 """
-from sqlmodel import Session, select
+from sqlmodel import Session
 
-from app.tables import AccessGroup, Project, User, UserAccessGroupLink
-from app.auth.permissions import AccessGroupType
+from app.auth.permissions import Role
 from app.services.resources.projects import is_project_owner
-from tests.people import internal_id
 
 
-def _user(session, orcid):
-    existing = session.exec(select(User).where(User.unique_id == orcid)).first()
-    if existing:
-        return existing
-    u = User(first_name="T", last_name="User", email=f"{orcid}@x.com", unique_id=orcid)
-    session.add(u)
-    session.commit()
-    session.refresh(u)
-    return u
-
-
-def _project(session, project_id, lead_orcid):
-    _user(session, lead_orcid)
-    proj = Project(project_id=project_id, organization="org")
-    session.add(proj)
-    session.commit()
-    session.refresh(proj)
-    return proj
-
-
-def test_owner_standing_in_the_project_group_is_the_lead(db_engine):
+def test_owner_standing_in_the_project_group_is_the_lead(db_engine, make):
+    lead = make.person("lead")
+    make.project("proj_a", owner=lead)
     with Session(db_engine) as session:
-        proj = _project(session, "proj_a", "0000-0001")
-        ag = AccessGroup(group_name=proj.unique_id, group_type=AccessGroupType.PROJECT.value)
-        session.add(ag)
-        user = _user(session, "0000-0001")
-        session.commit()
-        session.refresh(ag)
-
-        session.add(UserAccessGroupLink(user_id=user.id, accessgroup_id=ag.id, role="owner"))
-        session.commit()
-
-        assert is_project_owner(internal_id(session, "0000-0001"), "proj_a", session) is True
+        assert is_project_owner(lead.id, "proj_a", session) is True
 
 
-def test_admin_standing_is_not_ownership(db_engine):
+def test_admin_standing_is_not_ownership(db_engine, make):
+    admin = make.person("admin")
+    make.project("proj_b", owner=make.person("lead"), members=[(admin, Role.ADMIN)])
     with Session(db_engine) as session:
-        proj = _project(session, "proj_b", "0000-0002")
-        ag = AccessGroup(group_name=proj.unique_id, group_type=AccessGroupType.PROJECT.value)
-        session.add(ag)
-        user = _user(session, "0000-0003")
-        session.commit()
-        session.refresh(ag)
-
-        session.add(UserAccessGroupLink(user_id=user.id, accessgroup_id=ag.id, role="admin"))
-        session.commit()
-
-        assert is_project_owner(internal_id(session, "0000-0003"), "proj_b", session) is False
+        assert is_project_owner(admin.id, "proj_b", session) is False
 
 
-def test_owner_of_your_own_orcid_group_does_not_make_you_the_lead_of_an_unrelated_name(db_engine):
+def test_owner_of_your_own_orcid_group_does_not_make_you_the_lead_of_an_unrelated_name(db_engine, make):
     """The exact bug this closes: everyone is owner in their own ORCID group,
     so a naive standing check on an arbitrary group_name would trivially
     pass whenever group_name happens to equal the caller's own ORCID."""
+    user = make.person("ada")
     with Session(db_engine) as session:
-        orcid = "0000-0004"
-        ag = AccessGroup(group_name=orcid, group_type=AccessGroupType.IDENTITY.value)
-        session.add(ag)
-        user = _user(session, orcid)
-        session.commit()
-        session.refresh(ag)
-
-        session.add(UserAccessGroupLink(user_id=user.id, accessgroup_id=ag.id, role="owner"))
-        session.commit()
-
-        assert is_project_owner(internal_id(session, orcid), orcid, session) is False
+        assert is_project_owner(user.id, user.unique_id, session) is False
 
 
-def test_no_standing_at_all_is_not_ownership(db_engine):
+def test_no_standing_at_all_is_not_ownership(db_engine, make):
+    make.project("proj_c", owner=make.person("lead"))
     with Session(db_engine) as session:
-        proj = _project(session, "proj_c", "0000-0005")
-        session.add(AccessGroup(
-            group_name=proj.unique_id,
-            group_type=AccessGroupType.PROJECT.value,
-        ))
-        session.commit()
-
         assert is_project_owner(-1, "proj_c", session) is False

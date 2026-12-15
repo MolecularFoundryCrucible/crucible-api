@@ -9,6 +9,8 @@ from uuid import uuid4
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
+pytest_plugins = ["tests.worlds.projects", "tests.worlds.instruments"]
+
 TEST_SERVICE_ACCOUNT = "crucible-test@test-project.iam.gserviceaccount.com"
 _TEST_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048).private_bytes(
     serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()

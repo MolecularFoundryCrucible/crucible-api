@@ -1,3 +1,6 @@
+from types import SimpleNamespace
+
+import pytest
 from starlette.requests import Request
 from starlette.responses import Response
 from sqlmodel import Session
@@ -6,17 +9,8 @@ import app.api.routes.datasets as datasets_routes
 import app.api.routes.resources as resources_routes
 import app.api.routes.samples as samples_routes
 import app.services.resources.details as resource_details
-from app.tables import (
-    AccessGroup,
-    Dataset,
-    DatasetLink,
-    DatasetSampleLink,
-    DeletionRequest,
-    Resource,
-    ResourceACL,
-    Sample,
-    SampleLink,
-)
+from app.auth.authentication import load_principal
+from app.tables import Dataset, DatasetLink, DatasetSampleLink, DeletionRequest, Sample, SampleLink
 from app.models.query_params import (
     DatasetDetailQuery,
     DatasetListQuery,
@@ -25,153 +19,43 @@ from app.models.query_params import (
     SampleListQuery,
 )
 from app.services.resources.links import fetch_readable_links, fetch_readable_sample_datasets
-from app.auth.permissions import GroupMembership, PlatformRole, Principal, Role
+from app.auth.permissions import PlatformRole, Principal
 
 
-def _setup(db_engine):
+@pytest.fixture
+def world(make, db_engine):
+    """A reader of dataset-root and sample-root, their visible and deleted relatives, but not the
+    private ones."""
+    owner, reader = make.person("owner"), make.person("reader")
+    ids = {}
+    for kind, build in (("dataset", make.dataset), ("sample", make.sample)):
+        for name in ("root", "visible-parent", "visible-child", "private", "deleted"):
+            mfid = f"{kind}-{name}"
+            ids[mfid] = build(mfid, owner=owner, unique_id=mfid).id
+            if name != "private":
+                make.grant(mfid, to=reader)
     with Session(db_engine) as session:
-        reader_group = AccessGroup(group_name="link-readers")
-        private_group = AccessGroup(group_name="link-private")
-        session.add_all([reader_group, private_group])
-        session.commit()
-        session.refresh(reader_group)
-        session.refresh(private_group)
-
-        datasets = {
-            "root": Dataset(unique_id="dataset-root", dataset_name="dataset root"),
-            "visible_parent": Dataset(unique_id="dataset-visible-parent", dataset_name="visible parent"),
-            "visible_child": Dataset(unique_id="dataset-visible-child", dataset_name="visible child"),
-            "private": Dataset(unique_id="dataset-private", dataset_name="private dataset"),
-            "deleted": Dataset(unique_id="dataset-deleted", dataset_name="deleted dataset"),
-        }
-        samples = {
-            "root": Sample(unique_id="sample-root", sample_name="sample root"),
-            "visible_parent": Sample(unique_id="sample-visible-parent", sample_name="visible parent"),
-            "visible_child": Sample(unique_id="sample-visible-child", sample_name="visible child"),
-            "private": Sample(unique_id="sample-private", sample_name="private sample"),
-            "deleted": Sample(unique_id="sample-deleted", sample_name="deleted sample"),
-        }
-        session.add_all([*datasets.values(), *samples.values()])
-        session.commit()
-        for entity in (*datasets.values(), *samples.values()):
-            session.refresh(entity)
-            session.add(Resource(
-                mfid=entity.unique_id,
-                resource_type="dataset" if isinstance(entity, Dataset) else "sample",
-            ))
-
-        visible_entities = (
-            datasets["root"],
-            datasets["visible_parent"],
-            datasets["visible_child"],
-            datasets["deleted"],
-            samples["root"],
-            samples["visible_parent"],
-            samples["visible_child"],
-            samples["deleted"],
-        )
-        for entity in visible_entities:
-            session.add(ResourceACL(
-                mfid=entity.unique_id,
-                accessgroup_id=reader_group.id,
-                read=True,
-                write=False,
-                permission=Role.VIEWER.db_value,
-            ))
-        for entity in (datasets["private"], samples["private"]):
-            session.add(ResourceACL(
-                mfid=entity.unique_id,
-                accessgroup_id=private_group.id,
-                read=True,
-                write=False,
-                permission=Role.VIEWER.db_value,
-            ))
-
         session.add_all([
-            DatasetLink(
-                parent_dataset_id=datasets["visible_parent"].id,
-                child_dataset_id=datasets["root"].id,
-            ),
-            DatasetLink(
-                parent_dataset_id=datasets["private"].id,
-                child_dataset_id=datasets["root"].id,
-            ),
-            DatasetLink(
-                parent_dataset_id=datasets["root"].id,
-                child_dataset_id=datasets["visible_child"].id,
-            ),
-            DatasetLink(
-                parent_dataset_id=datasets["root"].id,
-                child_dataset_id=datasets["private"].id,
-            ),
-            DatasetLink(
-                parent_dataset_id=datasets["root"].id,
-                child_dataset_id=datasets["deleted"].id,
-            ),
-            SampleLink(
-                parent_sample_id=samples["visible_parent"].id,
-                sample_id=samples["root"].id,
-            ),
-            SampleLink(
-                parent_sample_id=samples["private"].id,
-                sample_id=samples["root"].id,
-            ),
-            SampleLink(
-                parent_sample_id=samples["root"].id,
-                sample_id=samples["visible_child"].id,
-            ),
-            SampleLink(
-                parent_sample_id=samples["root"].id,
-                sample_id=samples["private"].id,
-            ),
-            SampleLink(
-                parent_sample_id=samples["root"].id,
-                sample_id=samples["deleted"].id,
-            ),
-            DatasetSampleLink(
-                dataset_id=datasets["root"].id,
-                sample_id=samples["root"].id,
-            ),
-            DatasetSampleLink(
-                dataset_id=datasets["root"].id,
-                sample_id=samples["private"].id,
-            ),
-            DatasetSampleLink(
-                dataset_id=datasets["root"].id,
-                sample_id=samples["deleted"].id,
-            ),
-            DatasetSampleLink(
-                dataset_id=datasets["private"].id,
-                sample_id=samples["root"].id,
-            ),
-            DatasetSampleLink(
-                dataset_id=datasets["deleted"].id,
-                sample_id=samples["root"].id,
-            ),
-            DeletionRequest(
-                resource_id=datasets["deleted"].unique_id,
-                requester_id="link-user",
-                status="pending",
-            ),
-            DeletionRequest(
-                resource_id=samples["deleted"].unique_id,
-                requester_id="link-user",
-                status="approved",
-            ),
+            DatasetLink(parent_dataset_id=ids["dataset-visible-parent"], child_dataset_id=ids["dataset-root"]),
+            DatasetLink(parent_dataset_id=ids["dataset-private"], child_dataset_id=ids["dataset-root"]),
+            DatasetLink(parent_dataset_id=ids["dataset-root"], child_dataset_id=ids["dataset-visible-child"]),
+            DatasetLink(parent_dataset_id=ids["dataset-root"], child_dataset_id=ids["dataset-private"]),
+            DatasetLink(parent_dataset_id=ids["dataset-root"], child_dataset_id=ids["dataset-deleted"]),
+            SampleLink(parent_sample_id=ids["sample-visible-parent"], sample_id=ids["sample-root"]),
+            SampleLink(parent_sample_id=ids["sample-private"], sample_id=ids["sample-root"]),
+            SampleLink(parent_sample_id=ids["sample-root"], sample_id=ids["sample-visible-child"]),
+            SampleLink(parent_sample_id=ids["sample-root"], sample_id=ids["sample-private"]),
+            SampleLink(parent_sample_id=ids["sample-root"], sample_id=ids["sample-deleted"]),
+            DatasetSampleLink(dataset_id=ids["dataset-root"], sample_id=ids["sample-root"]),
+            DatasetSampleLink(dataset_id=ids["dataset-root"], sample_id=ids["sample-private"]),
+            DatasetSampleLink(dataset_id=ids["dataset-root"], sample_id=ids["sample-deleted"]),
+            DatasetSampleLink(dataset_id=ids["dataset-private"], sample_id=ids["sample-root"]),
+            DatasetSampleLink(dataset_id=ids["dataset-deleted"], sample_id=ids["sample-root"]),
+            DeletionRequest(resource_id="dataset-deleted", requester_id=reader.unique_id, status="pending"),
+            DeletionRequest(resource_id="sample-deleted", requester_id=reader.unique_id, status="approved"),
         ])
         session.commit()
-        return reader_group.id, datasets["root"].id, samples["root"].id
-
-
-def _reader(group_id: int) -> Principal:
-    return Principal(
-        user_id="link-user",
-        groups=(GroupMembership(
-            id=group_id,
-            group_name="link-readers",
-            role=Role.VIEWER,
-        ),),
-    )
+        return SimpleNamespace(reader=load_principal(session, reader.id), dataset_id=ids["dataset-root"], sample_id=ids["sample-root"])
 
 
 def _link_ids(links):
@@ -185,12 +69,11 @@ def _request():
     return Request({"type": "http", "query_string": b"", "headers": []})
 
 
-def test_singleton_link_helper_filters_each_target(db_engine):
-    group_id, dataset_id, sample_id = _setup(db_engine)
-    principal = _reader(group_id)
+def test_singleton_link_helper_filters_each_target(db_engine, world):
+    principal = world.reader
     with Session(db_engine) as session:
-        dataset = session.get(Dataset, dataset_id)
-        sample = session.get(Sample, sample_id)
+        dataset = session.get(Dataset, world.dataset_id)
+        sample = session.get(Sample, world.sample_id)
 
         dataset_links = fetch_readable_links(
             session, principal, "dataset", dataset
@@ -215,12 +98,8 @@ def test_singleton_link_helper_filters_each_target(db_engine):
     assert [dataset.unique_id for dataset in sample_datasets] == ["dataset-root"]
 
 
-def test_singleton_and_generic_routes_filter_expanded_links(
-    db_engine,
-    monkeypatch,
-):
-    group_id, _, _ = _setup(db_engine)
-    principal = _reader(group_id)
+def test_singleton_and_generic_routes_filter_expanded_links(world):
+    principal = world.reader
 
     dataset = datasets_routes.read_dataset(
         principal,
@@ -270,12 +149,8 @@ def test_singleton_and_generic_routes_filter_expanded_links(
     assert _link_ids(generic_links) == _link_ids(dataset.links)
 
 
-def test_singleton_sample_can_omit_embedded_datasets_without_omitting_links(
-    db_engine,
-    monkeypatch,
-):
-    group_id, _, _ = _setup(db_engine)
-    principal = _reader(group_id)
+def test_singleton_sample_can_omit_embedded_datasets_without_omitting_links(world):
+    principal = world.reader
 
     sample = samples_routes.read_sample(
         "sample-root",
@@ -299,11 +174,10 @@ def test_singleton_sample_can_omit_embedded_datasets_without_omitting_links(
 
 
 def test_singleton_sample_omits_dataset_query_when_expansions_are_disabled(
-    db_engine,
+    world,
     monkeypatch,
 ):
-    group_id, _, _ = _setup(db_engine)
-    principal = _reader(group_id)
+    principal = world.reader
 
     def unexpected_dataset_query(*args, **kwargs):
         raise AssertionError("dataset relationship query should be skipped")
@@ -324,12 +198,8 @@ def test_singleton_sample_omits_dataset_query_when_expansions_are_disabled(
     assert sample.links is None
 
 
-def test_collection_link_expansion_stays_filtered_and_batched(
-    db_engine,
-    monkeypatch,
-):
-    group_id, _, _ = _setup(db_engine)
-    principal = _reader(group_id)
+def test_collection_link_expansion_stays_filtered_and_batched(world):
+    principal = world.reader
 
     datasets = datasets_routes.list_datasets(
         principal,
@@ -360,14 +230,13 @@ def test_collection_link_expansion_stays_filtered_and_batched(
     }
 
 
-def test_platform_admin_sees_private_but_not_deleted_links(db_engine):
-    _, dataset_id, _ = _setup(db_engine)
+def test_platform_admin_sees_private_but_not_deleted_links(db_engine, world):
     principal = Principal(
         user_id="platform-admin",
         platform_role=PlatformRole.ADMIN,
     )
     with Session(db_engine) as session:
-        dataset = session.get(Dataset, dataset_id)
+        dataset = session.get(Dataset, world.dataset_id)
         links = fetch_readable_links(session, principal, "dataset", dataset)
 
     assert ("dataset-private", "source") in _link_ids(links)

@@ -6,34 +6,18 @@ from sqlmodel import Session, select
 
 from app.api.routes.datasets import create_dataset
 from app.api.routes.samples import create_sample
-from app.tables import AccessGroup, Dataset, ResourceACL, Sample, User, UserAccessGroupLink
+from app.tables import AccessGroup, Dataset, ResourceACL, Sample
 from app.models.datasets import DatasetCreate
 from app.models.samples import SampleCreate
-from app.auth.permissions import (
-    AccessGroupType, PlatformRole, Principal, PUBLIC_GROUP_NAME, Role)
+from app.auth.permissions import PlatformRole, Principal, PUBLIC_GROUP_NAME, Role
 
 
 SERVICE_ACCOUNT_ID = "0tkn2knjast3h0008nyq9zps2c"
 
 
-def _add_identity(session, unique_id, username=None, is_service_account=False):
-    user = User(
-        first_name="Test",
-        last_name="Owner",
-        email=f"{unique_id}@example.org",
-        unique_id=unique_id,
-        username=username,
-        is_service_account=is_service_account,
-    )
-    group = AccessGroup(group_name=unique_id, group_type=AccessGroupType.IDENTITY.value)
-    session.add(user)
-    session.add(group)
-    session.flush()
-    session.add(UserAccessGroupLink(user_id=user.id, accessgroup_id=group.id, role="owner"))
-    session.commit()
-    session.refresh(user)
-    session.refresh(group)
-    return user, group
+def _permission(session, mfid, group_name):
+    return session.exec(select(ResourceACL.permission).join(AccessGroup, AccessGroup.id == ResourceACL.accessgroup_id).where(
+        ResourceACL.mfid == mfid, AccessGroup.group_name == group_name)).one()
 
 
 @pytest.mark.parametrize(
@@ -56,43 +40,24 @@ def test_owner_orcid_is_deprecated_in_create_schema(model):
     assert schema["properties"]["owner_orcid"]["deprecated"] is True
 
 
-def test_service_account_defaults_to_sample_owner_and_uses_generated_mfid_for_public_acl(db_engine):
-    with Session(db_engine) as session:
-        owner, owner_group = _add_identity(session, SERVICE_ACCOUNT_ID, is_service_account=True)
-        public_group = session.exec(select(AccessGroup).where(AccessGroup.group_name == PUBLIC_GROUP_NAME)).one()
-        owner_id = owner.id
-        owner_group_id = owner_group.id
-        public_group_id = public_group.id
+def test_service_account_defaults_to_sample_owner_and_uses_generated_mfid_for_public_acl(db_engine, make):
+    owner = make.service_account(unique_id=SERVICE_ACCOUNT_ID)
 
     response = create_sample(
-        Principal(user_id=SERVICE_ACCOUNT_ID, internal_user_id=owner_id, is_service_account=True),
+        Principal(user_id=SERVICE_ACCOUNT_ID, internal_user_id=owner.id, is_service_account=True),
         SampleCreate(sample_name="service-account-owned", public=True),
         BackgroundTasks(),
     )
 
     with Session(db_engine) as session:
         sample = session.exec(select(Sample).where(Sample.unique_id == response.unique_id)).one()
-        assert sample.owner_user_id == owner_id
-        owner_acl = session.exec(
-            select(ResourceACL)
-            .where(ResourceACL.mfid == response.unique_id)
-            .where(ResourceACL.accessgroup_id == owner_group_id)
-        ).one()
-        public_acl = session.exec(
-            select(ResourceACL)
-            .where(ResourceACL.mfid == response.unique_id)
-            .where(ResourceACL.accessgroup_id == public_group_id)
-        ).one()
-        assert owner_acl.permission == Role.OWNER.db_value
-        assert public_acl.permission == Role.VIEWER.db_value
+        assert sample.owner_user_id == owner.id
+        assert _permission(session, response.unique_id, SERVICE_ACCOUNT_ID) == Role.OWNER.db_value
+        assert _permission(session, response.unique_id, PUBLIC_GROUP_NAME) == Role.VIEWER.db_value
 
 
-def test_dataset_owner_reference_resolves_to_canonical_identity(db_engine):
-    human_id = "0000-0001-6402-3752"
-    with Session(db_engine) as session:
-        owner, owner_group = _add_identity(session, human_id, username="dataset-owner")
-        owner_id = owner.id
-        owner_group_id = owner_group.id
+def test_dataset_owner_reference_resolves_to_canonical_identity(db_engine, make):
+    owner = make.person("dataset-owner", unique_id="0000-0001-6402-3752")
 
     response = create_dataset(
         Principal(
@@ -106,10 +71,5 @@ def test_dataset_owner_reference_resolves_to_canonical_identity(db_engine):
 
     with Session(db_engine) as session:
         dataset = session.exec(select(Dataset).where(Dataset.unique_id == response.unique_id)).one()
-        assert dataset.owner_user_id == owner_id
-        owner_acl = session.exec(
-            select(ResourceACL)
-            .where(ResourceACL.mfid == response.unique_id)
-            .where(ResourceACL.accessgroup_id == owner_group_id)
-        ).one()
-        assert owner_acl.permission == Role.OWNER.db_value
+        assert dataset.owner_user_id == owner.id
+        assert _permission(session, response.unique_id, owner.unique_id) == Role.OWNER.db_value

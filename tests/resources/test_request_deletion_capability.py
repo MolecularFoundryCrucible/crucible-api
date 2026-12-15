@@ -2,15 +2,14 @@ import pytest
 from sqlmodel import Session
 
 from app.tables import Dataset, Resource, ResourceACL
-from tests.access.test_join_request_workflow import ALICE, CONTRIBUTOR, EDITOR, OWNER, STRANGER, act, world  # noqa: F401
+from tests.worlds.projects import ALICE, CONTRIBUTOR, EDITOR, OWNER, STRANGER
 
 
 @pytest.fixture
-def films_dataset(world, db_engine):  # noqa: F811
-    group_id, project_mfid = world["films"]
+def films_dataset(team_projects, db_engine):  # noqa: F811
     with Session(db_engine) as session:
-        session.add_all([Resource(mfid="ds-films", resource_type="dataset"), Dataset(unique_id="ds-films", dataset_name="d", project_mfid=project_mfid)])
-        session.add(ResourceACL(mfid="ds-films", accessgroup_id=group_id, read=True, write=True, permission="admin"))
+        session.add_all([Resource(mfid="ds-films", resource_type="dataset"), Dataset(unique_id="ds-films", dataset_name="d", project_mfid=team_projects["films"][1]),
+                         ResourceACL(mfid="ds-films", accessgroup_id=team_projects["films"][0], read=True, write=True, permission="admin")])
         session.commit()
     return "ds-films"
 
@@ -30,9 +29,9 @@ def test_dataset_flag_matches_the_request_route(act, films_dataset, caller):  # 
 
 @pytest.mark.parametrize("assigned", [False, True])
 @pytest.mark.parametrize("caller", [OWNER, EDITOR, CONTRIBUTOR])
-def test_project_flag_matches_the_request_route(act, world, films_dataset, caller, assigned):  # noqa: F811
+def test_project_flag_matches_the_request_route(act, team_projects, films_dataset, caller, assigned):  # noqa: F811
     slug = "films" if assigned else "bulk"
-    _, mfid = world[slug]
+    _, mfid = team_projects[slug]
     flag = act(caller).get(f"/projects/{slug}").json()["capabilities"]["can_request_deletion"]
     accepted = act(caller).post(f"/resources/{mfid}/delete", params={"reason": "x"}).status_code == 200
     assert flag == accepted

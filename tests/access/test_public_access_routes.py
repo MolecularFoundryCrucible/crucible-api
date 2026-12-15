@@ -2,9 +2,8 @@ import pytest
 from sqlmodel import Session, select
 
 from app.tables import AccessGroup, Dataset, Resource, ResourceACL, Sample
-from app.auth.permissions import PUBLIC_GROUP_NAME, PlatformRole, Role
+from app.auth.permissions import PUBLIC_GROUP_NAME, AccessGroupType, PlatformRole, Role
 from app.services.resources.access import is_public
-from tests.people import provision_as
 
 OWNER = "0000-0000-0000-0001"
 KINDS = {"datasets": {"dataset_name": "x"}, "samples": {"sample_name": "x"}}
@@ -12,11 +11,8 @@ RENAME = {"datasets": {"dataset_name": "y"}, "samples": {"sample_name": "y"}}
 
 
 @pytest.fixture
-def setup(client, auth_as, db_engine):
-    auth_as(OWNER, platform_role=PlatformRole.ADMIN)
-    with Session(db_engine) as session:
-        provision_as(session, OWNER, first_name="A", last_name="B", email=None, username="abc")
-        session.commit()
+def setup(client, make, act_as):
+    act_as(make.person("abc", unique_id=OWNER, platform_role=PlatformRole.ADMIN))
 
 
 def create(client, kind, public):
@@ -110,16 +106,11 @@ def test_is_public_helper(client, setup, db_engine):
         assert is_public(session, "no-such-record") is False
 
 
-def test_editor_cannot_publish_through_any_route(client, auth_as, setup, db_engine, kind):
+def test_editor_cannot_publish_through_any_route(client, make, act_as, setup, db_engine, kind):
     mfid = create(client, kind, False)
-    with Session(db_engine) as session:
-        group = AccessGroup(group_name="editors", group_type="custom")
-        session.add(group)
-        session.flush()
-        session.add(ResourceACL(mfid=mfid, accessgroup_id=group.id, read=True, write=True, permission=Role.EDITOR.db_value))
-        session.commit()
-        group_id = group.id
-    auth_as("0000-0000-0000-0002", groups=[("editors", group_id, Role.EDITOR)])
+    bob = make.person("bob")
+    make.grant(mfid, to=make.group("editors", members=[(bob, Role.EDITOR)], group_type=AccessGroupType.CUSTOM), role=Role.EDITOR)
+    act_as(bob)
     assert client.patch(f"/{kind}/{mfid}", json={"public": True}).status_code == 422
     assert client.put(f"/resources/{mfid}/access/public").status_code == 403
     assert client.patch(f"/{kind}/{mfid}", json=RENAME[kind]).status_code == 200
@@ -147,9 +138,9 @@ def test_access_routes_keep_the_stored_record_accurate(client, setup, kind, stor
     assert stored_records == [(mfid, True, resource_type, OWNER, "update"), (mfid, False, resource_type, OWNER, "update")]
 
 
-def test_refused_publish_writes_no_stored_record(client, auth_as, setup, kind, stored_records):
+def test_refused_publish_writes_no_stored_record(client, make, act_as, setup, kind, stored_records):
     mfid = create(client, kind, False)
-    auth_as("0000-0000-0000-0002", groups=[("nobody", 999, Role.VIEWER)])
+    act_as(make.person("bob"))
     assert client.put(f"/resources/{mfid}/access/public").status_code in (403, 404)
     assert stored_records == []
 

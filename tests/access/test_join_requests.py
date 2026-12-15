@@ -12,38 +12,21 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from app.tables import AccessGroup, AccessGroupJoinRequest, Project, Resource, ResourceACL, User, UserAccessGroupLink
-from app.auth.permissions import AccessGroupType, PlatformRole, Role
+from app.tables import AccessGroup, AccessGroupJoinRequest, UserAccessGroupLink
+from app.auth.permissions import PlatformRole
 
 
-def _setup(db_engine, lead_orcid="0000-0001", member_orcid="0000-0002"):
+@pytest.fixture
+def world(make, db_engine):
+    lead, requester = make.person("lead"), make.person("req")
+    project = make.project("proj_x", owner=lead, organization="LBNL")
     with Session(db_engine) as session:
-        lead = User(first_name="A", last_name="Lead", email="lead@x.com", unique_id=lead_orcid)
-        requester = User(first_name="B", last_name="Req", email="req@x.com", unique_id=member_orcid)
-        session.add(lead)
-        session.add(requester)
-        session.flush()
-        proj = Project(project_id="proj_x", organization="LBNL")
-        session.add(proj)
-        session.commit()
-        session.refresh(proj)
-        session.refresh(requester)
-
-        ag = AccessGroup(group_name=proj.unique_id, group_type=AccessGroupType.PROJECT.value)
-        session.add(ag)
-        session.commit()
-        session.refresh(ag)
-
-        session.add(UserAccessGroupLink(user_id=lead.id, accessgroup_id=ag.id, role="owner"))
-        session.add(Resource(mfid=proj.unique_id, resource_type="project"))
-        session.add(ResourceACL(mfid=proj.unique_id, accessgroup_id=ag.id, read=True, write=True, permission="owner"))
-        session.commit()
-        return ag.id, requester.id
+        return lead, requester, session.exec(select(AccessGroup.id).where(AccessGroup.group_name == project.unique_id)).one()
 
 
-def test_join_request_stores_accessgroup_id_not_a_label(client, db_engine, auth_as):
-    ag_id, _ = _setup(db_engine)
-    auth_as("0000-0002", platform_role=PlatformRole.NONE)
+def test_join_request_stores_accessgroup_id_not_a_label(client, db_engine, act_as, world):
+    _, requester, ag_id = world
+    act_as(requester)
 
     resp = client.post("/projects/proj_x/join_requests", json={"reason": "need access"})
     assert resp.status_code == 201, resp.text
@@ -55,9 +38,8 @@ def test_join_request_stores_accessgroup_id_not_a_label(client, db_engine, auth_
         assert req.status == "pending"
 
 
-def test_duplicate_pending_request_is_rejected(client, db_engine, auth_as):
-    _setup(db_engine)
-    auth_as("0000-0002", platform_role=PlatformRole.NONE)
+def test_duplicate_pending_request_is_rejected(client, act_as, world):
+    act_as(world[1])
 
     resp1 = client.post("/projects/proj_x/join_requests", json={})
     assert resp1.status_code == 201, resp1.text
@@ -65,58 +47,57 @@ def test_duplicate_pending_request_is_rejected(client, db_engine, auth_as):
     assert resp2.status_code == 409
 
 
-def test_duplicate_pending_request_is_rejected_by_database(db_engine):
-    ag_id, requester_id = _setup(db_engine)
+def test_duplicate_pending_request_is_rejected_by_database(db_engine, world):
+    _, requester, ag_id = world
 
     with Session(db_engine) as session:
         session.add(AccessGroupJoinRequest(
             accessgroup_id=ag_id,
-            requester_user_id=requester_id,
+            requester_user_id=requester.id,
             status="pending",
         ))
         session.commit()
         session.add(AccessGroupJoinRequest(
             accessgroup_id=ag_id,
-            requester_user_id=requester_id,
+            requester_user_id=requester.id,
             status="pending",
         ))
         with pytest.raises(IntegrityError):
             session.commit()
 
 
-def test_new_pending_request_is_allowed_after_rejection(db_engine):
-    ag_id, requester_id = _setup(db_engine)
+def test_new_pending_request_is_allowed_after_rejection(db_engine, world):
+    _, requester, ag_id = world
 
     with Session(db_engine) as session:
         session.add(AccessGroupJoinRequest(
             accessgroup_id=ag_id,
-            requester_user_id=requester_id,
+            requester_user_id=requester.id,
             status="rejected",
         ))
         session.add(AccessGroupJoinRequest(
             accessgroup_id=ag_id,
-            requester_user_id=requester_id,
+            requester_user_id=requester.id,
             status="pending",
         ))
         session.commit()
 
 
-def test_unknown_project_404s(client, db_engine, auth_as):
-    _setup(db_engine)
-    auth_as("0000-0002", platform_role=PlatformRole.NONE)
+def test_unknown_project_404s(client, act_as, world):
+    act_as(world[1])
 
     resp = client.post("/projects/does-not-exist/join_requests", json={})
     assert resp.status_code == 404
 
 
-def test_lead_can_list_and_approve_join_request(client, db_engine, auth_as):
-    ag_id, requester_id = _setup(db_engine)
-    auth_as("0000-0002", platform_role=PlatformRole.NONE)
+def test_lead_can_list_and_approve_join_request(client, db_engine, act_as, world):
+    lead, requester, ag_id = world
+    act_as(requester)
     resp = client.post("/projects/proj_x/join_requests", json={"reason": "please"})
     assert resp.status_code == 201, resp.text
     request_id = resp.json()["id"]
 
-    auth_as("0000-0001", groups=[("proj_x", ag_id, Role.OWNER)])
+    act_as(lead)
     listed = client.get("/join_requests", params={"group_name": "proj_x"})
     assert listed.status_code == 200, listed.text
     assert listed.json()["total"] == 1
@@ -129,7 +110,7 @@ def test_lead_can_list_and_approve_join_request(client, db_engine, auth_as):
     with Session(db_engine) as session:
         link = session.exec(
             select(UserAccessGroupLink).where(UserAccessGroupLink.accessgroup_id == ag_id,
-                                              UserAccessGroupLink.user_id == requester_id)
+                                              UserAccessGroupLink.user_id == requester.id)
         ).one_or_none()
         assert link is not None
 
@@ -137,28 +118,22 @@ def test_lead_can_list_and_approve_join_request(client, db_engine, auth_as):
     assert repeated.status_code == 409
 
 
-def test_non_lead_cannot_review(client, db_engine, auth_as):
-    ag_id, _ = _setup(db_engine)
-    auth_as("0000-0002", platform_role=PlatformRole.NONE)
+def test_non_lead_cannot_review(client, act_as, world):
+    act_as(world[1])
     resp = client.post("/projects/proj_x/join_requests", json={})
     request_id = resp.json()["id"]
 
-    auth_as("0000-0002", groups=[], platform_role=PlatformRole.NONE)
     resp = client.patch(f"/join_requests/{request_id}", json={"status": "approved"})
     assert resp.status_code == 403
 
 
-def test_service_account_cannot_use_project_lead_standing(client, db_engine, auth_as):
-    ag_id, _ = _setup(db_engine)
-    auth_as("0000-0002", platform_role=PlatformRole.NONE)
+def test_service_account_cannot_use_project_lead_standing(client, act_as, world):
+    lead, requester, _ = world
+    act_as(requester)
     created = client.post("/projects/proj_x/join_requests", json={})
     request_id = created.json()["id"]
 
-    auth_as(
-        "0000-0001",
-        groups=[("proj_x", ag_id, Role.OWNER)],
-        is_service_account=True,
-    )
+    act_as(lead, is_service_account=True)
     listed = client.get("/join_requests", params={"group_name": "proj_x"})
     reviewed = client.patch(f"/join_requests/{request_id}", json={"status": "approved"})
 
@@ -167,16 +142,12 @@ def test_service_account_cannot_use_project_lead_standing(client, db_engine, aut
     assert reviewed.status_code == 404
 
 
-def test_platform_role_admin_can_list_and_review(client, db_engine, auth_as):
-    _setup(db_engine)
-    auth_as("0000-0002", platform_role=PlatformRole.NONE)
+def test_platform_role_admin_can_list_and_review(client, make, act_as, world):
+    act_as(world[1])
     created = client.post("/projects/proj_x/join_requests", json={})
     request_id = created.json()["id"]
 
-    with Session(db_engine) as session:
-        session.add(User(first_name="P", last_name="Admin", email=None, unique_id="platform-admin"))
-        session.commit()
-    auth_as("platform-admin", groups=[], platform_role=PlatformRole.ADMIN)
+    act_as(make.person("padmin", platform_role=PlatformRole.ADMIN))
     listed = client.get("/join_requests")
     assert listed.status_code == 200
     assert listed.json()["total"] == 1

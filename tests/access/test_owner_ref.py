@@ -1,21 +1,19 @@
 """owner_ref: one user reference in any form, on create bodies, ownership transfer and the repeatable owner filter."""
-from sqlmodel import Session, select
+import pytest
 
-from app.tables import User, UserIdentity
-from tests.access.test_instrument_members import _as, _user
+from app.auth.permissions import PlatformRole
 
 ALICE = "0000-0004-0000-0001"
 BOB = "0000-0004-0000-0002"
 CAROL = "0000-0004-0000-0003"
 
 
-def _people(db_engine):
-    with Session(db_engine) as session:
-        for unique_id, username in ((ALICE, "alice"), (BOB, "bob"), (CAROL, "carol")):
-            session.add(UserIdentity(user_id=_user(session, unique_id).id, issuer="https://orcid.org", subject=unique_id))
-            session.exec(select(User).where(User.unique_id == unique_id)).one().username = username
-        session.exec(select(User).where(User.unique_id == ALICE)).one().platform_role = "admin"
-        session.commit()
+@pytest.fixture
+def alice(make, act_as):
+    """alice, a platform administrator, signed in; bob and carol exist. Each has an ORCID login."""
+    act_as(make.person("alice", unique_id=ALICE, orcid=ALICE, platform_role=PlatformRole.ADMIN))
+    for username, unique_id in (("bob", BOB), ("carol", CAROL)):
+        make.person(username, unique_id=unique_id, orcid=unique_id)
 
 
 def _dataset(client, name, owner_ref):
@@ -24,9 +22,7 @@ def _dataset(client, name, owner_ref):
     return resp.json()
 
 
-def test_create_bodies_accept_owner_ref_in_any_form(client, db_engine, auth_as):
-    _people(db_engine)
-    _as(auth_as, db_engine, ALICE)
+def test_create_bodies_accept_owner_ref_in_any_form(client, alice):
     assert _dataset(client, "by username", "bob")["owner_orcid"] == BOB
     assert _dataset(client, "by id", CAROL)["owner_orcid"] == CAROL
     sample = client.post("/samples", json={"sample_name": "s", "owner_ref": "bob"})
@@ -38,17 +34,13 @@ def test_create_bodies_accept_owner_ref_in_any_form(client, db_engine, auth_as):
     assert project.json()["project_lead_orcid"] == BOB
 
 
-def test_deprecated_owner_fields_still_work_but_not_together_with_owner_ref(client, db_engine, auth_as):
-    _people(db_engine)
-    _as(auth_as, db_engine, ALICE)
+def test_deprecated_owner_fields_still_work_but_not_together_with_owner_ref(client, alice):
     assert client.post("/datasets", json={"dataset_name": "old", "owner": "bob"}).json()["owner_orcid"] == BOB
     assert client.post("/datasets", json={"dataset_name": "both", "owner_ref": "bob", "owner": "carol"}).status_code == 422
     assert client.post("/projects", json={"project_id": "both-p", "organization": "MF", "owner_ref": "bob", "project_lead": "carol"}).status_code == 422
 
 
-def test_owner_filter_is_repeatable_with_or(client, db_engine, auth_as):
-    _people(db_engine)
-    _as(auth_as, db_engine, ALICE)
+def test_owner_filter_is_repeatable_with_or(client, alice):
     ids = {owner: _dataset(client, f"d-{owner}", owner)["unique_id"] for owner in ("alice", "bob", "carol")}
 
     def owned(*refs):
@@ -66,18 +58,14 @@ def test_owner_filter_is_repeatable_with_or(client, db_engine, auth_as):
     assert sum(bucket["count"] for bucket in facets.json()["items"]) == 2
 
 
-def test_owner_filter_on_instruments_and_projects(client, db_engine, auth_as):
-    _people(db_engine)
-    _as(auth_as, db_engine, ALICE)
+def test_owner_filter_on_instruments_and_projects(client, alice):
     instrument = client.post("/instruments", json={"instrument_id": "inst-bob", "instrument_name": "I", "location": "b30", "owner_ref": "bob"}).json()["unique_id"]
     project = client.post("/projects", json={"project_id": "proj-carol", "organization": "MF", "owner_ref": "carol"}).json()["unique_id"]
     assert [i["unique_id"] for i in client.get("/instruments", params={"owner_ref": "bob"}).json()["items"]] == [instrument]
     assert [p["unique_id"] for p in client.get("/projects", params=[("owner_ref", "carol"), ("owner_ref", "bob")]).json()["items"]] == [project]
 
 
-def test_transfer_takes_new_owner_ref(client, db_engine, auth_as):
-    _people(db_engine)
-    _as(auth_as, db_engine, ALICE)
+def test_transfer_takes_new_owner_ref(client, alice):
     dataset = _dataset(client, "moving", "alice")["unique_id"]
     resp = client.post(f"/resources/{dataset}/transfer_ownership", params={"confirm": True}, json={"new_owner_ref": "bob"})
     assert resp.status_code == 200, resp.text
@@ -85,9 +73,7 @@ def test_transfer_takes_new_owner_ref(client, db_engine, auth_as):
     assert client.post(f"/resources/{dataset}/transfer_ownership", json={}).status_code == 422
 
 
-def test_owner_is_null_with_its_deprecated_alias(client, db_engine, auth_as):
-    _people(db_engine)
-    _as(auth_as, db_engine, ALICE)
+def test_owner_is_null_with_its_deprecated_alias(client, alice):
     owned = _dataset(client, "owned", "bob")["unique_id"]
     for name in ("owner_is_null", "owner_id_is_null"):
         resp = client.get("/datasets", params={name: "false"})
@@ -98,9 +84,7 @@ def test_owner_is_null_with_its_deprecated_alias(client, db_engine, auth_as):
     assert client.get("/datasets/facets", params={"field": "owner", "owner_is_null": "false"}).status_code == 200
 
 
-def test_project_search_filters_by_owner(client, db_engine, auth_as):
-    _people(db_engine)
-    _as(auth_as, db_engine, ALICE)
+def test_project_search_filters_by_owner(client, alice):
     for owner in ("bob", "carol"):
         assert client.post("/projects", json={"project_id": f"search-{owner}", "organization": "MF", "owner_ref": owner}).status_code == 200
     schema = client.get("/openapi.json").json()["paths"]["/projects/search"]["get"]["parameters"]

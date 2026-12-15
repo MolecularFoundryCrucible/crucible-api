@@ -2,10 +2,8 @@ import json
 import uuid
 
 import pytest
-from sqlmodel import Session
 
 from app.api.main import app
-from app.tables import User
 from app.auth.permissions import (
     PlatformRole,
     Principal,
@@ -13,20 +11,6 @@ from app.auth.permissions import (
     PrivilegeModeSource,
     resolve_authorization_context,
 )
-
-
-def _seed_user(db_engine, unique_id: str, *, is_service_account: bool = False):
-    with Session(db_engine) as session:
-        session.add(User(
-            first_name="Privilege",
-            last_name="Tester",
-            email=None,
-            unique_id=unique_id,
-            username=f"{unique_id}-username",
-            is_service_account=is_service_account,
-            platform_role=PlatformRole.ADMIN.value,
-        ))
-        session.commit()
 
 
 def test_omitted_mode_preserves_platform_admin_behavior():
@@ -88,13 +72,8 @@ def test_ineligible_principals_cannot_explicitly_elevate(actor):
         resolve_authorization_context(actor, PrivilegeMode.ELEVATED)
 
 
-def test_admin_profile_reports_eligibility_and_normal_capabilities(
-    client,
-    db_engine,
-    auth_as,
-):
-    _seed_user(db_engine, "profile-admin")
-    auth_as("profile-admin", platform_role=PlatformRole.ADMIN)
+def test_admin_profile_reports_eligibility_and_normal_capabilities(client, make, act_as):
+    act_as(make.person("profile-admin", platform_role=PlatformRole.ADMIN))
 
     response = client.get(
         "/account/profile",
@@ -118,17 +97,8 @@ def test_admin_profile_reports_eligibility_and_normal_capabilities(
 
 
 @pytest.mark.parametrize("mode", [None, "elevated"])
-def test_admin_profile_preserves_legacy_or_explicit_elevation(
-    client,
-    db_engine,
-    auth_as,
-    mode,
-):
-    _seed_user(db_engine, f"profile-admin-{mode or 'omitted'}")
-    auth_as(
-        f"profile-admin-{mode or 'omitted'}",
-        platform_role=PlatformRole.ADMIN,
-    )
+def test_admin_profile_preserves_legacy_or_explicit_elevation(client, make, act_as, mode):
+    act_as(make.person("profile-admin", platform_role=PlatformRole.ADMIN))
     headers = {"Crucible-Privilege-Mode": mode} if mode is not None else {}
 
     response = client.get("/account/profile", headers=headers)

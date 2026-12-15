@@ -1,146 +1,42 @@
+import pytest
 from sqlmodel import Session, select
 
-from app.tables import (
-    AccessGroup,
-    Dataset,
-    DatasetLink,
-    DatasetSampleLink,
-    Project,
-    Resource,
-    ResourceACL,
-    Sample,
-    SampleLink,
-    User,
-)
-from app.auth.permissions import Role
+from app.tables import Dataset, DatasetLink, DatasetSampleLink, Sample, SampleLink
 
 
-def _setup(db_engine):
+@pytest.fixture
+def project_mfid(make, db_engine, act_as):
+    """Signs in a reader of the project and its accessible sample and dataset, but not the private ones."""
+    owner = make.person("owner")
+    reader = make.person("reader")
+    project = make.project("relationship-project", owner=owner)
+    make.grant(project.unique_id, to=reader)
+    ids = {}
+    for mfid in ("sample_accessible", "sample_private", "dataset_accessible", "dataset_private"):
+        build = make.sample if mfid.startswith("sample") else make.dataset
+        ids[mfid] = build(mfid, owner=owner, project=project, unique_id=mfid).id
+        if mfid.endswith("_accessible"):
+            make.grant(mfid, to=reader)
     with Session(db_engine) as session:
-        caller_group = AccessGroup(group_name="relationship-readers")
-        other_group = AccessGroup(group_name="relationship-private")
-        session.add(User(first_name="Relationship", last_name="User", unique_id="relationship-user"))
-        session.flush()
-        project = Project(
-            project_id="relationship-project",
-            organization="LBNL",
-        )
-        session.add_all([caller_group, other_group, project])
-        session.commit()
-        session.refresh(caller_group)
-        session.refresh(other_group)
-        session.refresh(project)
-
-        accessible_sample = Sample(
-            unique_id="sample_accessible",
-            sample_name="accessible sample",
-            project_mfid=project.unique_id,
-        )
-        private_sample = Sample(
-            unique_id="sample_private",
-            sample_name="private sample",
-            project_mfid=project.unique_id,
-        )
-        accessible_dataset = Dataset(
-            unique_id="dataset_accessible",
-            dataset_name="accessible dataset",
-            project_mfid=project.unique_id,
-        )
-        private_dataset = Dataset(
-            unique_id="dataset_private",
-            dataset_name="private dataset",
-            project_mfid=project.unique_id,
-        )
         session.add_all([
-            accessible_sample,
-            private_sample,
-            accessible_dataset,
-            private_dataset,
+            SampleLink(parent_sample_id=ids["sample_private"], sample_id=ids["sample_accessible"]),
+            DatasetLink(parent_dataset_id=ids["dataset_private"], child_dataset_id=ids["dataset_accessible"]),
+            DatasetSampleLink(dataset_id=ids["dataset_accessible"], sample_id=ids["sample_private"]),
+            DatasetSampleLink(dataset_id=ids["dataset_private"], sample_id=ids["sample_accessible"]),
         ])
         session.commit()
-        session.refresh(accessible_sample)
-        session.refresh(private_sample)
-        session.refresh(accessible_dataset)
-        session.refresh(private_dataset)
-
-        session.add_all([
-            Resource(mfid=project.unique_id, resource_type="project"),
-            Resource(mfid=accessible_sample.unique_id, resource_type="sample"),
-            Resource(mfid=private_sample.unique_id, resource_type="sample"),
-            Resource(mfid=accessible_dataset.unique_id, resource_type="dataset"),
-            Resource(mfid=private_dataset.unique_id, resource_type="dataset"),
-            ResourceACL(
-                mfid=project.unique_id,
-                accessgroup_id=caller_group.id,
-                read=True,
-                write=False,
-                permission=Role.VIEWER.db_value,
-            ),
-            ResourceACL(
-                mfid=accessible_sample.unique_id,
-                accessgroup_id=caller_group.id,
-                read=True,
-                write=False,
-                permission=Role.VIEWER.db_value,
-            ),
-            ResourceACL(
-                mfid=private_sample.unique_id,
-                accessgroup_id=other_group.id,
-                read=True,
-                write=False,
-                permission=Role.VIEWER.db_value,
-            ),
-            ResourceACL(
-                mfid=accessible_dataset.unique_id,
-                accessgroup_id=caller_group.id,
-                read=True,
-                write=False,
-                permission=Role.VIEWER.db_value,
-            ),
-            ResourceACL(
-                mfid=private_dataset.unique_id,
-                accessgroup_id=other_group.id,
-                read=True,
-                write=False,
-                permission=Role.VIEWER.db_value,
-            ),
-            SampleLink(
-                parent_sample_id=private_sample.id,
-                sample_id=accessible_sample.id,
-            ),
-            DatasetLink(
-                parent_dataset_id=private_dataset.id,
-                child_dataset_id=accessible_dataset.id,
-            ),
-            DatasetSampleLink(
-                dataset_id=accessible_dataset.id,
-                sample_id=private_sample.id,
-            ),
-            DatasetSampleLink(
-                dataset_id=private_dataset.id,
-                sample_id=accessible_sample.id,
-            ),
-        ])
-        session.commit()
-        return project.unique_id, caller_group.id
+    act_as(reader)
+    return project.unique_id
 
 
-def _authorize(auth_as, group_id):
-    auth_as("relationship-user", groups=[("relationship-readers", group_id, Role.VIEWER)])
-
-
-def test_sample_lineage_requires_access_to_starting_sample(client, db_engine, auth_as):
-    _, group_id = _setup(db_engine)
-    _authorize(auth_as, group_id)
+def test_sample_lineage_requires_access_to_starting_sample(client, project_mfid):
 
     response = client.get("/samples/sample_private/children")
 
     assert response.status_code == 403, response.text
 
 
-def test_sample_lineage_omits_inaccessible_relatives(client, db_engine, auth_as):
-    _, group_id = _setup(db_engine)
-    _authorize(auth_as, group_id)
+def test_sample_lineage_omits_inaccessible_relatives(client, project_mfid):
 
     response = client.get("/samples/sample_accessible/parents")
 
@@ -148,9 +44,7 @@ def test_sample_lineage_omits_inaccessible_relatives(client, db_engine, auth_as)
     assert response.json()["items"] == []
 
 
-def test_sample_dataset_relationships_filter_both_directions(client, db_engine, auth_as):
-    _, group_id = _setup(db_engine)
-    _authorize(auth_as, group_id)
+def test_sample_dataset_relationships_filter_both_directions(client, project_mfid):
 
     samples = client.get("/samples", params={"dataset_mfid": "dataset_accessible"})
     datasets = client.get("/datasets", params={"sample_mfid": "sample_accessible"})
@@ -161,14 +55,12 @@ def test_sample_dataset_relationships_filter_both_directions(client, db_engine, 
     assert datasets.json()["items"] == []
 
 
-def test_collection_relationship_filters_are_symmetric(client, db_engine, auth_as):
-    _, group_id = _setup(db_engine)
+def test_collection_relationship_filters_are_symmetric(client, db_engine, project_mfid):
     with Session(db_engine) as session:
         sample = session.exec(select(Sample).where(Sample.unique_id == "sample_accessible")).one()
         dataset = session.exec(select(Dataset).where(Dataset.unique_id == "dataset_accessible")).one()
         session.add(DatasetSampleLink(sample_id=sample.id, dataset_id=dataset.id))
         session.commit()
-    _authorize(auth_as, group_id)
 
     datasets = client.get("/datasets", params={"sample_mfid": "sample_accessible"})
     samples = client.get("/samples", params={"dataset_mfid": "dataset_accessible"})
@@ -179,9 +71,7 @@ def test_collection_relationship_filters_are_symmetric(client, db_engine, auth_a
     assert [item["unique_id"] for item in samples.json()["items"]] == ["sample_accessible"]
 
 
-def test_collection_relationship_filters_require_readable_start(client, db_engine, auth_as):
-    _, group_id = _setup(db_engine)
-    _authorize(auth_as, group_id)
+def test_collection_relationship_filters_require_readable_start(client, project_mfid):
 
     datasets = client.get("/datasets", params={"sample_mfid": "sample_private"})
     samples = client.get("/samples", params={"dataset_mfid": "dataset_private"})
@@ -190,9 +80,7 @@ def test_collection_relationship_filters_require_readable_start(client, db_engin
     assert samples.status_code == 404, samples.text
 
 
-def test_sample_graphs_omit_inaccessible_nodes(client, db_engine, auth_as):
-    project_mfid, group_id = _setup(db_engine)
-    _authorize(auth_as, group_id)
+def test_sample_graphs_omit_inaccessible_nodes(client, project_mfid):
 
     entity_graph = client.get("/entity_graph_cte/sample_accessible")
     project_graph = client.get(f"/project_graph/{project_mfid}")
@@ -203,9 +91,7 @@ def test_sample_graphs_omit_inaccessible_nodes(client, db_engine, auth_as):
     assert "sample_private" not in {node["id"] for node in project_graph.json()["nodes"]}
 
 
-def test_dataset_graphs_do_not_leak_inaccessible_parent_ids(client, db_engine, auth_as):
-    project_mfid, group_id = _setup(db_engine)
-    _authorize(auth_as, group_id)
+def test_dataset_graphs_do_not_leak_inaccessible_parent_ids(client, project_mfid):
 
     entity_graph = client.get("/entity_graph_cte/dataset_accessible")
     project_graph = client.get(f"/project_graph/{project_mfid}")

@@ -9,11 +9,11 @@ from app.auth.permissions import AccessGroupType, PlatformRole, Role
 from app.tables import AccessGroup, Dataset, Instrument, Project, Sample, User
 
 
-def person(session, username="ada", *, unique_id=None, platform_role=None, orcid=None, email=None) -> User:
+def person(session, username="ada", *, unique_id=None, platform_role=None, orcid=None, email=None, first_name=None, last_name="Test") -> User:
     """A person as sign-up creates one: an identity group they own and, with orcid, an ORCID login."""
     from app.services.users import provision_user
 
-    fields = dict(first_name=username.capitalize(), last_name="Test", email=email, username=username, platform_role=platform_role, orcid=orcid)
+    fields = dict(first_name=first_name or username.capitalize(), last_name=last_name, email=email, username=username, platform_role=platform_role, orcid=orcid)
     if unique_id is None:
         user = provision_user(session, **fields)
     else:
@@ -35,13 +35,13 @@ def service_account(session, username="robot", *, unique_id=None, platform_role=
     return user
 
 
-def project(session, project_id="proj", *, owner, members=None, organization="MF") -> Project:
+def project(session, project_id="proj", *, owner, members=None, organization="MF", **fields) -> Project:
     """A project led and owned by owner, with members as (person, role) pairs."""
     from app.services.resources.access import sql_create_resource_acl
     from app.services.resources.rows import record_resource
     from app.services.users import sql_add_user_to_access_group
 
-    row = Project(project_id=project_id, organization=organization, lead_user_id=owner.id, project_lead_email=owner.email)
+    row = Project(project_id=project_id, organization=organization, lead_user_id=owner.id, project_lead_email=owner.email, **fields)
     session.add(row)
     group = sql_add_user_to_access_group(owner.unique_id, row.unique_id, session, role=Role.OWNER, group_type=AccessGroupType.PROJECT)
     record_resource(session, row.unique_id, "project")

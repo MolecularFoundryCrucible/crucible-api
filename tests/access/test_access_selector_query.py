@@ -2,127 +2,46 @@ import pytest
 from fastapi import HTTPException, Request, Response
 from sqlmodel import Session, select
 
-from app.tables import (
-    AccessGroup,
-    Dataset,
-    Project,
-    Resource,
-    ResourceACL,
-    Sample,
-    User,
-    UserAccessGroupLink,
-)
+from app.tables import AccessGroup, Dataset, Sample
 from app.api.routes.projects import list_projects
 from app.api.routes.datasets import list_datasets, search_datasets
 from app.api.routes.samples import list_samples, search_samples
 from app.models.query_params import (
     DatasetListQuery, ProjectListQuery, ResourceSearchQuery, SampleListQuery)
 from app.auth.authorization import access_selector_filter, project_scope_filter
-from app.auth.permissions import AccessGroupType, GroupMembership, PlatformRole, Principal, Role
+from app.auth.permissions import GroupMembership, PlatformRole, Principal, Role
 from app.services.resources.projects import resolve_project_filter_mfid
 
 
-def _seed(db_engine):
+@pytest.fixture
+def seeded(db_engine, make):
+    alice = make.person("alice", unique_id="0000-0001-1111-1111", email="alice@example.com")
+    bob = make.person("bob-user", unique_id="0000-0002-2222-2222", email="bob@example.com")
+    carol = make.person("carol")
+    project_x = make.project("project-x", owner=alice)
+    project_y = make.project("project-y", owner=alice)
     with Session(db_engine) as session:
-        alice = User(first_name="Alice", last_name="User", email="alice@example.com", username="alice", unique_id="0000-0001-1111-1111")
-        bob = User(first_name="Bob", last_name="User", email="bob@example.com", username="bob-user", unique_id="0000-0002-2222-2222")
-        session.add_all([alice, bob])
-        session.commit()
-        session.refresh(alice)
-        session.refresh(bob)
+        project_x_group, project_y_group = (session.exec(select(AccessGroup).where(AccessGroup.group_name == p.unique_id)).one() for p in (project_x, project_y))
+    make.grant(project_y.unique_id, to=project_x_group)
 
-        alice_group = AccessGroup(group_name=alice.unique_id, group_type=AccessGroupType.IDENTITY.value)
-        bob_group = AccessGroup(group_name=bob.unique_id, group_type=AccessGroupType.IDENTITY.value)
-        project_x = Project(project_id="project-x", organization="LBNL")
-        project_y = Project(project_id="project-y", organization="LBNL")
-        session.add_all([alice_group, bob_group, project_x, project_y])
-        session.commit()
-        session.refresh(alice_group)
-        session.refresh(bob_group)
-        session.refresh(project_x)
-        session.refresh(project_y)
-
-        project_x_group = AccessGroup(group_name=project_x.unique_id, group_type=AccessGroupType.PROJECT.value)
-        project_y_group = AccessGroup(group_name=project_y.unique_id, group_type=AccessGroupType.PROJECT.value)
-        session.add_all([project_x_group, project_y_group])
-        session.commit()
-        session.refresh(project_x_group)
-        session.refresh(project_y_group)
-
-        session.add_all([
-            UserAccessGroupLink(user_id=alice.id, accessgroup_id=alice_group.id, role=Role.OWNER.db_value),
-            UserAccessGroupLink(user_id=bob.id, accessgroup_id=bob_group.id, role=Role.OWNER.db_value),
-            UserAccessGroupLink(user_id=alice.id, accessgroup_id=project_x_group.id, role=Role.VIEWER.db_value),
-            UserAccessGroupLink(user_id=alice.id, accessgroup_id=project_y_group.id, role=Role.VIEWER.db_value),
-        ])
-        session.add_all([
-            Resource(mfid=project_x.unique_id, resource_type="project"),
-            Resource(mfid=project_y.unique_id, resource_type="project"),
-            ResourceACL(mfid=project_x.unique_id, accessgroup_id=project_x_group.id, read=True, write=True, permission=Role.OWNER.db_value),
-            ResourceACL(mfid=project_y.unique_id, accessgroup_id=project_y_group.id, read=True, write=True, permission=Role.OWNER.db_value),
-            ResourceACL(mfid=project_y.unique_id, accessgroup_id=project_x_group.id, read=True, write=False, permission=Role.VIEWER.db_value),
-        ])
-
-        both_users = Dataset(unique_id="ds-both-users", dataset_name="both users")
-        both_projects = Dataset(
-            unique_id="ds-both-projects",
-            dataset_name="both projects",
-            project_mfid=project_y.unique_id,
-        )
-        assigned_project = Dataset(
-            unique_id="ds-assigned-project",
-            dataset_name="assigned project",
-            project_mfid=project_x.unique_id,
-        )
-        alice_only = Dataset(unique_id="ds-alice-only", dataset_name="alice only")
-        assigned_sample = Sample(
-            unique_id="sample-assigned-project",
-            sample_name="assigned project",
-            project_mfid=project_x.unique_id,
-        )
-        shared_sample = Sample(
-            unique_id="sample-shared-project",
-            sample_name="shared project",
-            project_mfid=project_y.unique_id,
-        )
-        session.add_all([
-            both_users,
-            both_projects,
-            assigned_project,
-            alice_only,
-            assigned_sample,
-            shared_sample,
-        ])
-        session.add_all([
-            Resource(mfid=both_users.unique_id, resource_type="dataset"),
-            Resource(mfid=both_projects.unique_id, resource_type="dataset"),
-            Resource(mfid=assigned_project.unique_id, resource_type="dataset"),
-            Resource(mfid=alice_only.unique_id, resource_type="dataset"),
-            Resource(mfid=assigned_sample.unique_id, resource_type="sample"),
-            Resource(mfid=shared_sample.unique_id, resource_type="sample"),
-        ])
-        session.add_all([
-            ResourceACL(mfid=both_users.unique_id, accessgroup_id=alice_group.id, read=True, write=False, permission=Role.VIEWER.db_value),
-            ResourceACL(mfid=both_users.unique_id, accessgroup_id=bob_group.id, read=True, write=False, permission=Role.VIEWER.db_value),
-            ResourceACL(mfid=alice_only.unique_id, accessgroup_id=alice_group.id, read=True, write=False, permission=Role.VIEWER.db_value),
-            ResourceACL(mfid=both_projects.unique_id, accessgroup_id=project_x_group.id, read=True, write=False, permission=Role.VIEWER.db_value),
-            ResourceACL(mfid=both_projects.unique_id, accessgroup_id=project_y_group.id, read=True, write=False, permission=Role.VIEWER.db_value),
-            ResourceACL(mfid=assigned_project.unique_id, accessgroup_id=project_x_group.id, read=True, write=False, permission=Role.VIEWER.db_value),
-            ResourceACL(mfid=assigned_sample.unique_id, accessgroup_id=project_x_group.id, read=True, write=False, permission=Role.VIEWER.db_value),
-            ResourceACL(mfid=shared_sample.unique_id, accessgroup_id=project_x_group.id, read=True, write=False, permission=Role.VIEWER.db_value),
-        ])
-        session.commit()
-        return {
-            "project_x_id": project_x.project_id,
-            "project_x_mfid": project_x.unique_id,
-            "project_x_group_id": project_x_group.id,
-            "project_y_mfid": project_y.unique_id,
-            "project_y_group_id": project_y_group.id,
-        }
+    both_users = make.dataset("both users", owner=carol, unique_id="ds-both-users")
+    make.grant(both_users.unique_id, to=alice)
+    make.grant(both_users.unique_id, to=bob)
+    make.grant(make.dataset("alice only", owner=carol, unique_id="ds-alice-only").unique_id, to=alice)
+    make.dataset("assigned project", owner=carol, project=project_x, unique_id="ds-assigned-project")
+    make.grant(make.dataset("both projects", owner=carol, project=project_y, unique_id="ds-both-projects").unique_id, to=project_x_group)
+    make.sample("assigned project", owner=carol, project=project_x, unique_id="sample-assigned-project")
+    make.grant(make.sample("shared project", owner=carol, project=project_y, unique_id="sample-shared-project").unique_id, to=project_x_group)
+    return {
+        "project_x_id": project_x.project_id,
+        "project_x_mfid": project_x.unique_id,
+        "project_x_group_id": project_x_group.id,
+        "project_y_mfid": project_y.unique_id,
+        "project_y_group_id": project_y_group.id,
+    }
 
 
-def test_user_selectors_intersect_effective_access(db_engine):
-    _seed(db_engine)
+def test_user_selectors_intersect_effective_access(db_engine, seeded):
     caller = Principal(user_id="admin", platform_role=PlatformRole.ADMIN)
 
     with Session(db_engine) as session:
@@ -137,8 +56,7 @@ def test_user_selectors_intersect_effective_access(db_engine):
     assert rows == ["ds-both-users"]
 
 
-def test_platform_contributor_can_select_another_user(db_engine):
-    _seed(db_engine)
+def test_platform_contributor_can_select_another_user(db_engine, seeded):
     caller = Principal(
         user_id="uploader",
         platform_role=PlatformRole.CONTRIBUTOR,
@@ -162,8 +80,7 @@ def test_platform_contributor_can_select_another_user(db_engine):
     ]
 
 
-def test_service_account_type_alone_cannot_select_another_user(db_engine):
-    _seed(db_engine)
+def test_service_account_type_alone_cannot_select_another_user(db_engine, seeded):
     caller = Principal(user_id="uploader", is_service_account=True)
 
     with Session(db_engine) as session:
@@ -178,8 +95,7 @@ def test_service_account_type_alone_cannot_select_another_user(db_engine):
     assert unauthorized.value.status_code == 403
 
 
-def test_project_selectors_accept_slug_and_mfid_and_intersect(db_engine):
-    seeded = _seed(db_engine)
+def test_project_selectors_accept_slug_and_mfid_and_intersect(db_engine, seeded):
     caller = Principal(
         user_id="0000-0001-1111-1111",
         groups=(
@@ -200,8 +116,7 @@ def test_project_selectors_accept_slug_and_mfid_and_intersect(db_engine):
     assert rows == ["ds-both-projects"]
 
 
-def test_project_selector_requires_membership_and_limits_selector_count(db_engine):
-    _seed(db_engine)
+def test_project_selector_requires_membership_and_limits_selector_count(db_engine, seeded):
     caller = Principal(user_id="outsider")
 
     with Session(db_engine) as session:
@@ -226,9 +141,8 @@ def test_project_selector_requires_membership_and_limits_selector_count(db_engin
     ],
 )
 def test_project_scope_filter_distinguishes_assignment_and_sharing(
-    db_engine, resource_model, scope, expected
+    db_engine, seeded, resource_model, scope, expected
 ):
-    seeded = _seed(db_engine)
     caller = Principal(
         user_id="0000-0001-1111-1111",
         groups=(
@@ -277,8 +191,7 @@ def test_project_scoped_search_requires_project_identifier(route):
         )
 
 
-def test_project_filter_accepts_matching_slug_and_mfid(db_engine):
-    seeded = _seed(db_engine)
+def test_project_filter_accepts_matching_slug_and_mfid(db_engine, seeded):
 
     with Session(db_engine) as session:
         resolved = resolve_project_filter_mfid(
@@ -290,8 +203,7 @@ def test_project_filter_accepts_matching_slug_and_mfid(db_engine):
     assert resolved == seeded["project_x_mfid"]
 
 
-def test_project_filter_rejects_conflicting_slug_and_mfid(db_engine):
-    seeded = _seed(db_engine)
+def test_project_filter_rejects_conflicting_slug_and_mfid(db_engine, seeded):
 
     with Session(db_engine) as session:
         with pytest.raises(HTTPException) as error:
@@ -305,8 +217,7 @@ def test_project_filter_rejects_conflicting_slug_and_mfid(db_engine):
     assert error.value.detail == "project_id and project_mfid identify different projects"
 
 
-def test_project_filter_rejects_unknown_slug(db_engine):
-    _seed(db_engine)
+def test_project_filter_rejects_unknown_slug(db_engine, seeded):
 
     with Session(db_engine) as session:
         with pytest.raises(HTTPException) as error:
@@ -315,8 +226,7 @@ def test_project_filter_rejects_unknown_slug(db_engine):
     assert error.value.status_code == 404
 
 
-def test_project_scope_collection_responses_report_relation(db_engine):
-    seeded = _seed(db_engine)
+def test_project_scope_collection_responses_report_relation(seeded):
     caller = Principal(
         user_id="0000-0001-1111-1111",
         groups=(
@@ -362,8 +272,7 @@ def test_project_scope_collection_responses_report_relation(db_engine):
     }
 
 
-def test_dataset_cursor_precedence_and_total_control(db_engine):
-    seeded = _seed(db_engine)
+def test_dataset_cursor_precedence_and_total_control(seeded):
     caller = Principal(
         user_id="0000-0001-1111-1111",
         groups=(
@@ -406,8 +315,7 @@ def test_dataset_cursor_precedence_and_total_control(db_engine):
     assert suppressed.total is None
 
 
-def test_project_collection_selector_includes_owned_and_shared_projects(db_engine):
-    seeded = _seed(db_engine)
+def test_project_collection_selector_includes_owned_and_shared_projects(seeded):
     caller = Principal(
         user_id="0000-0001-1111-1111",
         groups=(
@@ -425,8 +333,7 @@ def test_project_collection_selector_includes_owned_and_shared_projects(db_engin
     assert all(not hasattr(project.lead, "email") for project in response.items)
 
 
-def test_exact_project_slug_collection_can_include_members(db_engine):
-    seeded = _seed(db_engine)
+def test_exact_project_slug_collection_can_include_members(seeded):
     caller = Principal(
         user_id="0000-0001-1111-1111",
         groups=(

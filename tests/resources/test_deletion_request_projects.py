@@ -1,15 +1,14 @@
 from sqlmodel import Session
 
 from app.tables import Dataset, Resource, ResourceACL
-from tests.access.test_join_request_workflow import OWNER, act, world  # noqa: F401
+from tests.worlds.projects import OWNER
 
 
-def test_project_deletion_requests_carry_their_own_project(act, world, db_engine):  # noqa: F811
-    films_group, films = world["films"]
-    _, bulk = world["bulk"]
+def test_project_deletion_requests_carry_their_own_project(act, team_projects, db_engine):  # noqa: F811
+    (films_group, films), (_, bulk) = team_projects["films"], team_projects["bulk"]
     with Session(db_engine) as session:
-        session.add_all([Dataset(unique_id="ds-films", dataset_name="d", project_mfid=films), Resource(mfid="ds-films", resource_type="dataset")])
-        session.add(ResourceACL(mfid="ds-films", accessgroup_id=films_group, read=True, write=True, permission="admin"))
+        session.add_all([Dataset(unique_id="ds-films", dataset_name="d", project_mfid=films), Resource(mfid="ds-films", resource_type="dataset"),
+                         ResourceACL(mfid="ds-films", accessgroup_id=films_group, read=True, write=True, permission="admin")])
         session.commit()
     created = act(OWNER).post(f"/resources/{bulk}/delete", json={"reason": "empty"})
     assert created.status_code == 200, created.text

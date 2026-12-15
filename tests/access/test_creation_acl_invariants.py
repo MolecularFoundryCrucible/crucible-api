@@ -1,7 +1,7 @@
-from sqlmodel import Session, select
+from sqlmodel import Session, delete, select, update
 
 from app.tables import AccessGroup, Dataset, Project, Resource, ResourceACL, Sample, User
-from app.auth.permissions import PlatformRole
+from app.auth.permissions import PUBLIC_GROUP_NAME, PlatformRole
 from app.services.resources.access import set_public
 
 
@@ -58,32 +58,24 @@ def test_sample_creation_rolls_back_when_owner_group_is_missing(
 def test_dataset_creation_rolls_back_when_project_group_is_missing(
     client,
     db_engine,
+    make,
     auth_as,
 ):
-    owner_id = "0000-0003-4567-8901"
+    owner = make.person("owner")
     with Session(db_engine) as session:
-        owner = User(
-            first_name="Project",
-            last_name="Owner",
-            email="owner@example.org",
-            unique_id=owner_id,
-        )
-        session.add(owner)
-        session.flush()
-        session.add(AccessGroup(group_name=owner_id))
-        session.add(Project(
-            project_id="missing-project-group",
-            organization="LBNL",
-        ))
+        project = Project(project_id="missing-project-group", organization="LBNL")
+        session.add(project)
         session.commit()
+        project_mfid = project.unique_id
 
     auth_as("platform-admin", groups=[], platform_role=PlatformRole.ADMIN)
     response = client.post("/datasets", json={
         "dataset_name": "project-group-rollback",
-        "owner_orcid": owner_id,
+        "owner": owner.unique_id,
         "project_id": "missing-project-group",
     })
     assert response.status_code == 409
+    assert response.json()["detail"] == f"Project '{project_mfid}' has no access group"
 
     with Session(db_engine) as session:
         assert session.exec(
@@ -96,28 +88,20 @@ def test_dataset_creation_rolls_back_when_project_group_is_missing(
 def test_publishing_rolls_back_when_public_group_is_missing(
     client,
     db_engine,
-    auth_as,
+    make,
+    act_as,
 ):
+    service_account = make.service_account()
     with Session(db_engine) as session:
-        session.add(User(
-            first_name="Service",
-            last_name="Account",
-            email="service-account@example.org",
-            unique_id="service-account",
-            is_service_account=True,
-        ))
+        session.exec(delete(AccessGroup).where(AccessGroup.group_name == PUBLIC_GROUP_NAME))
         session.commit()
-    auth_as(
-        "service-account",
-        groups=[],
-        platform_role=PlatformRole.CONTRIBUTOR,
-        is_service_account=True,
-    )
+    act_as(service_account)
     response = client.post("/samples", json={
         "sample_name": "missing-public-group",
         "public": True,
     })
     assert response.status_code == 409
+    assert response.json()["detail"] == "Public access group is not provisioned"
 
     with Session(db_engine) as session:
         assert session.exec(
@@ -127,7 +111,13 @@ def test_publishing_rolls_back_when_public_group_is_missing(
         assert session.exec(select(ResourceACL)).all() == []
 
 
-def test_unpublishing_without_public_group_is_a_no_op(db_engine):
+def test_unpublishing_without_public_group_marks_the_record_private(db_engine, make):
+    dataset = make.dataset("was-public", owner=make.person())
     with Session(db_engine) as session:
-        set_public(session, "missing-resource", False)
+        session.exec(update(Dataset).where(Dataset.unique_id == dataset.unique_id).values(public=True))
+        session.exec(update(Resource).where(Resource.mfid == dataset.unique_id).values(public=True))
+        session.exec(delete(AccessGroup).where(AccessGroup.group_name == PUBLIC_GROUP_NAME))
+        set_public(session, dataset.unique_id, False)
         session.commit()
+        assert session.exec(select(Dataset.public).where(Dataset.unique_id == dataset.unique_id)).one() is False
+        assert session.exec(select(Resource.public).where(Resource.mfid == dataset.unique_id)).one() is False

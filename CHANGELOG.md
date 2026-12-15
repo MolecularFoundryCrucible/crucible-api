@@ -2,9 +2,11 @@
 
 ## [Unreleased]
 
+## [4.4.1] - 2026-12-15
+
 ### Upgrade notes
 
-- Upgrade to 4.4.x before this release: databases older than 4.4.0 can no longer be migrated by it.
+- Upgrade to 4.4.0 before this release: databases older than 4.4.0 can no longer be migrated by it.
 
 ### Removed
 

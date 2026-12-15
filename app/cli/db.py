@@ -64,7 +64,7 @@ def _refuse_revisions_before_the_baseline(engine, alembic_ini) -> None:
         current = connection.execute(text("SELECT version_num FROM alembic_version")).scalars().all()
     unknown = [revision for revision in current if not _known(scripts, revision)]
     if unknown:
-        raise RuntimeError(f"The database is at revision {', '.join(unknown)}, which this release does not know; upgrade it with release 4.4.x first")
+        raise RuntimeError(f"The database is at revision {', '.join(unknown)}, which this release does not know; upgrade it with release 4.4.0 first")
 
 
 def _known(scripts, revision: str) -> bool:

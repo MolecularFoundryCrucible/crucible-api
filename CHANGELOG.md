@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- Upgrade to 4.4.x before this release: databases older than 4.4.0 can no longer be migrated by it.
+
+### Removed
+
+- The migrations before 4.4.0; new databases start from the 4.4.0 schema baseline (`7b3e91d4c2a8`), and migrations have no downgrade.
+
 ### Added
 
 - `authorization_params` on a sign-in provider: extra parameters sent to its authorization endpoint, such as Google's `prompt` and `hd`.

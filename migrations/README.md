@@ -45,6 +45,8 @@ Before a production migration:
 
 Add tables and columns; do not drop or rename anything the previous release still reads. The migration runs while the previous version is still serving requests.
 
+Revisions have no `downgrade`. To undo a migration, restore the backup taken before it.
+
 ## Data changes
 
 A data change that every upgraded installation must run is a server command (`python -m app.cli ...`), shipped in the image. It reports the planned changes by default and writes only with `--commit`. Examples: `identity backfill` and `owners backfill`, both run once after upgrading from 3.x.
@@ -62,16 +64,16 @@ python -m app.cli db sequences --commit   # moves them up
 
 ## Schema baseline
 
-A new database is created from `migrations/schema/baseline_<revision>.sql`, the schema at a known revision (`BASELINE_REVISION` in `app/cli/db.py`), because the oldest revisions cannot build a database from an empty state.
+A new database is created from `migrations/schema/baseline_<revision>.sql`, the schema at a known revision (`BASELINE_REVISION` in `app/cli/db.py`). The baseline revision is the first one in `migrations/versions/`; revisions before it are deleted, so a database older than the baseline upgrades with the release that created it first.
 
-To move the baseline to a newer revision (optional):
+To move the baseline to a newer revision, once every deployment has run it:
 
 ```bash
 pg_dump --schema-only --no-owner --no-privileges <database at that revision> > schema.sql
 uv run python scripts/make_schema_baseline.py schema.sql <revision>
 ```
 
-Then update `BASELINE_REVISION`, delete the old baseline file, and compare a fresh database with the source: `scripts/compare_schema.sh <fresh database url> <source database url>` exits 1 on any difference.
+Then update `BASELINE_REVISION`, delete the old baseline file and every revision up to the new baseline, turn the new baseline's revision file into one with `down_revision = None` and an empty `upgrade`, and compare a fresh database with the source: `scripts/compare_schema.sh <fresh database url> <source database url>` exits 1 on any difference.
 
 ## Connecting to Cloud SQL
 

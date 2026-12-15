@@ -9,7 +9,7 @@ from alembic.config import Config
 from sqlalchemy import inspect, text
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-BASELINE_REVISION = "b8f2d6e41c07"
+BASELINE_REVISION = "7b3e91d4c2a8"
 BASELINE_SQL = REPO_ROOT / "migrations" / "schema" / f"baseline_{BASELINE_REVISION}.sql"
 UPGRADE_LOCK = "hashtext('crucible db upgrade')"
 

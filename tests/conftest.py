@@ -1,7 +1,9 @@
 import atexit
 import json
 import os
+import shutil
 import tempfile
+from pathlib import Path
 from uuid import uuid4
 
 from cryptography.hazmat.primitives import serialization
@@ -231,3 +233,21 @@ def auth_as():
 
     yield _set
     app.dependency_overrides.pop(authenticate_user, None)
+
+
+@pytest.fixture
+def next_migration(tmp_path):
+    """A copy of migrations/ with one revision after the head, which locks the user table. Returns the
+    copy's alembic.ini and the new revision."""
+    from alembic.script import ScriptDirectory
+
+    repo = Path(__file__).resolve().parents[1]
+    shutil.copytree(repo / "migrations", tmp_path / "migrations", ignore=shutil.ignore_patterns("__pycache__"))
+    head = ScriptDirectory(str(repo / "migrations")).get_current_head()
+    (tmp_path / "migrations" / "versions" / "next.py").write_text(
+        f'from alembic import op\n\nrevision = "0next0000001"\ndown_revision = "{head}"\n'
+        "branch_labels = None\ndepends_on = None\n\n\ndef upgrade():\n"
+        "    op.execute('ALTER TABLE \"user\" ADD COLUMN next_probe integer')\n"
+    )
+    shutil.copy(repo / "alembic.ini", tmp_path / "alembic.ini")
+    return tmp_path / "alembic.ini", "0next0000001"

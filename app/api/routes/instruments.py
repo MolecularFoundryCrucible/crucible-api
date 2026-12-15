@@ -92,7 +92,7 @@ def _instrument_response(instrument, resource=None, scientific_metadata=None, ow
                          capabilities=None, members=None, role=None, include_owner=True):
     return InstrumentResponse.model_validate({
         **instrument.model_dump(exclude={"owner", "owner_user_id"}),
-        "owner_orcid": owner.unique_id if owner else None,
+        "owner_orcid": owner.profile_orcid if owner else None,
         "owner": UserPublicRead.model_validate(owner) if owner and include_owner else None,
         "creation_time": resource.creation_time if resource else None,
         "modification_time": resource.modification_time if resource else None,

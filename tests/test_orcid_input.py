@@ -108,13 +108,13 @@ def test_batch_resolve_accepts_the_orcid(client, admin, person):
 def test_creating_with_owner_as_the_orcid(client, admin, person):
     response = client.post("/datasets", json={"dataset_name": "x", "owner": ORCID})
     assert response.status_code in (200, 201), response.text
-    assert response.json()["owner_orcid"] == MFID
+    assert response.json()["owner_orcid"] == ORCID
 
 
 def test_project_lead_as_the_orcid(client, admin, person):
     response = client.post("/projects", json={"project_id": "MF-77", "organization": "MF", "project_lead": ORCID})
     assert response.status_code in (200, 201), response.text
-    assert response.json()["project_lead_orcid"] == MFID
+    assert response.json()["project_lead_orcid"] == ORCID
 
 
 def seed_records(db_engine):
@@ -132,8 +132,8 @@ def test_owner_filter_accepts_the_orcid(client, admin, db_engine, person, path, 
     seed_records(db_engine)
     by_orcid = client.get(path, params={param: ORCID})
     assert by_orcid.status_code == 200, by_orcid.text
-    assert [item["owner_orcid"] for item in by_orcid.json()["items"]] == [MFID]
-    assert [item["owner_orcid"] for item in client.get(path, params={param: MFID}).json()["items"]] == [MFID]
+    assert [item["owner_orcid"] for item in by_orcid.json()["items"]] == [ORCID]
+    assert [item["owner_orcid"] for item in client.get(path, params={param: MFID}).json()["items"]] == [ORCID]
 
 
 def test_owner_filter_with_an_unknown_value_matches_nothing(client, admin, db_engine, person):
@@ -144,10 +144,10 @@ def test_owner_filter_with_an_unknown_value_matches_nothing(client, admin, db_en
 def test_instrument_owner_filter_accepts_the_orcid(client, admin, person):
     created = client.post("/instruments", json={"instrument_name": "Scope", "instrument_id": "scope-1", "location": "Lab", "owner": ORCID})
     assert created.status_code in (200, 201), created.text
-    assert created.json()["owner_orcid"] == MFID
+    assert created.json()["owner_orcid"] == ORCID
     for param in ("owner_id", "owner"):
         items = client.get("/instruments", params={param: ORCID}).json()["items"]
-        assert [item["owner_orcid"] for item in items] == [MFID]
+        assert [item["owner_orcid"] for item in items] == [ORCID]
 
 
 @pytest.mark.parametrize("path", ["/datasets/facets", "/samples/facets"])

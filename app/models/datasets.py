@@ -192,7 +192,7 @@ class DatasetRead(SQLModel):
     public: bool
     dataset_name: Optional[str] = None
    # file_to_upload: Optional[str] = None
-    owner_orcid: Optional[str] = Field(default=None, deprecated=True, description="Deprecated: use owner.unique_id.")
+    owner_orcid: Optional[str] = Field(default=None, deprecated=True, description="Deprecated: the owner's ORCID login, null without one; use owner.")
     project_id: Optional[str] = Field(default=None, deprecated=True, description="Deprecated: use project.project_id.")
     instrument_name: Optional[str] = Field(default=None, deprecated=True, description="Deprecated: use instrument.instrument_name.")
     instrument_id: Optional[str] = Field(default=None, deprecated=True, description="Deprecated: use instrument.instrument_id.")

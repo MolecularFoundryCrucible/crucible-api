@@ -111,7 +111,7 @@ class SampleRead(SQLModel):
     unique_id: str
     sample_name: str
     sample_type: Optional[str] = None
-    owner_orcid: Optional[str] = Field(default=None, deprecated=True, description="Deprecated: use owner.unique_id.")
+    owner_orcid: Optional[str] = Field(default=None, deprecated=True, description="Deprecated: the owner's ORCID login, null without one; use owner.")
     project_id: Optional[str] = Field(default=None, deprecated=True, description="Deprecated: use project.project_id.")
     project: Optional[ProjectReferenceRead] = None
     description: Optional[str] = None

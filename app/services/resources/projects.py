@@ -267,5 +267,5 @@ def project_leads(session, projects) -> dict[int, User]:
 
 
 def project_fields(project, lead: User | None) -> dict:
-    """A project's stored fields for a response, with `project_lead_orcid` read from the lead's user row."""
-    return {**project.model_dump(), "project_lead_orcid": lead.unique_id if lead else None}
+    """A project's stored fields for a response, with `project_lead_orcid` the lead's ORCID login."""
+    return {**project.model_dump(), "project_lead_orcid": lead.profile_orcid if lead else None}

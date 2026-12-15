@@ -56,7 +56,7 @@ from app.services.resources.rows import touch_resource_modification_time
 from app.services.resources.records import dataset_record, sample_record, write_metadata, write_record
 from app.services.resources.links import fetch_readable_links
 from app.services.resources.projects import resolve_project_identifiers, resolve_project_reference
-from app.services.users import identity_group_of, identity_group_owner, close_pending_join_requests, owner_fields, owner_unique_id, owners_of, person_by_reference, resolve_user_by_identifier
+from app.services.users import identity_group_of, identity_group_owner, close_pending_join_requests, owner_fields, record_owner_orcid, owners_of, person_by_reference, resolve_user_by_identifier
 from app.utils.cursor_utils import (
     CursorError,
     filter_fingerprint,
@@ -862,11 +862,11 @@ def _write_stored_record(session, background_tasks: BackgroundTasks, ri: Resourc
     resources' stored records carry no public value."""
     dataset = session.exec(select(Dataset).where(Dataset.unique_id == ri.mfid)).one_or_none()
     if dataset is not None:
-        background_tasks.add_task(write_record, ri.mfid, dataset_record(dataset, ri, public, owner_unique_id(session, dataset)), actor, "update")
+        background_tasks.add_task(write_record, ri.mfid, dataset_record(dataset, ri, public, record_owner_orcid(session, dataset)), actor, "update")
         return
     sample = session.exec(select(Sample).where(Sample.unique_id == ri.mfid)).one_or_none()
     if sample is not None:
-        background_tasks.add_task(write_record, ri.mfid, sample_record(sample, ri, public, owner_unique_id(session, sample)), actor, "update")
+        background_tasks.add_task(write_record, ri.mfid, sample_record(sample, ri, public, record_owner_orcid(session, sample)), actor, "update")
 
 
 @router.put("/resources/{mfid}/access/public", response_model=AccessGrantRead)

@@ -70,7 +70,6 @@ def test_service_account_defaults_to_sample_owner_and_uses_generated_mfid_for_pu
         BackgroundTasks(),
     )
 
-    assert response.owner_orcid == SERVICE_ACCOUNT_ID
     with Session(db_engine) as session:
         sample = session.exec(select(Sample).where(Sample.unique_id == response.unique_id)).one()
         assert sample.owner_user_id == owner_id
@@ -105,7 +104,6 @@ def test_dataset_owner_reference_resolves_to_canonical_identity(db_engine):
         BackgroundTasks(),
     )
 
-    assert response.owner_orcid == human_id
     with Session(db_engine) as session:
         dataset = session.exec(select(Dataset).where(Dataset.unique_id == response.unique_id)).one()
         assert dataset.owner_user_id == owner_id

@@ -6,6 +6,10 @@
 
 - `authorization_params` on a sign-in provider: extra parameters sent to its authorization endpoint, such as Google's `prompt` and `hd`.
 
+### Changed
+
+- The deprecated `owner_orcid` and `project_lead_orcid` response fields return the person's linked ORCID, or `null` without one, instead of their `unique_id`.
+
 ## [4.4.0] - 2026-12-14
 
 ### Upgrade notes

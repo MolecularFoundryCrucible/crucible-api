@@ -1,7 +1,7 @@
 """owner_ref: one user reference in any form, on create bodies, ownership transfer and the repeatable owner filter."""
 from sqlmodel import Session, select
 
-from app.tables import User
+from app.tables import User, UserIdentity
 from tests.test_instrument_members import _as, _user
 
 ALICE = "0000-0004-0000-0001"
@@ -12,7 +12,7 @@ CAROL = "0000-0004-0000-0003"
 def _people(db_engine):
     with Session(db_engine) as session:
         for unique_id, username in ((ALICE, "alice"), (BOB, "bob"), (CAROL, "carol")):
-            _user(session, unique_id)
+            session.add(UserIdentity(user_id=_user(session, unique_id).id, issuer="https://orcid.org", subject=unique_id))
             session.exec(select(User).where(User.unique_id == unique_id)).one().username = username
         session.exec(select(User).where(User.unique_id == ALICE)).one().platform_role = "admin"
         session.commit()

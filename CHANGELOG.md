@@ -18,6 +18,10 @@
 
 - The deprecated `owner_orcid` and `project_lead_orcid` response fields return the person's linked ORCID, or `null` without one, instead of their `unique_id`.
 
+### Fixed
+
+- A first sign-in finished in two browser tabs at once no longer refuses the second tab with "This username is already in use".
+
 ## [4.4.0] - 2026-12-14
 
 ### Upgrade notes

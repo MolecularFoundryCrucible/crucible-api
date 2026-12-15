@@ -106,9 +106,14 @@ def finish_review(engine, token: str, secret: str | None, provider: OidcProvider
             row = review_row(session, token, secret, current, lock=True)
             first, last, cleaned = first_name, last_name, None
             if find_identity(session, provider.issuer, row.review_subject) is None:
-                first, last, cleaned = checked_profile(session, first_name=first_name, last_name=last_name, username=username)
-                if provider.registration == "approval":
-                    refuse_when_list_full(session)
+                try:
+                    first, last, cleaned = checked_profile(session, first_name=first_name, last_name=last_name, username=username)
+                except RegistrationRefused:
+                    if find_identity(session, provider.issuer, row.review_subject) is None:
+                        raise
+                else:
+                    if provider.registration == "approval":
+                        refuse_when_list_full(session)
             user = resolve_sign_in(session, provider.issuer, row.review_subject, first, last, registration=provider.registration, required_user=row.required_user, client_id=row.client_id, username=cleaned)
             auth_time = row.review_auth_time
             forget_review(row, current)

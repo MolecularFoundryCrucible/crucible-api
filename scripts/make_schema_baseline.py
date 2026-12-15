@@ -48,7 +48,7 @@ def make_baseline(dump: str, revision: str) -> str:
     lines = [line for line in dump.split("\n") if not line.startswith(("\\restrict", "\\unrestrict"))]
     blocks = re.split(r"(?=^--\n-- (?:Name|Data for Name): )", "\n".join(lines), flags=re.M)
     kept = [block for block in blocks if not any(block.startswith("--\n" + name) for name in DROPPED_OBJECTS)]
-    if not any(block.startswith("--\n" + DROPPED_OBJECTS[-2]) for block in blocks):
+    if not any(block.startswith("--\n-- Name: alembic_version; Type: TABLE;") for block in blocks):
         raise SystemExit("The dump has no alembic_version table; review DROPPED_OBJECTS")
     body = IN_LIST.sub(_as_in_list, "".join(kept))
     header = f"""-- Crucible database schema at Alembic revision {revision}, for new installations.

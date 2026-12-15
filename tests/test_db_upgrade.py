@@ -39,6 +39,16 @@ def test_second_run_is_upgrade_noop(empty_db):
         assert connection.execute(text("SELECT version_num FROM alembic_version")).scalars().all() == [HEAD]
 
 
+def test_a_database_older_than_the_baseline_is_refused_unchanged(empty_db):
+    db.upgrade_database(empty_db)
+    with empty_db.begin() as connection:
+        connection.execute(text("UPDATE alembic_version SET version_num = '626f0f9eccf1'"))
+    with pytest.raises(RuntimeError, match="upgrade it with release 4.4.x first"):
+        db.upgrade_database(empty_db)
+    with empty_db.connect() as connection:
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "626f0f9eccf1"
+
+
 def test_tables_without_revision_refused(empty_db):
     with empty_db.begin() as connection:
         connection.execute(text("CREATE TABLE stray (id integer)"))

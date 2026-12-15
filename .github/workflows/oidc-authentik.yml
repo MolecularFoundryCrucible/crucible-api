@@ -8,7 +8,7 @@ on:
     paths:
       - .github/workflows/oidc-authentik.yml
       - tests/fixtures/authentik/**
-      - tests/test_auth_oidc_integration.py
+      - tests/auth/test_auth_oidc_integration.py
       - app/auth/**
       - app/utils/hub_login.py
       - app/api/routes/hub_auth.py
@@ -67,7 +67,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          uv run pytest -q -rs tests/test_auth_oidc_integration.py -k "authentik" | tee "$RUNNER_TEMP/oidc.txt"
+          uv run pytest -q -rs tests/auth/test_auth_oidc_integration.py -k "authentik" | tee "$RUNNER_TEMP/oidc.txt"
           if grep -q "skipped" "$RUNNER_TEMP/oidc.txt"; then echo "OIDC integration tests were skipped"; exit 1; fi
       - name: Server logs
         if: failure()

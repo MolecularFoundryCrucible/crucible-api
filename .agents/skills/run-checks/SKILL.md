@@ -24,7 +24,7 @@ Then:
 ```bash
 uv sync --locked
 uv run pytest -q -n auto              # everything that needs no other services
-uv run pytest -q tests/test_x.py      # one file while working
+uv run pytest -q tests/auth/test_x.py # one file while working
 uv run python -m pyflakes app scripts # unused or undefined names
 ```
 

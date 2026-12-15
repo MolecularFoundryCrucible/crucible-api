@@ -1,0 +1,660 @@
+from tests.auth.test_hub_tokens import ORCID_PROVIDER
+import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import Session, select
+
+from app.api.routes import users as users_routes
+from app.auth.identity import IdentityTaken, ensure_identity
+from app.tables import User, UserIdentity
+from app.auth.permissions import PlatformRole
+from app.utils.general import is_valid_mfid
+from tests.people import internal_id
+
+ORCID = "0000-0002-1825-0097"
+OTHER_ORCID = "0000-0001-5109-3700"
+ISSUER = "https://orcid.org"
+SANDBOX = "https://sandbox.orcid.org"
+MFID = "0vhd8h3s5x7z9b1c3e5g7j9m1p"
+
+
+def add_user(session, unique_id=ORCID, **fields):
+    user = User(unique_id=unique_id, first_name="Ada", last_name="Lovelace", email=None, **fields)
+    session.add(user)
+    session.flush()
+    return user
+
+
+def reviewed_first_sign_in(engine, provider, subject):
+    """What the review page's submit does for someone new, without the page."""
+    from app.auth.identity import retry_after_concurrent_first_write
+    from app.auth.sign_in import resolve_sign_in
+
+    def write():
+        with Session(engine) as session, session.begin():
+            resolve_sign_in(session, provider.issuer, subject, "Ada", "Lovelace", registration=provider.registration)
+
+    retry_after_concurrent_first_write(write)
+
+
+def identities(engine):
+    with Session(engine) as session:
+        return [(row.issuer, row.subject) for row in session.exec(select(UserIdentity).order_by(UserIdentity.id)).all()]
+
+
+def test_ensure_identity_writes_the_row(db_engine):
+    with Session(db_engine) as session, session.begin():
+        user = add_user(session)
+        row = ensure_identity(session, user, ISSUER, ORCID)
+        assert (row.user_id, row.issuer, row.subject) == (user.id, ISSUER, ORCID)
+        assert row.created_at is not None and row.created_by_user_id is None
+
+
+def test_ensure_identity_is_idempotent(db_engine):
+    with Session(db_engine) as session, session.begin():
+        user = add_user(session)
+        first = ensure_identity(session, user, ISSUER, ORCID)
+        assert ensure_identity(session, user, ISSUER, ORCID).id == first.id
+    assert identities(db_engine) == [(ISSUER, ORCID)]
+
+
+def test_ensure_identity_raises_when_held_by_another_user(db_engine):
+    with Session(db_engine) as session, session.begin():
+        ensure_identity(session, add_user(session), ISSUER, ORCID)
+        other = add_user(session, unique_id=MFID)
+        with pytest.raises(IdentityTaken):
+            ensure_identity(session, other, ISSUER, ORCID)
+
+
+def test_ensure_identity_records_who_made_the_link_and_the_label(db_engine):
+    with Session(db_engine) as session, session.begin():
+        admin = add_user(session, unique_id=MFID)
+        row = ensure_identity(session, add_user(session), ISSUER, ORCID, label="ada", created_by=admin)
+        assert row.created_by_user_id == admin.id and row.label == "ada"
+
+
+def test_a_failed_identity_write_leaves_the_outer_transaction_usable(db_engine):
+    with Session(db_engine) as session, session.begin():
+        user = add_user(session)
+        ensure_identity(session, user, ISSUER, ORCID)
+        other = add_user(session, unique_id=MFID)
+        with pytest.raises(IdentityTaken):
+            ensure_identity(session, other, ISSUER, ORCID)
+        other.first_name = "Grace"
+    with Session(db_engine) as session:
+        assert session.exec(select(User).where(User.unique_id == MFID)).one().first_name == "Grace"
+
+
+def test_same_subject_at_another_issuer_is_a_different_identity(db_engine):
+    with Session(db_engine) as session, session.begin():
+        ensure_identity(session, add_user(session), "https://a.example", "same-sub")
+        ensure_identity(session, add_user(session, unique_id=MFID), "https://b.example", "same-sub")
+    assert len(identities(db_engine)) == 2
+
+
+def test_a_second_identity_at_the_same_issuer_is_refused_in_the_database(db_engine):
+    with Session(db_engine) as session, session.begin():
+        user = add_user(session, unique_id=MFID)
+        ensure_identity(session, user, "https://cilogon.example", "one")
+        with pytest.raises(IdentityTaken):
+            ensure_identity(session, user, "https://cilogon.example", "two")
+    assert identities(db_engine) == [("https://cilogon.example", "one")]
+
+
+def test_issuer_and_subject_are_unique_in_the_database(db_engine):
+    with Session(db_engine) as session:
+        first, second = add_user(session), add_user(session, unique_id=MFID)
+        session.add(UserIdentity(user_id=first.id, issuer=ISSUER, subject=ORCID))
+        session.flush()
+        session.add(UserIdentity(user_id=second.id, issuer=ISSUER, subject=ORCID))
+        with pytest.raises(IntegrityError):
+            session.flush()
+
+
+def test_one_person_cannot_hold_two_orcids_in_the_database(db_engine):
+    with Session(db_engine) as session:
+        user = add_user(session, unique_id=MFID)
+        session.add(UserIdentity(user_id=user.id, issuer=ISSUER, subject=ORCID))
+        session.flush()
+        session.add(UserIdentity(user_id=user.id, issuer=SANDBOX, subject=OTHER_ORCID))
+        with pytest.raises(IntegrityError):
+            session.flush()
+
+
+def test_hub_sign_in_writes_the_identity_row_for_new_and_existing_users(db_engine):
+    from datetime import datetime, timedelta, timezone
+
+    from app.tables import LoginTransaction
+    from app.auth.login_transactions import create_handoff_code
+
+    now = datetime.now(timezone.utc)
+    def transaction(state):
+        return LoginTransaction(state_hash=state, browser_secret_hash="b", client_id="crucible-hub", callback_uri="https://hub.example/cb", hub_state="h" * 16, code_challenge="c" * 43, nonce="n", created_at=now, expires_at=now + timedelta(minutes=10))
+    reviewed_first_sign_in(db_engine, ORCID_PROVIDER, ORCID)
+    create_handoff_code(db_engine, transaction("s2"), ORCID_PROVIDER, ORCID, "Ada", "Lovelace")
+    assert identities(db_engine) == [(ISSUER, ORCID)]
+
+
+def test_hub_sign_in_uses_the_hub_issuer(db_engine, monkeypatch, orcid_provider_settings):
+    monkeypatch.setenv("HUB_AUTH_ENABLED", "true")
+    orcid_provider_settings(issuer=SANDBOX)
+    reviewed_first_sign_in(db_engine, ORCID_PROVIDER.model_copy(update={"issuer": SANDBOX}), ORCID)
+    assert identities(db_engine) == [(SANDBOX, ORCID)]
+
+
+def test_post_users_with_orcid_writes_the_identity_row(client, db_engine, auth_as, monkeypatch):
+    auth_as("platform-admin", platform_role=PlatformRole.ADMIN)
+    response = client.post("/users", json={"user_info": {"first_name": "Ada", "last_name": "Lovelace", "username": "ada", "orcid": ORCID}, "project_ids": []})
+    assert response.status_code == 200, response.text
+    assert is_valid_mfid(response.json()["unique_id"])
+    assert identities(db_engine) == [(ISSUER, ORCID)]
+
+
+def first_sign_in(engine, orcid=ORCID, family_name=None):
+    from app.auth.sign_in import resolve_sign_in
+
+    with Session(engine) as session:
+        user = resolve_sign_in(session, ISSUER, orcid, "Ada", family_name, registration="open")
+        session.commit()
+        return user.unique_id
+
+
+def link(engine, unique_id, subject, issuer=ISSUER):
+    with Session(engine) as session, session.begin():
+        ensure_identity(session, add_user(session, unique_id=unique_id), issuer, subject)
+
+
+def users(engine):
+    with Session(engine) as session:
+        return sorted(session.exec(select(User.unique_id)).all())
+
+
+def test_a_first_sign_in_retries_when_a_simultaneous_one_got_there_first(db_engine, monkeypatch, orcid_provider_settings):
+    from app.auth import sign_in as sign_in_module
+    from app.auth.identity import retry_after_concurrent_first_write
+
+    orcid_provider_settings()
+
+    calls = []
+    real = sign_in_module.ensure_identity
+
+    def lose_once(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            raise IntegrityError("insert", {}, Exception("duplicate key"))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(sign_in_module, "ensure_identity", lose_once)
+    assert is_valid_mfid(retry_after_concurrent_first_write(lambda: first_sign_in(db_engine)))
+    assert len(calls) == 2
+    assert identities(db_engine) == [(ISSUER, ORCID)]
+
+
+def test_a_retry_that_fails_again_is_not_hidden(db_engine):
+    from app.auth.identity import retry_after_concurrent_first_write
+
+    calls = []
+
+    def always_fails():
+        calls.append(1)
+        raise IntegrityError("insert", {}, Exception("duplicate key"))
+
+    with pytest.raises(IntegrityError):
+        retry_after_concurrent_first_write(always_fails)
+    assert len(calls) == 2
+
+
+def new_user_body(**fields):
+    return {"user_info": {"first_name": "Ada", "last_name": "Lovelace", "username": "ada", "unique_id": ORCID, **fields}, "project_ids": []}
+
+
+def test_post_users_refuses_an_orcid_linked_to_another_user(client, db_engine, auth_as, monkeypatch):
+    monkeypatch.setattr(users_routes, "find_mf_user_proposals", lambda orcid: pytest.fail("looked up proposals for a request that is refused"))
+    link(db_engine, MFID, ORCID)
+    auth_as("platform-admin", platform_role=PlatformRole.ADMIN)
+    response = client.post("/users", json=new_user_body())
+    assert response.status_code == 409
+    assert response.json()["detail"] == "This ORCID is already linked to another account"
+    assert ORCID not in users(db_engine)
+
+
+def test_post_users_refuses_an_identity_linked_between_the_check_and_the_write(client, db_engine, auth_as, monkeypatch):
+    monkeypatch.setattr(users_routes, "find_mf_user_proposals", lambda orcid: link(db_engine, MFID, ORCID) or [])
+    auth_as("platform-admin", platform_role=PlatformRole.ADMIN)
+    assert client.post("/users", json=new_user_body()).status_code == 409
+    assert ORCID not in users(db_engine)
+
+
+@pytest.mark.parametrize("field", ["unique_id", "username"])
+def test_post_users_does_not_look_up_proposals_for_a_duplicate(client, db_engine, auth_as, monkeypatch, field):
+    monkeypatch.setattr(users_routes, "find_mf_user_proposals", lambda orcid: pytest.fail("looked up proposals for a duplicate"))
+    with Session(db_engine) as session, session.begin():
+        add_user(session, unique_id=ORCID if field == "unique_id" else OTHER_ORCID, username="ada")
+    auth_as("platform-admin", platform_role=PlatformRole.ADMIN)
+    assert client.post("/users", json=new_user_body()).status_code == 409
+
+
+@pytest.mark.parametrize("constraint, expected", [
+    ('duplicate key value violates unique constraint "ix_user_username"', {"code": "already_in_use", "fields": ["username"], "message": "Username already taken"}),
+    ('duplicate key value violates unique constraint "ux_user_email_lower"', {"code": "already_in_use", "fields": ["email"], "message": "Email is already in use"}),
+    ('duplicate key value violates unique constraint "ix_user_orcid"', "Another request created this user at the same time; nothing created"),
+], ids=["username", "email", "identifier"])
+def test_post_users_reports_a_simultaneous_create_as_a_conflict(client, db_engine, auth_as, monkeypatch, constraint, expected):
+    def collides(*args, **kwargs):
+        raise IntegrityError("insert", {}, Exception(constraint))
+
+    monkeypatch.setattr(users_routes, "find_mf_user_proposals", lambda orcid: [])
+    monkeypatch.setattr(users_routes, "provision_user", collides)
+    auth_as("platform-admin", platform_role=PlatformRole.ADMIN)
+    response = client.post("/users", json=new_user_body())
+    assert response.status_code == 409
+    assert response.json()["detail"] == expected
+
+
+def test_post_users_rechecks_the_username_after_the_proposal_lookup(client, db_engine, auth_as, monkeypatch):
+    def taken_during_lookup(orcid):
+        with Session(db_engine) as session, session.begin():
+            add_user(session, unique_id=OTHER_ORCID, username="a_da")
+        return []
+
+    monkeypatch.setattr(users_routes, "find_mf_user_proposals", taken_during_lookup)
+    auth_as("platform-admin", platform_role=PlatformRole.ADMIN)
+    response = client.post("/users", json=new_user_body())
+    assert response.status_code == 409
+    assert response.json()["detail"]["fields"] == ["username"]
+    assert ORCID not in users(db_engine)
+
+
+def test_post_users_does_not_hide_a_failure_that_is_not_a_conflict(client, db_engine, auth_as, monkeypatch):
+    def fails(*args, **kwargs):
+        raise IntegrityError("insert", {}, Exception('insert violates foreign key constraint "fk_group"'))
+
+    monkeypatch.setattr(users_routes, "find_mf_user_proposals", lambda orcid: [])
+    monkeypatch.setattr(users_routes, "provision_user", fails)
+    auth_as("platform-admin", platform_role=PlatformRole.ADMIN)
+    with pytest.raises(IntegrityError):
+        client.post("/users", json=new_user_body())
+
+
+def test_the_older_email_constraint_is_reported_as_an_email_conflict():
+    from app.services.users import profile_conflict
+
+    conflict = profile_conflict(IntegrityError("update", {}, Exception('duplicate key value violates unique constraint "uq_user_email"')))
+    assert conflict.status_code == 409
+    assert conflict.detail["fields"] == ["email"]
+
+
+def test_admin_create_refuses_an_orcid_linked_to_another_user(db_engine):
+    from app.cli.admin import Refused, _create
+
+    link(db_engine, MFID, ORCID)
+    with pytest.raises(Refused, match="already linked"):
+        _create({"orcid": ORCID, "first_name": "Ada", "last_name": "Lovelace", "email": None, "username": "ada"}, allow_additional=True)
+    assert users(db_engine) == [MFID]
+
+
+def test_post_users_without_orcid_writes_no_identity_row(client, db_engine, auth_as, monkeypatch):
+    auth_as("platform-admin", platform_role=PlatformRole.ADMIN)
+    response = client.post("/users", json={"user_info": {"first_name": "Ada", "last_name": "Lovelace", "username": "ada"}, "project_ids": []})
+    assert response.status_code == 200, response.text
+    assert identities(db_engine) == []
+
+
+def test_provisioning_uses_the_older_flows_issuer_when_the_hub_is_off(db_engine, monkeypatch):
+    from app.services.users import provision_user
+
+    monkeypatch.setenv("ORCID_ISSUER", SANDBOX)
+    with Session(db_engine) as session, session.begin():
+        provision_user(session, first_name="Ada", last_name="Lovelace", email=None, username=None, orcid=ORCID)
+    assert identities(db_engine) == [(SANDBOX, ORCID)]
+
+
+def test_provisioning_uses_the_hub_issuer_when_the_hub_is_on(db_engine, monkeypatch, orcid_provider_settings):
+    from app.services.users import provision_user
+
+    monkeypatch.setenv("HUB_AUTH_ENABLED", "true")
+    orcid_provider_settings(issuer=SANDBOX)
+    with Session(db_engine) as session, session.begin():
+        provision_user(session, first_name="Ada", last_name="Lovelace", email=None, username=None, orcid=ORCID)
+    assert identities(db_engine) == [(SANDBOX, ORCID)]
+
+
+def test_service_account_gets_no_identity_row(client, db_engine, auth_as):
+    auth_as("platform-admin", platform_role=PlatformRole.ADMIN)
+    response = client.post("/service_accounts", json={"username": "scope-one", "first_name": "Scope", "last_name": "One"})
+    assert response.status_code in (200, 201), response.text
+    assert identities(db_engine) == []
+
+
+def seed_for_backfill(engine):
+    with Session(engine) as session, session.begin():
+        linked = add_user(session, unique_id=OTHER_ORCID)
+        session.add(UserIdentity(user_id=linked.id, issuer=ISSUER, subject=OTHER_ORCID))
+        add_user(session)
+        add_user(session, unique_id=MFID)
+        add_user(session, unique_id="1111-2222-3333-4444", is_service_account=True)
+
+
+def load_backfill():
+    from app.auth import identity_backfill
+
+    return identity_backfill
+
+
+def run_backfill(*args):
+    from app.cli.__main__ import main
+
+    return main(["identity", "backfill", *args])
+
+
+def test_backfill_refuses_an_unknown_issuer(db_engine):
+    assert run_backfill("--issuer", "https://example.org") == 1
+
+
+def test_backfill_dry_run_writes_nothing(db_engine, capsys):
+    seed_for_backfill(db_engine)
+    assert run_backfill("--issuer", ISSUER) == 0
+    assert identities(db_engine) == [(ISSUER, OTHER_ORCID)]
+    out = capsys.readouterr().out
+    assert "dry run" in out and "would add: 1" in out
+
+
+def test_backfill_inserts_only_orcid_humans(db_engine, capsys):
+    seed_for_backfill(db_engine)
+    assert run_backfill("--issuer", ISSUER, "--commit") == 0
+    assert sorted(identities(db_engine)) == sorted([(ISSUER, OTHER_ORCID), (ISSUER, ORCID)])
+    out = capsys.readouterr().out
+    assert "added: 1" in out and "already linked: 1" in out and "not an ORCID: 1" in out and "service accounts: 1" in out
+
+
+def test_backfill_can_run_twice(db_engine, capsys):
+    seed_for_backfill(db_engine)
+    run_backfill("--issuer", ISSUER, "--commit")
+    capsys.readouterr()
+    assert run_backfill("--issuer", ISSUER, "--commit") == 0
+    assert "added: 0" in capsys.readouterr().out
+    assert len(identities(db_engine)) == 2
+
+
+def test_backfill_reports_an_orcid_linked_to_someone_else_and_leaves_it(db_engine, capsys):
+    with Session(db_engine) as session, session.begin():
+        holder = add_user(session, unique_id=MFID)
+        session.add(UserIdentity(user_id=holder.id, issuer=ISSUER, subject=ORCID))
+        add_user(session)
+    assert run_backfill("--issuer", ISSUER, "--commit") == 1
+    assert "conflicts: 1" in capsys.readouterr().out
+    assert identities(db_engine) == [(ISSUER, ORCID)]
+
+
+def count_statements(engine, action):
+    from sqlalchemy import event
+
+    statements = []
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        action()
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    return len(statements)
+
+
+def add_orcid_users(engine, first, last):
+    with Session(engine) as session, session.begin():
+        for number in range(first, last):
+            add_user(session, unique_id=f"0000-0000-0000-{number:04d}")
+
+
+@pytest.mark.parametrize("flags", [(), ("--commit",)], ids=["dry-run", "commit"])
+def test_backfill_queries_do_not_grow_with_the_number_of_users(db_engine, flags):
+    add_orcid_users(db_engine, 0, 3)
+    few = count_statements(db_engine, lambda: run_backfill("--issuer", ISSUER, *flags))
+    add_orcid_users(db_engine, 3, 60)
+    many = count_statements(db_engine, lambda: run_backfill("--issuer", ISSUER, *flags))
+    assert many <= few
+
+
+def test_backfill_covers_every_batch(db_engine, capsys, monkeypatch):
+    add_orcid_users(db_engine, 0, 7)
+    module = load_backfill()
+    monkeypatch.setattr(module, "BATCH_SIZE", 3)
+    assert run_backfill("--issuer", ISSUER, "--commit") == 0
+    assert "added: 7" in capsys.readouterr().out
+    assert len(identities(db_engine)) == 7
+
+
+@pytest.mark.parametrize("flags", [(), ("--commit",)], ids=["dry-run", "commit"])
+def test_backfill_reports_a_person_who_has_an_orcid_at_another_issuer(db_engine, capsys, flags):
+    with Session(db_engine) as session, session.begin():
+        user = add_user(session)
+        session.add(UserIdentity(user_id=user.id, issuer=SANDBOX, subject=ORCID))
+    assert run_backfill("--issuer", ISSUER, *flags) == 1
+    assert "conflicts: 1" in capsys.readouterr().out
+    assert identities(db_engine) == [(SANDBOX, ORCID)]
+
+
+def test_backfill_retries_a_batch_when_a_sign_in_wrote_the_row_first(db_engine, capsys, monkeypatch):
+    from sqlalchemy import event
+
+    add_orcid_users(db_engine, 0, 2)
+    subject = "0000-0000-0000-0000"
+
+    signed_in = []
+
+    def sign_in_first(conn, clauseelement, multiparams, params, execution_options):
+        if not signed_in and clauseelement.is_insert:
+            signed_in.append(True)
+            conn.execute(text("""INSERT INTO user_identity (user_id, issuer, subject, created_at) SELECT id, :issuer, :subject, '2026-01-01' FROM "user" WHERE unique_id = :subject"""), {"issuer": ISSUER, "subject": subject})
+            conn.connection.commit()
+
+    event.listen(db_engine, "before_execute", sign_in_first)
+    try:
+        assert run_backfill("--issuer", ISSUER, "--commit") == 0
+    finally:
+        event.remove(db_engine, "before_execute", sign_in_first)
+    assert signed_in
+    assert "added: 1" in capsys.readouterr().out and len(identities(db_engine)) == 2
+
+
+def test_backfill_never_changes_a_user(db_engine):
+    seed_for_backfill(db_engine)
+    with Session(db_engine) as session:
+        before = [(u.unique_id, u.first_name, u.email, u.username) for u in session.exec(select(User).order_by(User.id)).all()]
+    run_backfill("--issuer", ISSUER, "--commit")
+    with Session(db_engine) as session:
+        assert before == [(u.unique_id, u.first_name, u.email, u.username) for u in session.exec(select(User).order_by(User.id)).all()]
+
+
+def test_constraints_hold_on_postgres(db_engine):
+    with Session(db_engine) as session:
+        user = add_user(session, unique_id=MFID)
+        session.add(UserIdentity(user_id=user.id, issuer=ISSUER, subject=ORCID))
+        session.flush()
+        session.add(UserIdentity(user_id=user.id, issuer=SANDBOX, subject=OTHER_ORCID))
+        with pytest.raises(IntegrityError):
+            session.flush()
+
+
+def test_concurrent_first_write_keeps_one_row_and_both_callers_succeed(db_engine):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    with Session(db_engine) as session, session.begin():
+        user_id = add_user(session).id
+    barrier = Barrier(4)
+
+    def write(_):
+        with Session(db_engine) as session, session.begin():
+            user = session.get(User, user_id)
+            barrier.wait()
+            return ensure_identity(session, user, ISSUER, ORCID).user_id
+
+    with ThreadPoolExecutor(4) as pool:
+        assert list(pool.map(write, range(4))) == [user_id] * 4
+    assert identities(db_engine) == [(ISSUER, ORCID)]
+
+
+def race(count, sign_in):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    barrier = Barrier(count)
+
+    def run(_):
+        barrier.wait()
+        return sign_in()
+
+    with ThreadPoolExecutor(count) as pool:
+        return list(pool.map(run, range(count)))
+
+
+def assert_one_person(engine):
+    from app.tables import AccessGroup, UserAccessGroupLink
+
+    with Session(engine) as session:
+        [unique_id] = session.exec(select(User.unique_id)).all()
+        assert session.exec(select(AccessGroup.group_name).where(AccessGroup.group_name != "public")).all() == [unique_id]
+        assert len(session.exec(select(UserAccessGroupLink)).all()) == 1
+    assert identities(engine) == [(ISSUER, ORCID)]
+
+
+def test_simultaneous_first_sign_ins_create_one_person_on_postgres(db_engine, monkeypatch, orcid_provider_settings):
+    orcid_provider_settings()
+    from threading import Barrier, BrokenBarrierError
+
+    from app.auth import sign_in as sign_in_module
+    from app.auth.identity import retry_after_concurrent_first_write
+
+    real_provision_user = sign_in_module.provision_user
+    all_found_no_user = Barrier(8)
+
+    def add_after_every_thread_has_looked(*args, **kwargs):
+        try:
+            all_found_no_user.wait(timeout=2)
+        except BrokenBarrierError:
+            pass
+        return real_provision_user(*args, **kwargs)
+
+    monkeypatch.setattr(sign_in_module, "provision_user", add_after_every_thread_has_looked)
+    race(8, lambda: retry_after_concurrent_first_write(lambda: first_sign_in(db_engine)))
+    assert_one_person(db_engine)
+
+
+def test_two_new_people_with_the_same_name_get_different_usernames_on_postgres(db_engine, monkeypatch, orcid_provider_settings):
+    orcid_provider_settings()
+    from threading import Barrier, BrokenBarrierError
+
+    from app.auth import sign_in as sign_in_module
+    from app.auth.identity import retry_after_concurrent_first_write
+    from app.tables import User
+
+    real_provision_user = sign_in_module.provision_user
+    both_looked = Barrier(2)
+
+    def add_after_both_have_looked(*args, **kwargs):
+        try:
+            both_looked.wait(timeout=2)
+        except BrokenBarrierError:
+            pass
+        return real_provision_user(*args, **kwargs)
+
+    monkeypatch.setattr(sign_in_module, "provision_user", add_after_both_have_looked)
+    people = iter((ORCID, OTHER_ORCID))
+    def sign_in():
+        orcid = next(people)
+        return retry_after_concurrent_first_write(lambda: first_sign_in(db_engine, orcid, "Lovelace"))
+    race(2, sign_in)
+    with Session(db_engine) as session:
+        usernames = session.exec(select(User.username)).all()
+    assert len(usernames) == 2 and len(set(usernames)) == 2 and all(usernames)
+
+
+def test_tabs_finishing_the_same_first_sign_in_create_one_person_on_postgres(db_engine):
+    from datetime import datetime, timedelta, timezone
+
+    from app.auth.common import sha256_hex
+    from app.auth.profile_review import finish_review
+    from app.tables import LoginTransaction
+
+    now = datetime.now(timezone.utc)
+    tabs = []
+    with Session(db_engine) as session, session.begin():
+        for tab in range(4):
+            session.add(LoginTransaction(state_hash=f"s{tab}", browser_secret_hash=sha256_hex(f"secret{tab}"), review_token_hash=sha256_hex(f"token{tab}"), review_subject=ORCID, client_id="crucible-hub", callback_uri="https://hub.example/cb", hub_state="h" * 16, code_challenge="c" * 43, nonce="n", created_at=now, expires_at=now + timedelta(minutes=10)))
+            tabs.append((f"token{tab}", f"secret{tab}"))
+    results = race(4, lambda: finish_review(db_engine, *tabs.pop(), ORCID_PROVIDER, first_name="Ada", last_name="Lovelace", username="ada", code_lifetime=lambda _: timedelta(minutes=1)))
+    assert all(code is not None for _, code in results)
+    assert_one_person(db_engine)
+
+
+def test_a_tab_whose_first_sign_in_another_tab_finishes_meanwhile_signs_in_on_postgres(db_engine, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    from app.auth import profile_review
+    from app.auth.common import sha256_hex
+    from app.tables import LoginTransaction
+
+    now = datetime.now(timezone.utc)
+    with Session(db_engine) as session, session.begin():
+        for tab in range(2):
+            session.add(LoginTransaction(state_hash=f"s{tab}", browser_secret_hash=sha256_hex(f"secret{tab}"), review_token_hash=sha256_hex(f"token{tab}"), review_subject=ORCID, client_id="crucible-hub", callback_uri="https://hub.example/cb", hub_state="h" * 16, code_challenge="c" * 43, nonce="n", created_at=now, expires_at=now + timedelta(minutes=10)))
+    finish = lambda tab: profile_review.finish_review(db_engine, f"token{tab}", f"secret{tab}", ORCID_PROVIDER, first_name="Ada", last_name="Lovelace", username="ada", code_lifetime=lambda _: timedelta(minutes=1))
+    real_checked_profile = profile_review.checked_profile
+
+    def other_tab_finishes_first(*args, **kwargs):
+        monkeypatch.setattr(profile_review, "checked_profile", real_checked_profile)
+        finish(1)
+        return real_checked_profile(*args, **kwargs)
+
+    monkeypatch.setattr(profile_review, "checked_profile", other_tab_finishes_first)
+    _, code = finish(0)
+    assert code is not None
+    assert_one_person(db_engine)
+
+
+def test_first_sign_in_committed_between_the_two_lookups_is_found_on_postgres(db_engine, monkeypatch):
+
+    from app.auth import sign_in as sign_in_module
+
+    real_find_identity = sign_in_module.find_identity
+    other_signed_in = []
+
+    def other_sign_in_commits_after_this_read(session, issuer, subject):
+        found = real_find_identity(session, issuer, subject)
+        if not other_signed_in:
+            other_signed_in.append(True)
+            reviewed_first_sign_in(db_engine, ORCID_PROVIDER, ORCID)
+        return found
+
+    monkeypatch.setattr(sign_in_module, "find_identity", other_sign_in_commits_after_this_read)
+    reviewed_first_sign_in(db_engine, ORCID_PROVIDER, ORCID)
+    assert_one_person(db_engine)
+
+
+def test_simultaneous_key_rotations_leave_one_active_key_on_postgres(db_engine):
+    from app.auth.api_keys import active, replace_keys
+    from app.tables import ApiKey
+
+    with Session(db_engine) as session, session.begin():
+        add_user(session)
+
+    def rotate():
+        with Session(db_engine) as session, session.begin():
+            replace_keys(session, session.get(User, internal_id(db_engine, ORCID)))
+
+    race(8, rotate)
+    with Session(db_engine) as session:
+        assert len(session.exec(select(ApiKey).where(active())).all()) == 1
+        assert len(session.exec(select(ApiKey)).all()) == 8
+
+
+def test_deleting_a_user_removes_their_identities_on_postgres(db_engine):
+    with Session(db_engine) as session, session.begin():
+        user = add_user(session)
+        session.add(UserIdentity(user_id=user.id, issuer=ISSUER, subject=ORCID))
+    with db_engine.begin() as connection:
+        connection.execute(text('DELETE FROM "user"'))
+    assert identities(db_engine) == []

@@ -251,3 +251,47 @@ def next_migration(tmp_path):
     )
     shutil.copy(repo / "alembic.ini", tmp_path / "alembic.ini")
     return tmp_path / "alembic.ini", "0next0000001"
+
+
+class _Maker:
+    def __init__(self, engine):
+        self._engine = engine
+
+    def __getattr__(self, name):
+        from sqlmodel import Session
+
+        from tests import factories
+
+        build = getattr(factories, name)
+
+        def call(*args, **kwargs):
+            with Session(self._engine, expire_on_commit=False) as session:
+                row = build(session, *args, **kwargs)
+                session.commit()
+                return row
+        return call
+
+
+@pytest.fixture
+def make(db_engine):
+    """tests.factories bound to the test database, each call committed: make.person("ada")."""
+    return _Maker(db_engine)
+
+
+@pytest.fixture
+def act_as(db_engine):
+    """Sign in as a stored user, with the platform role and memberships the database gives them."""
+    from dataclasses import replace
+
+    from sqlmodel import Session
+
+    from app.auth.authentication import load_principal
+
+    def sign_in(user, **fields):
+        def current():
+            with Session(db_engine) as session:
+                return replace(load_principal(session, user.id), **fields)
+        app.dependency_overrides[authenticate_user] = current
+
+    yield sign_in
+    app.dependency_overrides.pop(authenticate_user, None)

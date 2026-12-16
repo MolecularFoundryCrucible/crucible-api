@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- `PATCH /ingestion_requests/{id}` stores the `ingestion_class` a worker reports for a request made with Auto-detect again.
+
 ## [4.4.1] - 2026-12-15
 
 ### Upgrade notes

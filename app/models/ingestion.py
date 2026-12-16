@@ -1,5 +1,6 @@
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 
+from pydantic import StringConstraints
 from sqlmodel import Field, SQLModel
 
 from app.models.timestamps import UtcDatetime, UtcDatetimeInput
@@ -40,3 +41,4 @@ class IngestionRequestUpdate(SQLModel):
     status: Optional[str] = Field(default=None, max_length=64)
     time_completed: Optional[UtcDatetimeInput] = Field(default=None, description="When the ingestion finished, with a time zone; stored and returned in UTC")
     ingestion_githash: Optional[str] = Field(default=None, max_length=128)
+    ingestion_class: Optional[Annotated[str, StringConstraints(pattern=INGESTION_CLASS_PATTERN)]] = Field(default=None, description="The ingestor that ran; it can only fill in a request made with Auto-detect")

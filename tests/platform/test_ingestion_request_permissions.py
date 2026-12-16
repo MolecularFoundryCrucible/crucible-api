@@ -201,17 +201,36 @@ def test_patch_records_the_outcome_and_ignores_other_fields(client, db_engine, a
     auth_as("ordinary-user", groups=[("ingestion-readers", group_id, Role.EDITOR)])
     answer = client.patch(f"/ingestion_requests/{request_id}", json={
         "status": "completed", "time_completed": "2026-11-09T10:00:00Z", "ingestion_githash": "abc123",
-        "file_to_upload": "other-bucket/secret.csv", "ingestion_class": "../../evil", "time_created": "1970-01-01",
+        "file_to_upload": "other-bucket/secret.csv", "time_created": "1970-01-01",
     })
     assert answer.status_code == 200, answer.text
     body = answer.json()
     assert (body["status"], body["time_completed"], body["ingestion_githash"]) == ("completed", "2026-11-09T10:00:00.000000Z", "abc123")
-    assert (body["file_to_upload"], body["ingestion_class"], body["time_created"]) == ("bucket/data.tif", None, None)
+    assert (body["file_to_upload"], body["time_created"]) == ("bucket/data.tif", None)
     assert client.patch(f"/ingestion_requests/{request_id}", json={"dataset_mfid": "elsewhere"}).status_code == 400
     assert client.patch(f"/ingestion_requests/{request_id}", json={"status": "x" * 65}).status_code == 422
+    assert client.patch(f"/ingestion_requests/{request_id}", json={"ingestion_class": "../../evil"}).status_code == 422
 
 
 def test_ingest_refuses_an_ingestor_name_with_unexpected_characters(client, db_engine, auth_as):
     auth_as("ordinary-user", platform_role=PlatformRole.ADMIN)
     for name in ("../ingestors/evil", "AFM Ingestor", "x" * 129, "os.system('id')"):
         assert client.post("/files/any-file/ingest", params={"ingestion_class": name}).status_code == 422, name
+
+
+def test_a_worker_reports_the_ingestor_auto_detect_chose_but_cannot_change_a_named_one(client, db_engine, make, act_as):
+    owner = make.person("owner")
+    dataset = make.dataset("scans", owner=owner)
+    with Session(db_engine) as session:
+        requests = [IngestionRequest(dataset_mfid=dataset.unique_id, file_to_upload="bucket/data.rasx", status="requested", ingestion_class=named)
+                    for named in (None, "RigakuSmartLabRasxIngestor")]
+        session.add_all(requests)
+        session.commit()
+        auto, named = (request.id for request in requests)
+    act_as(owner)
+
+    reported = client.patch(f"/ingestion_requests/{auto}", json={"status": "complete", "ingestion_class": "TifIngestor"})
+    assert (reported.status_code, reported.json()["ingestion_class"]) == (200, "TifIngestor")
+    refused = client.patch(f"/ingestion_requests/{named}", json={"status": "complete", "ingestion_class": "TifIngestor"})
+    assert (refused.status_code, refused.json()["detail"]) == (400, "ingestion_class cannot be changed")
+    assert client.get(f"/ingestion_requests/{named}").json()["ingestion_class"] == "RigakuSmartLabRasxIngestor"

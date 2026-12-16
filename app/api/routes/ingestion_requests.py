@@ -91,8 +91,9 @@ def patch_ingestion_request(
     request_id: int,
     ing_req: IngestionRequestUpdate,
 ):
-    '''Records an ingestion's outcome: `status`, `time_completed` and `ingestion_githash`. Other
-    fields in the body are ignored; the dataset and file cannot change. Requires edit access to the
+    '''Records an ingestion's outcome: `status`, `time_completed`, `ingestion_githash` and, for a
+    request made with Auto-detect, the `ingestion_class` that ran. Other fields in the body are
+    ignored; the dataset, the file and a named ingestor cannot change. Requires edit access to the
     parent dataset.'''
     if ing_req.id and ing_req.id != request_id:
         raise HTTPException(status_code=400, detail="Request body ID does not match URL")
@@ -106,6 +107,10 @@ def patch_ingestion_request(
         for field in ("dataset_mfid", "file_mfid"):
             if field in fields and fields[field] != getattr(ir, field):
                 raise HTTPException(status_code=400, detail=f"{field} cannot be changed")
+        if fields.get("ingestion_class") is None:
+            fields.pop("ingestion_class", None)
+        elif ir.ingestion_class not in (None, fields["ingestion_class"]):
+            raise HTTPException(status_code=400, detail="ingestion_class cannot be changed")
 
         updated = only_update(
             session,

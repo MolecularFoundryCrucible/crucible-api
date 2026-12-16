@@ -7,9 +7,9 @@ license = "BSD-3-Clause"
 requires-python = ">=3.11"
 dependencies = [
     "cachetools>=7.2.8",
-    "fastapi==0.165.2",
+    "fastapi==0.168.0",
     "google-api-core==2.24.0",
-    "google-auth==2.63.3",
+    "google-auth==2.63.5",
     "google-cloud-secret-manager==2.22.1",
     "google-cloud-storage>=3.4.1",
     "gunicorn",
@@ -28,7 +28,7 @@ dependencies = [
     "sqlalchemy==2.1.10",
     "sqlmodel==0.0.50",
     "urllib3==2.8.0",
-    "uvicorn==0.55.0",
+    "uvicorn==0.56.0",
     "prometheus-fastapi-instrumentator>=7.1.0",
     "alembic>=1.19.1",
     "protobuf>=5.29.6,<6",
@@ -37,8 +37,8 @@ dependencies = [
     "itsdangerous>=2.2.0",
     "python-dotenv>=1.0.1",
     "pydantic-settings==2.16.4",
-    "boto3==1.44.19",
-    "awscrt==0.38.2",
+    "boto3==1.44.23",
+    "awscrt==0.38.3",
     "jinja2>=3.1.6",
     "anyascii>=0.3.3",
     "email-validator>=2.2",
@@ -61,6 +61,6 @@ constraint-dependencies = [
 dev = [
     "pytest>=9.2.0",
     "pyflakes>=3.2.0",
-    "playwright==1.65.3",
+    "playwright==1.66.0",
     "pytest-xdist>=3.8.0",
 ]

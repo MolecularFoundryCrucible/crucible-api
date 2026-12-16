@@ -93,3 +93,11 @@ def test_a_plain_http_public_address_off_localhost_is_warned_about(monkeypatch, 
     with caplog.at_level(logging.WARNING, logger="app.config"):
         config._warn_about_plain_http(config.get_settings())
     assert ("plain HTTP" in caplog.text) is warned
+
+
+def test_the_documentation_pages_load_the_schema_under_the_public_path(api_env, client):
+    api_env.setenv("API_PATH", "api/v4")
+    assert "url: '/api/v4/openapi.json'" in client.get("/docs").text
+    assert 'spec-url="/api/v4/openapi.json"' in client.get("/redoc").text
+    assert client.get("/docs/oauth2-redirect").status_code == 200
+    assert client.get("/openapi.json").status_code == 200

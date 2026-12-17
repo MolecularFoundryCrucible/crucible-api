@@ -197,6 +197,14 @@ class DatasetFacetField(str, Enum):
     PROJECT = "project"
 
 
+class InstrumentFacetField(str, Enum):
+    INSTRUMENT_TYPE = "instrument_type"
+    LOCATION = "location"
+    MANUFACTURER = "manufacturer"
+    OWNER = "owner"
+    STATUS = "status"
+
+
 class SampleFacetField(str, Enum):
     SAMPLE_TYPE = "sample_type"
     OWNER = "owner"
@@ -850,7 +858,7 @@ class UserProjectListQuery(StrictQueryModel):
         )
 
 
-class InstrumentListQuery(StrictQueryModel):
+class InstrumentFilterQuery(StrictQueryModel):
     instrument_id: Optional[str] = Field(default=None, description="Exact instrument slug.")
     mfid: Optional[list[str]] = Field(
         default=None,
@@ -864,6 +872,35 @@ class InstrumentListQuery(StrictQueryModel):
         max_length=5,
         description=INSTRUMENT_AFFILIATION_DESCRIPTION,
     )
+    other_id: Optional[str] = None
+    other_id_source: Optional[str] = None
+    instrument_name: Optional[str] = None
+    manufacturer: Optional[str] = None
+    model: Optional[str] = None
+    owner_ref: Optional[list[str]] = owner_ref_field()
+    owner_id: Optional[str] = Field(default=None, min_length=1, deprecated=True, description=DEPRECATED_OWNER_ID_DESCRIPTION)
+    owner: Annotated[Optional[str], Field(
+        deprecated=True,
+        description="Deprecated exact owner filter. Use owner_ref, or affiliation=owner for the authenticated caller.",
+    )] = None
+    location: Optional[str] = None
+    description: Optional[str] = None
+    instrument_type: Optional[str] = None
+    status: Optional[InstrumentStatus] = Field(
+        default=None,
+        description="Restrict results to one lifecycle status.",
+    )
+    active_since: Optional[UtcDatetime] = Field(default=None, description=ACTIVE_SINCE_DESCRIPTION)
+
+    @model_validator(mode="after")
+    def validate_owner(self):
+        owner = self.__dict__.get("owner")
+        if self.owner_id is not None and owner is not None and self.owner_id != owner:
+            raise ValueError("owner_id and owner must identify the same owner")
+        return self
+
+
+class InstrumentListQuery(InstrumentFilterQuery):
     include_metadata: bool = False
     include_owner: bool = True
     include_members: bool = Field(
@@ -887,31 +924,9 @@ class InstrumentListQuery(StrictQueryModel):
         description="Opaque continuation cursor returned by a previous page.",
     )
     offset: int = Field(default=0, ge=0)
-    other_id: Optional[str] = None
-    other_id_source: Optional[str] = None
-    instrument_name: Optional[str] = None
-    manufacturer: Optional[str] = None
-    model: Optional[str] = None
-    owner_ref: Optional[list[str]] = owner_ref_field()
-    owner_id: Optional[str] = Field(default=None, min_length=1, deprecated=True, description=DEPRECATED_OWNER_ID_DESCRIPTION)
-    owner: Annotated[Optional[str], Field(
-        deprecated=True,
-        description="Deprecated exact owner filter. Use owner_ref, or affiliation=owner for the authenticated caller.",
-    )] = None
-    location: Optional[str] = None
-    description: Optional[str] = None
-    instrument_type: Optional[str] = None
-    status: Optional[InstrumentStatus] = Field(
-        default=None,
-        description="Restrict results to one lifecycle status.",
-    )
-    active_since: Optional[UtcDatetime] = Field(default=None, description=ACTIVE_SINCE_DESCRIPTION)
 
     @model_validator(mode="after")
-    def validate_affiliation(self):
-        owner = self.__dict__.get("owner")
-        if self.owner_id is not None and owner is not None and self.owner_id != owner:
-            raise ValueError("owner_id and owner must identify the same owner")
+    def validate_members(self):
         if self.include_members and self.instrument_id is None:
             raise ValueError("include_members requires an exact instrument_id filter")
         return self
@@ -930,6 +945,20 @@ class InstrumentListQuery(StrictQueryModel):
         if self.instrument_id is None and self.mfid is None and self.status is None:
             values["status"] = InstrumentStatus.ACTIVE.value
         return values
+
+
+class InstrumentFacetQuery(InstrumentFilterQuery):
+    field: InstrumentFacetField = Field(description="Instrument field to group into facet buckets.")
+    sort: FacetSort = Field(
+        default=FacetSort.VALUE,
+        description="Order buckets by raw value, canonical label, or count.",
+    )
+    direction: SortDirection = Field(default=SortDirection.ASC, description="Facet bucket ordering direction.")
+    limit: int = Field(default=100, ge=1, le=1000, description="Maximum number of facet buckets to return.")
+    cursor: Optional[str] = Field(default=None, min_length=1, max_length=4096, description="Opaque continuation cursor returned by a previous facet page.")
+
+    def cursor_filters(self) -> dict:
+        return self.model_dump(mode="json", exclude={"cursor", "direction", "limit", "sort"})
 
 
 class UserListQuery(BaseModel):

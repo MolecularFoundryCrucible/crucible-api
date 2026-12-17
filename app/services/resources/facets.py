@@ -24,6 +24,8 @@ from app.models.query_params import (
     DatasetFacetField,
     DatasetFacetQuery,
     FacetSort,
+    InstrumentFacetField,
+    InstrumentFacetQuery,
     ResourceFacetQuery,
     SampleFacetField,
     SampleFacetQuery,
@@ -51,6 +53,14 @@ SAMPLE_FACET_COLUMNS = {
     SampleFacetField.SAMPLE_TYPE: Sample.sample_type,
     SampleFacetField.OWNER: User.unique_id,
     SampleFacetField.PROJECT: Sample.project_mfid,
+}
+
+INSTRUMENT_FACET_COLUMNS = {
+    InstrumentFacetField.INSTRUMENT_TYPE: Instrument.instrument_type,
+    InstrumentFacetField.LOCATION: Instrument.location,
+    InstrumentFacetField.MANUFACTURER: Instrument.manufacturer,
+    InstrumentFacetField.OWNER: User.unique_id,
+    InstrumentFacetField.STATUS: Instrument.status,
 }
 
 COUNT_CURSOR_VALUE_PREFIX = "value:"
@@ -432,4 +442,19 @@ def list_sample_facets(
             FacetBucket(value=value, label=label, count=count)
             for value, count, label in rows
         ]
+    return FacetResponse(field=params.field.value, limit=params.limit, items=items, next_cursor=next_cursor)
+
+
+def list_instrument_facets(session: Session, principal: Principal, params: InstrumentFacetQuery, predicates) -> FacetResponse:
+    column = INSTRUMENT_FACET_COLUMNS[params.field]
+    label_expression, label_join = _facet_label_expression(params.field, column, Instrument.owner_user_id)
+    query = select(column, func.count(), label_expression.label("label")).select_from(Instrument)
+    if label_join is not None:
+        query = query.join(*label_join, isouter=True)
+    query = query.where(*predicates)
+    rows, next_cursor = _facet_page(session, principal, params, query, column, label_expression, "instrument_facet")
+    if params.field is InstrumentFacetField.OWNER:
+        items = _owner_buckets(session, rows)
+    else:
+        items = [FacetBucket(value=value, label=label, count=count) for value, count, label in rows]
     return FacetResponse(field=params.field.value, limit=params.limit, items=items, next_cursor=next_cursor)

@@ -52,13 +52,13 @@ def project(session, project_id="proj", *, owner, members=None, organization="MF
     return row
 
 
-def instrument(session, instrument_id="scope", *, owner, location="lab") -> Instrument:
+def instrument(session, instrument_id="scope", *, owner, location="lab", **fields) -> Instrument:
     """An instrument owned by owner, with its operator and members groups."""
     from app.services.instrument_members import create_members_group
     from app.services.resources.rows import record_resource
     from app.utils.sql_utils import add_or_update
 
-    row = Instrument(instrument_id=instrument_id, instrument_name=instrument_id.upper(), location=location, owner=owner.unique_id, owner_user_id=owner.id)
+    row = Instrument(instrument_id=instrument_id, instrument_name=instrument_id.upper(), location=location, owner=owner.unique_id, owner_user_id=owner.id, **fields)
     session.add(row)
     session.flush()
     record_resource(session, row.unique_id, "instrument")

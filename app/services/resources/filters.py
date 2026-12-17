@@ -1,5 +1,6 @@
 from typing import Any, Protocol
 
+from sqlalchemy import and_, or_
 from sqlalchemy.sql.elements import ColumnElement
 from sqlmodel import Session
 
@@ -16,6 +17,7 @@ class ResourceScopeParams(Protocol):
     affiliation: list | None
     visibility: str
     project_scope: Any
+    project_mfid_is_null: bool | None
 
     def normalized_time(self, field_name: str): ...
 
@@ -50,14 +52,29 @@ def resource_scope_predicates(
         value = params.normalized_time(parameter)
         if value is not None:
             predicates.append(comparison(column, value))
+    project = None
     if project_mfid is not None:
-        predicates.append(
-            project_scope_filter(
-                session,
-                principal,
-                model,
-                project_mfid,
-                params.project_scope or "assigned",
-            )
+        project = project_scope_filter(
+            session,
+            principal,
+            model,
+            project_mfid,
+            params.project_scope or "assigned",
         )
+    if (predicate := field_filter(project, model.project_mfid, params.project_mfid_is_null)) is not None:
+        predicates.append(predicate)
     return tuple(predicates)
+
+
+def field_filter(match, column, is_null: bool | None):
+    """One field's filter: `match` (its values, OR), plus rows without a value when is_null is true;
+    is_null=false keeps only rows with a value. None when the field is not filtered."""
+    if is_null is None:
+        return match
+    if is_null:
+        return column.is_(None) if match is None else or_(match, column.is_(None))
+    return column.is_not(None) if match is None else and_(match, column.is_not(None))
+
+
+def any_value(column, values):
+    return column.in_(values) if values else None

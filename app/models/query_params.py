@@ -235,6 +235,16 @@ def owner_ref_field():
     return Field(default=None, min_length=1, max_length=OWNER_REF_MAX, description=OWNER_REF_DESCRIPTION)
 
 
+REPEATABLE_FILTER_MAX = 50
+
+
+def repeatable_filter(name: str, nullable: bool = True, description: str = ""):
+    description += f"Repeatable, at most {REPEATABLE_FILTER_MAX} values, OR semantics."
+    if nullable:
+        description += f" With {name}_is_null=true, records without a value also match."
+    return Field(default=None, min_length=1, max_length=REPEATABLE_FILTER_MAX, description=description)
+
+
 def requested_owners(params, *legacy: Optional[str]) -> Optional[list[str]]:
     """The owners a query asks for: owner_ref values, then the deprecated single-value filters."""
     values = [*(getattr(params, "owner_ref", None) or []), getattr(params, "owner_id", None), *legacy]
@@ -497,9 +507,9 @@ class DatasetListQuery(ResourceCollectionQuery):
         default=None,
         description="Filter datasets linked to this canonical sample MFID.",
     )
-    instrument_mfid: Optional[str] = Field(
-        default=None,
-        description="Filter datasets assigned to this canonical instrument MFID. May be combined with a matching instrument_id.",
+    instrument_mfid: Optional[list[str]] = repeatable_filter(
+        "instrument_mfid",
+        description="Canonical instrument MFID. May be combined with instrument_id when it names the same instrument. ",
     )
     instrument_id: Optional[str] = Field(
         default=None,
@@ -515,10 +525,10 @@ class DatasetListQuery(ResourceCollectionQuery):
         description="Deprecated exact owner filter. Use owner_ref, or affiliation=owner for the authenticated caller.",
     )] = None
     timestamp: Optional[str] = None
-    data_format: Optional[str] = None
+    data_format: Optional[list[str]] = repeatable_filter("data_format")
     data_type: Optional[str] = None
-    measurement: Optional[str] = None
-    session_name: Optional[str] = None
+    measurement: Optional[list[str]] = repeatable_filter("measurement")
+    session_name: Optional[list[str]] = repeatable_filter("session_name")
     session_name_is_null: Optional[bool] = Field(default=None, description="Filter by whether session_name is null.")
     measurement_is_null: Optional[bool] = Field(default=None, description="Filter by whether measurement is null.")
     data_format_is_null: Optional[bool] = Field(default=None, description="Filter by whether data_format is null.")
@@ -536,19 +546,7 @@ class DatasetListQuery(ResourceCollectionQuery):
         owner_orcid = self.__dict__.get("owner_orcid")
         if self.owner_id is not None and owner_orcid is not None and self.owner_id != owner_orcid:
             raise ValueError("owner_id and owner_orcid must identify the same owner")
-        if self.session_name_is_null is True and self.session_name is not None:
-            raise ValueError("session_name_is_null=true cannot be combined with session_name")
-        if self.measurement_is_null is True and self.measurement is not None:
-            raise ValueError("measurement_is_null=true cannot be combined with measurement")
-        if self.data_format_is_null is True and self.data_format is not None:
-            raise ValueError("data_format_is_null=true cannot be combined with data_format")
         fold_owner_is_null(self)
-        if self.owner_is_null is True and (self.owner_id is not None or owner_orcid is not None or self.owner_ref):
-            raise ValueError("owner_is_null=true cannot be combined with an owner filter")
-        if self.instrument_mfid_is_null is True and (self.instrument_mfid is not None or self.instrument_id is not None):
-            raise ValueError("instrument_mfid_is_null=true cannot be combined with an instrument filter")
-        if self.project_mfid_is_null is True and (self.project_id is not None or self.project_mfid is not None):
-            raise ValueError("project_mfid_is_null=true cannot be combined with a project filter")
         return self
 
 
@@ -564,7 +562,7 @@ class SampleListQuery(ResourceCollectionQuery):
     )
     public: Optional[bool] = None
     sample_name: Optional[str] = None
-    sample_type: Optional[str] = None
+    sample_type: Optional[list[str]] = repeatable_filter("sample_type")
     owner_ref: Optional[list[str]] = owner_ref_field()
     owner_id: Optional[str] = Field(default=None, min_length=1, deprecated=True, description=DEPRECATED_OWNER_ID_DESCRIPTION)
     owner_orcid: Annotated[Optional[str], Field(
@@ -583,13 +581,7 @@ class SampleListQuery(ResourceCollectionQuery):
         owner_orcid = self.__dict__.get("owner_orcid")
         if self.owner_id is not None and owner_orcid is not None and self.owner_id != owner_orcid:
             raise ValueError("owner_id and owner_orcid must identify the same owner")
-        if self.sample_type_is_null is True and self.sample_type is not None:
-            raise ValueError("sample_type_is_null=true cannot be combined with sample_type")
         fold_owner_is_null(self)
-        if self.owner_is_null is True and (self.owner_id is not None or owner_orcid is not None or self.owner_ref):
-            raise ValueError("owner_is_null=true cannot be combined with an owner filter")
-        if self.project_mfid_is_null is True and (self.project_id is not None or self.project_mfid is not None):
-            raise ValueError("project_mfid_is_null=true cannot be combined with a project filter")
         return self
 
 
@@ -674,11 +666,14 @@ class DatasetFacetQuery(ResourceFacetQuery):
     )
     field: DatasetFacetField = Field(description="Dataset field to group into facet buckets.")
     sample_mfid: Optional[str] = None
-    instrument_mfid: Optional[str] = Field(default=None, description="Instrument MFID. May be combined with a matching instrument_id.")
+    instrument_mfid: Optional[list[str]] = repeatable_filter(
+        "instrument_mfid",
+        description="Canonical instrument MFID. May be combined with instrument_id when it names the same instrument. ",
+    )
     instrument_id: Optional[str] = Field(default=None, description="Instrument slug (case-insensitive). May be combined with a matching instrument_mfid.")
-    session_name: Optional[str] = None
-    measurement: Optional[str] = None
-    data_format: Optional[str] = None
+    session_name: Optional[list[str]] = repeatable_filter("session_name")
+    measurement: Optional[list[str]] = repeatable_filter("measurement")
+    data_format: Optional[list[str]] = repeatable_filter("data_format")
     owner_ref: Optional[list[str]] = owner_ref_field()
     owner_id: Optional[str] = Field(default=None, min_length=1, deprecated=True, description=DEPRECATED_OWNER_ID_DESCRIPTION)
     session_name_is_null: Optional[bool] = Field(default=None, description="Restrict contributing datasets by whether session_name is null.")
@@ -695,26 +690,14 @@ class DatasetFacetQuery(ResourceFacetQuery):
     def validate_facet_filters(self):
         if self.size_gte is not None and self.size_lte is not None and self.size_gte > self.size_lte:
             raise ValueError("size_gte cannot be greater than size_lte")
-        if self.session_name_is_null is True and self.session_name is not None:
-            raise ValueError("session_name_is_null=true cannot be combined with session_name")
-        if self.measurement_is_null is True and self.measurement is not None:
-            raise ValueError("measurement_is_null=true cannot be combined with measurement")
-        if self.data_format_is_null is True and self.data_format is not None:
-            raise ValueError("data_format_is_null=true cannot be combined with data_format")
         fold_owner_is_null(self)
-        if self.owner_is_null is True and (self.owner_id is not None or self.owner_ref):
-            raise ValueError("owner_is_null=true cannot be combined with an owner filter")
-        if self.instrument_mfid_is_null is True and (self.instrument_mfid is not None or self.instrument_id is not None):
-            raise ValueError("instrument_mfid_is_null=true cannot be combined with an instrument filter")
-        if self.project_mfid_is_null is True and (self.project_id is not None or self.project_mfid is not None):
-            raise ValueError("project_mfid_is_null=true cannot be combined with a project filter")
         return self
 
 
 class SampleFacetQuery(ResourceFacetQuery):
     field: SampleFacetField = Field(description="Sample field to group into facet buckets.")
     dataset_mfid: Optional[str] = None
-    sample_type: Optional[str] = None
+    sample_type: Optional[list[str]] = repeatable_filter("sample_type")
     owner_ref: Optional[list[str]] = owner_ref_field()
     owner_id: Optional[str] = Field(default=None, min_length=1, deprecated=True, description=DEPRECATED_OWNER_ID_DESCRIPTION)
     sample_type_is_null: Optional[bool] = Field(default=None, description="Restrict contributing samples by whether sample_type is null.")
@@ -724,13 +707,7 @@ class SampleFacetQuery(ResourceFacetQuery):
 
     @model_validator(mode="after")
     def validate_facet_filters(self):
-        if self.sample_type_is_null is True and self.sample_type is not None:
-            raise ValueError("sample_type_is_null=true cannot be combined with sample_type")
         fold_owner_is_null(self)
-        if self.owner_is_null is True and (self.owner_id is not None or self.owner_ref):
-            raise ValueError("owner_is_null=true cannot be combined with an owner filter")
-        if self.project_mfid_is_null is True and (self.project_id is not None or self.project_mfid is not None):
-            raise ValueError("project_mfid_is_null=true cannot be combined with a project filter")
         return self
 
 
@@ -777,12 +754,17 @@ class ProjectFilterQuery(StrictQueryModel):
         max_length=5,
         description="Restrict member_ref to these project roles. Repeated values use OR semantics. Requires member_ref.",
     )
+    lead_is_null: Optional[bool] = Field(default=None, description="Filter by whether the project has a lead.")
     role: Optional[list[AccessPermission]] = Field(
         default=None,
         min_length=1,
         max_length=5,
-        description="Restrict to projects where the caller holds one of these roles. Repeated values use OR semantics.",
+        description=(
+            "Restrict to projects where the caller holds one of these roles. Repeated values use OR semantics. "
+            "With role_is_null=true, projects the caller is not a member of also match."
+        ),
     )
+    role_is_null: Optional[bool] = Field(default=None, description="Filter by whether the caller is a member of the project.")
     active_since: Optional[UtcDatetime] = Field(default=None, description=ACTIVE_SINCE_DESCRIPTION)
 
     @field_validator("accessible_to_user", "accessible_to_project")
@@ -918,7 +900,8 @@ class InstrumentFilterQuery(StrictQueryModel):
     other_id: Optional[str] = None
     other_id_source: Optional[str] = None
     instrument_name: Optional[str] = None
-    manufacturer: Optional[str] = None
+    manufacturer: Optional[list[str]] = repeatable_filter("manufacturer", description="Case-insensitive. ")
+    manufacturer_is_null: Optional[bool] = Field(default=None, description="Filter by whether manufacturer is null.")
     model: Optional[str] = None
     owner_ref: Optional[list[str]] = owner_ref_field()
     owner_id: Optional[str] = Field(default=None, min_length=1, deprecated=True, description=DEPRECATED_OWNER_ID_DESCRIPTION)
@@ -926,12 +909,14 @@ class InstrumentFilterQuery(StrictQueryModel):
         deprecated=True,
         description="Deprecated exact owner filter. Use owner_ref, or affiliation=owner for the authenticated caller.",
     )] = None
-    location: Optional[str] = None
+    location: Optional[list[str]] = repeatable_filter("location", nullable=False, description="Case-insensitive. ")
     description: Optional[str] = None
-    instrument_type: Optional[str] = None
-    status: Optional[InstrumentStatus] = Field(
-        default=None,
-        description="Restrict results to one lifecycle status.",
+    instrument_type: Optional[list[str]] = repeatable_filter("instrument_type", description="Case-insensitive. ")
+    instrument_type_is_null: Optional[bool] = Field(default=None, description="Filter by whether instrument_type is null.")
+    status: Optional[list[InstrumentStatus]] = repeatable_filter(
+        "status",
+        nullable=False,
+        description="Lifecycle status; defaults to active unless instrument_id or mfid is given. ",
     )
     active_since: Optional[UtcDatetime] = Field(default=None, description=ACTIVE_SINCE_DESCRIPTION)
 
@@ -986,7 +971,7 @@ class InstrumentListQuery(InstrumentFilterQuery):
         values["owner_id"] = requested_owners(self, self.__dict__.get("owner"))
         values.pop("owner_ref", None)
         if self.instrument_id is None and self.mfid is None and self.status is None:
-            values["status"] = InstrumentStatus.ACTIVE.value
+            values["status"] = [InstrumentStatus.ACTIVE.value]
         return values
 
 

@@ -49,7 +49,7 @@ from app.services.users import owned_by_any, owner_fields, record_owner_orcid, o
 from app.models.response_schemas import MessageResponse
 from app.services.resources.details import ResourceDetailOptions, load_sample_detail
 from app.services.resources.facets import list_sample_facets
-from app.services.resources.filters import resource_scope_predicates
+from app.services.resources.filters import any_value, field_filter, resource_scope_predicates
 from app.services.resources.pagination import (
     ResourcePaginationSpec,
     execute_resource_page,
@@ -333,7 +333,9 @@ def list_samples(
     Pass visibility=public or visibility=private to narrow by the resource's public ACL entry.
     Pass project_id or project_mfid with project_scope=assigned, shared, or all to filter by project relationship.
     Pass dataset_mfid to filter by a readable dataset's canonical stable identity.
-    Faceted nullable fields also accept field-specific is_null=true or false filters.
+    sample_type is repeatable with OR semantics.
+    Faceted nullable fields also accept field-specific is_null filters; is_null=true combined with values matches
+    records with one of the values or no value.
     Access selectors use AND semantics and only narrow resources readable by the caller.
     '''
     import warnings
@@ -356,8 +358,7 @@ def list_samples(
     exact_filters = {
         key: param_values[key]
         for key in (
-            "sample_name", "sample_type",
-            "description", "timestamp",
+            "sample_name", "description", "timestamp",
         )
         if param_values[key] is not None
     }
@@ -410,19 +411,16 @@ def list_samples(
                 )
             if params.mfid is not None:
                 q = q.where(Sample.unique_id.in_(params.mfid))
-            if owners:
-                q = q.where(owned_by_any(session, Sample.owner_user_id, owners))
             if params.public is not None:
                 q = q.where(public_grant_exists(Sample.unique_id) if params.public else ~public_grant_exists(Sample.unique_id))
             for key, value in exact_filters.items():
                 q = q.where(getattr(Sample, key) == value)
-            for column, value in (
-                (Sample.sample_type, params.sample_type_is_null),
-                (Sample.owner_user_id, params.owner_is_null),
-                (Sample.project_mfid, params.project_mfid_is_null),
+            for match, column, is_null in (
+                (any_value(Sample.sample_type, params.sample_type), Sample.sample_type, params.sample_type_is_null),
+                (owned_by_any(session, Sample.owner_user_id, owners) if owners else None, Sample.owner_user_id, params.owner_is_null),
             ):
-                if value is not None:
-                    q = q.where(column.is_(None) if value else column.is_not(None))
+                if (predicate := field_filter(match, column, is_null)) is not None:
+                    q = q.where(predicate)
             return q
 
         total = None

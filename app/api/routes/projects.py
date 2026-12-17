@@ -35,6 +35,7 @@ from app.models.query_params import (
     ProjectDetailQuery, ProjectFacetField, ProjectFacetQuery, ProjectFilterQuery, ProjectListQuery, ProjectSearchQuery,
 )
 from app.services.resources.facets import list_project_facets
+from app.services.resources.filters import field_filter
 from app.models.projects import (
     ProjectCreate, ProjectMembershipRole, ProjectRead, ProjectUpdate, ProjectWithLead)
 from app.models.users import UserPublicRead
@@ -87,10 +88,22 @@ def _project_predicates(session, principal, params: ProjectFilterQuery, exclude:
         predicates.append(project_owner_affiliation_filter(principal, Project))
     if params.owner_ref:
         predicates.append(_owned_by_any(session, params.owner_ref))
-    if params.lead_ref and exclude is not ProjectFacetField.LEAD:
-        predicates.append(_led_by_any(session, params.lead_ref))
-    if params.role and exclude is not ProjectFacetField.ROLE:
-        predicates.append(project_member_filter(principal.user_id, Project, roles=[Role.from_db(r.value) for r in params.role]))
+    if exclude is not ProjectFacetField.LEAD:
+        lead = _led_by_any(session, params.lead_ref) if params.lead_ref else None
+        if (predicate := field_filter(lead, Project.lead_user_id, params.lead_is_null)) is not None:
+            predicates.append(predicate)
+    if exclude is not ProjectFacetField.ROLE:
+        role = project_member_filter(principal.user_id, Project, roles=[Role.from_db(r.value) for r in params.role]) if params.role else None
+        if params.role_is_null is None:
+            predicate = role
+        else:
+            member = project_member_filter(principal.user_id, Project)
+            if params.role_is_null:
+                predicate = ~member if role is None else or_(role, ~member)
+            else:
+                predicate = member if role is None else role
+        if predicate is not None:
+            predicates.append(predicate)
     predicates.append(deletion_filter_for(Project))
     if params.active_since is not None:
         predicates.append(Project.last_activity_at >= params.active_since)

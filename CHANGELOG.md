@@ -19,11 +19,14 @@
 - `GET /instruments/facets` for `instrument_type`, `location`, `manufacturer`, `owner` and `status`, counting each field under every `GET /instruments` filter except its own.
 - `GET /projects/facets` for `lead` and the caller's `role`.
 - `lead_ref` and `role` filters on `GET /projects`.
+- `instrument_type_is_null` and `manufacturer_is_null` on `GET /instruments`, and `lead_is_null` and `role_is_null` on `GET /projects`, also on their facet endpoints.
 
 ### Changed
 
 - A dataset's `size` is the total size of its files, or `null` without files, and follows them as files are added, replaced, moved or deleted.
 - `GET /datasets/facets` and `GET /samples/facets` count each field under every filter except the filters on that field.
+- `measurement`, `data_format`, `session_name` and `instrument_mfid` on `GET /datasets`, `sample_type` on `GET /samples`, and `instrument_type`, `location`, `manufacturer` and `status` on `GET /instruments` are repeatable with OR semantics, also on their facet endpoints.
+- A field's values and its `*_is_null=true` filter combine with OR instead of returning 422.
 
 ### Fixed
 

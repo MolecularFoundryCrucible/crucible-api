@@ -48,9 +48,9 @@ from app.models.query_params import (
     SortDirection,
 )
 from app.models.users import UserPublicRead
-from app.services.resources.filters import resource_scope_predicates
+from app.services.resources.filters import any_value, field_filter, resource_scope_predicates
 from app.utils.cursor_utils import CursorError, filter_fingerprint, new_cursor, validate_cursor
-from app.services.resources.instruments import resolve_instrument_filter_mfid, resolve_instrument_mfids_to_references
+from app.services.resources.instruments import resolve_instrument_filter_mfids, resolve_instrument_mfids_to_references
 from app.auth.permissions import Principal
 from app.services.resources.projects import resolve_project_filter_mfid, resolve_project_mfids_to_references
 from app.services.resources.queries import select_active
@@ -99,12 +99,6 @@ COUNT_CURSOR_VALUE_PREFIX = "value:"
 
 def _without_own_filters(params, own_filters):
     return params.model_copy(update=dict.fromkeys(own_filters[params.field]))
-
-
-def _apply_null_filter(query, column, value: bool | None):
-    if value is None:
-        return query
-    return query.where(column.is_(None) if value else column.is_not(None))
 
 
 def _nonblank_sql(column):
@@ -351,7 +345,7 @@ def list_dataset_facets(
         query = query.join(*label_join, isouter=True)
     filters = _without_own_filters(params, DATASET_FACET_OWN_FILTERS)
     project_mfid = resolve_project_filter_mfid(session, filters.project_id, filters.project_mfid)
-    query = query.where(*resource_scope_predicates(session, principal, Dataset, params, project_mfid))
+    query = query.where(*resource_scope_predicates(session, principal, Dataset, filters, project_mfid))
 
     if filters.sample_mfid is not None:
         sample_id = session.exec(
@@ -367,26 +361,17 @@ def list_dataset_facets(
             )
             .correlate(Dataset)
         )
-    instrument_mfid = resolve_instrument_filter_mfid(session, filters.instrument_id, filters.instrument_mfid)
-    for filter_column, value in (
-        (Dataset.instrument_mfid, instrument_mfid),
-        (Dataset.session_name, filters.session_name),
-        (Dataset.measurement, filters.measurement),
-        (Dataset.data_format, filters.data_format),
+    instrument_mfids = resolve_instrument_filter_mfids(session, filters.instrument_id, filters.instrument_mfid)
+    owners = requested_owners(filters)
+    for match, filter_column, is_null in (
+        (any_value(Dataset.session_name, filters.session_name), Dataset.session_name, filters.session_name_is_null),
+        (any_value(Dataset.measurement, filters.measurement), Dataset.measurement, filters.measurement_is_null),
+        (any_value(Dataset.data_format, filters.data_format), Dataset.data_format, filters.data_format_is_null),
+        (owned_by_any(session, Dataset.owner_user_id, owners) if owners else None, Dataset.owner_user_id, filters.owner_is_null),
+        (any_value(Dataset.instrument_mfid, instrument_mfids), Dataset.instrument_mfid, filters.instrument_mfid_is_null),
     ):
-        if value is not None:
-            query = query.where(filter_column == value)
-    if owners := requested_owners(params):
-        query = query.where(owned_by_any(session, Dataset.owner_user_id, owners))
-    for filter_column, value in (
-        (Dataset.session_name, filters.session_name_is_null),
-        (Dataset.measurement, filters.measurement_is_null),
-        (Dataset.data_format, filters.data_format_is_null),
-        (Dataset.owner_user_id, filters.owner_is_null),
-        (Dataset.instrument_mfid, filters.instrument_mfid_is_null),
-        (Dataset.project_mfid, filters.project_mfid_is_null),
-    ):
-        query = _apply_null_filter(query, filter_column, value)
+        if (predicate := field_filter(match, filter_column, is_null)) is not None:
+            query = query.where(predicate)
     if filters.size_gte is not None:
         query = query.where(Dataset.size >= filters.size_gte)
     if filters.size_lte is not None:
@@ -431,7 +416,7 @@ def list_sample_facets(
         query = query.join(*label_join, isouter=True)
     filters = _without_own_filters(params, SAMPLE_FACET_OWN_FILTERS)
     project_mfid = resolve_project_filter_mfid(session, filters.project_id, filters.project_mfid)
-    query = query.where(*resource_scope_predicates(session, principal, Sample, params, project_mfid))
+    query = query.where(*resource_scope_predicates(session, principal, Sample, filters, project_mfid))
 
     if filters.dataset_mfid is not None:
         dataset_id = session.exec(
@@ -447,19 +432,13 @@ def list_sample_facets(
             )
             .correlate(Sample)
         )
-    for filter_column, value in (
-        (Sample.sample_type, filters.sample_type),
+    owners = requested_owners(filters)
+    for match, filter_column, is_null in (
+        (any_value(Sample.sample_type, filters.sample_type), Sample.sample_type, filters.sample_type_is_null),
+        (owned_by_any(session, Sample.owner_user_id, owners) if owners else None, Sample.owner_user_id, filters.owner_is_null),
     ):
-        if value is not None:
-            query = query.where(filter_column == value)
-    if owners := requested_owners(params):
-        query = query.where(owned_by_any(session, Sample.owner_user_id, owners))
-    for filter_column, value in (
-        (Sample.sample_type, filters.sample_type_is_null),
-        (Sample.owner_user_id, filters.owner_is_null),
-        (Sample.project_mfid, filters.project_mfid_is_null),
-    ):
-        query = _apply_null_filter(query, filter_column, value)
+        if (predicate := field_filter(match, filter_column, is_null)) is not None:
+            query = query.where(predicate)
 
     rows, next_cursor = _facet_page(
         session,

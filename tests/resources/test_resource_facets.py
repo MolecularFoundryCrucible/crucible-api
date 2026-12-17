@@ -623,19 +623,10 @@ def test_facet_scopes_and_invalid_combinations(client, db_engine, auth_as):
         "/datasets/facets",
         params={"field": "measurement", "project_mfid": project_mfid},
     )
-    conflict = client.get(
-        "/datasets/facets",
-        params={
-            "field": "measurement",
-            "measurement": "XAS",
-            "measurement_is_null": "true",
-        },
-    )
     unknown = client.get("/samples/facets", params={"field": "measurement"})
 
     assert scoped.status_code == 200, scoped.text
     assert scoped.json()["items"] == [{"value": "XAS", "label": "XAS", "count": 2}]
-    assert conflict.status_code == 422
     assert unknown.status_code == 422
 
 
@@ -662,6 +653,7 @@ def test_dataset_and_sample_facets_ignore_their_own_filters(client, make, act_as
     assert counts("/datasets/facets", field="measurement", project_mfid=alpha.unique_id) == {"XRD": 1}
     assert counts("/samples/facets", field="sample_type", sample_type="film") == {"film": 1, "powder": 1}
     assert counts("/samples/facets", field="sample_type", project_mfid=beta.unique_id) == {"powder": 1}
+    assert counts("/datasets/facets", field="owner", owner_ref="nobody") == {ada.unique_id: 3}
 
 
 def test_instrument_facets_count_each_field_under_the_other_filters(client, make, act_as):
@@ -721,3 +713,39 @@ def test_project_facets_and_filters_for_lead_and_the_callers_role(client, make, 
     page = client.get("/projects/facets", params={"field": "role", "limit": 1}).json()
     assert [bucket["value"] for bucket in page["items"]] == ["editor"]
     assert client.get("/projects/facets", params={"field": "role", "limit": 1, "cursor": page["next_cursor"]}).json()["items"][0]["value"] == "owner"
+
+
+def test_repeatable_filters_match_any_value_or_null(client, make, act_as):
+    from app.auth.permissions import PlatformRole
+
+    ada = make.person("ada", platform_role=PlatformRole.CONTRIBUTOR)
+    bea = make.person("bea")
+    make.dataset("d-xrd", owner=ada, measurement="XRD")
+    make.dataset("d-sem", owner=ada, measurement="SEM")
+    make.dataset("d-tem", owner=ada, measurement="TEM")
+    make.dataset("d-none", owner=ada)
+    make.sample("s-film", owner=ada, sample_type="film")
+    make.sample("s-powder", owner=ada, sample_type="powder")
+    make.sample("s-none", owner=ada)
+    make.instrument("sem-1", owner=ada, instrument_type="SEM")
+    make.instrument("xrd-1", owner=ada, instrument_type="XRD", status="maintenance")
+    make.instrument("bare-1", owner=ada)
+    make.project("p-ada", owner=ada)
+    make.project("p-bea", owner=bea)
+    act_as(ada)
+
+    def names(path, key, params):
+        response = client.get(path, params=params)
+        assert response.status_code == 200, response.text
+        return sorted(item[key] for item in response.json()["items"])
+
+    assert names("/datasets", "dataset_name", [("measurement", "XRD"), ("measurement", "SEM")]) == ["d-sem", "d-xrd"]
+    assert names("/datasets", "dataset_name", [("measurement", "XRD"), ("measurement_is_null", "true")]) == ["d-none", "d-xrd"]
+    assert names("/datasets", "dataset_name", [("owner_ref", ada.unique_id), ("owner_is_null", "true")]) == ["d-none", "d-sem", "d-tem", "d-xrd"]
+    facet = client.get("/datasets/facets", params=[("field", "measurement"), ("data_format", "tif"), ("data_format_is_null", "true")])
+    assert {bucket["value"]: bucket["count"] for bucket in facet.json()["items"]} == {"SEM": 1, "TEM": 1, "XRD": 1, None: 1}
+    assert names("/samples", "sample_name", [("sample_type", "film"), ("sample_type_is_null", "true")]) == ["s-film", "s-none"]
+    assert names("/instruments", "instrument_id", [("instrument_type", "sem"), ("instrument_type_is_null", "true")]) == ["bare-1", "sem-1"]
+    assert names("/instruments", "instrument_id", [("status", "active"), ("status", "maintenance")]) == ["bare-1", "sem-1", "xrd-1"]
+    assert names("/projects", "project_id", [("role", "editor"), ("role_is_null", "true")]) == ["p-bea"]
+    assert client.get("/datasets", params=[("measurement", str(i)) for i in range(51)]).status_code == 422

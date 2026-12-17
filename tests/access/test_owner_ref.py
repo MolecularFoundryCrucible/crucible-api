@@ -52,8 +52,7 @@ def test_owner_filter_is_repeatable_with_or(client, alice):
     assert owned("bob", CAROL) == {ids["bob"], ids["carol"]}
     assert owned("nobody-like-this") == set()
     assert client.get("/datasets", params={"owner_id": "bob"}).json()["items"][0]["unique_id"] == ids["bob"]
-    assert client.get("/datasets", params=[("owner_ref", "bob"), ("owner_is_null", "true")]).status_code == 422
-    facets = client.get("/datasets/facets", params=[("field", "owner"), ("owner_ref", "bob"), ("owner_ref", "carol")])
+    facets = client.get("/datasets/facets", params=[("field", "measurement"), ("owner_ref", "bob"), ("owner_ref", "carol")])
     assert facets.status_code == 200, facets.text
     assert sum(bucket["count"] for bucket in facets.json()["items"]) == 2
 

@@ -153,8 +153,8 @@ def test_instrument_owner_filter_accepts_the_orcid(client, admin, person):
 @pytest.mark.parametrize("path", ["/datasets/facets", "/samples/facets"])
 def test_facets_owner_filter_accepts_the_orcid(client, admin, db_engine, person, path):
     seed_records(db_engine)
-    by_orcid = client.get(path, params={"field": "owner", "owner_id": ORCID})
-    by_id = client.get(path, params={"field": "owner", "owner_id": MFID})
+    by_orcid = client.get(path, params={"field": "project", "owner_id": ORCID})
+    by_id = client.get(path, params={"field": "project", "owner_id": MFID})
     assert by_orcid.status_code == 200, by_orcid.text
     assert by_orcid.json() == by_id.json()
-    assert by_id.json() != client.get(path, params={"field": "owner", "owner_id": OTHER_ORCID}).json()
+    assert by_id.json() != client.get(path, params={"field": "project", "owner_id": OTHER_ORCID}).json()

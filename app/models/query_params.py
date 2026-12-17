@@ -90,7 +90,8 @@ SORT_DIRECTION_DESCRIPTION = (
 RESOURCE_SORT_DESCRIPTION = (
     "Explicit ordering with unique_id as tie-breaker and nulls last. Text values and labels are case-insensitive: "
     "project orders by project title, or project_id for a project without one, instrument by instrument name, and "
-    "owner by last name, then first name. Omit to preserve the legacy unique_id descending order."
+    "owner by last name, then first name. size is the total bytes of a dataset's files. "
+    "Omit to preserve the legacy unique_id descending order."
 )
 PROJECT_SORT_DESCRIPTION = (
     "Explicit ordering with unique_id as tie-breaker and nulls last. title is case-insensitive; "
@@ -123,6 +124,7 @@ class DatasetSort(str, Enum):
     PROJECT = "project"
     INSTRUMENT = "instrument"
     OWNER = "owner"
+    SIZE = "size"
 
 
 class SampleSort(str, Enum):

@@ -422,6 +422,10 @@ def get_dataset_facets(
     auth_res: Annotated[Principal, Depends(authorize_user)],
     params: Annotated[DatasetFacetQuery, Query()],
 ):
+    '''
+    Counts the datasets GET /datasets would list for each value of field.
+    Each field is counted under every filter except its own, so a facet lists the values its filter can switch to.
+    '''
     with Session(get_engine()) as session:
         return list_dataset_facets(session, auth_res, params)
 

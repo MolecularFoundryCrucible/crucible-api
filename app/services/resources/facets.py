@@ -9,12 +9,14 @@ to, which a multi-select or OR filter needs.
 """
 
 from fastapi import HTTPException
-from sqlalchemy import and_, case, exists, func, literal, or_
+from sqlalchemy import String, and_, case, cast, exists, func, literal, or_
 from sqlmodel import Session, select
 
 from app.models.query_params import requested_owners
 from app.services.users import owned_by_any
+from app.auth.permissions import AccessGroupType
 from app.tables import (
+    AccessGroup,
     Dataset,
     DatasetSampleLink,
     Instrument,
@@ -22,11 +24,13 @@ from app.tables import (
     Resource,
     Sample,
     User,
+    UserAccessGroupLink,
 )
 from app.models.facets import (
     FacetBucket,
     FacetResponse,
     InstrumentFacetBucket,
+    LeadFacetBucket,
     OwnerFacetBucket,
     ProjectFacetBucket,
 )
@@ -36,6 +40,8 @@ from app.models.query_params import (
     FacetSort,
     InstrumentFacetField,
     InstrumentFacetQuery,
+    ProjectFacetField,
+    ProjectFacetQuery,
     ResourceFacetQuery,
     SampleFacetField,
     SampleFacetQuery,
@@ -106,7 +112,7 @@ def _nonblank_sql(column):
 
 
 def _facet_label_expression(field, column, owner_user_id_column):
-    if field.value == "owner":
+    if field.value in ("owner", "lead"):
         first_name = func.coalesce(_nonblank_sql(User.first_name), "")
         last_name = func.coalesce(_nonblank_sql(User.last_name), "")
         full_name = _nonblank_sql(first_name + literal(" ") + last_name)
@@ -136,7 +142,7 @@ def _facet_label_expression(field, column, owner_user_id_column):
 
 
 def _facet_label_for_value(session: Session, field, value: str) -> str:
-    if field.value == "owner":
+    if field.value in ("owner", "lead"):
         user = session.exec(select(User).where(User.unique_id == value)).one_or_none()
         if user is None:
             return value
@@ -290,14 +296,14 @@ def _facet_page(
     return rows, next_cursor
 
 
-def _owner_buckets(session: Session, rows) -> list[OwnerFacetBucket]:
+def _person_buckets(session: Session, rows, bucket=OwnerFacetBucket, key="owner") -> list[FacetBucket]:
     values = [value for value, _, _ in rows if value is not None]
-    owners = {
-        owner.unique_id: UserPublicRead.model_validate(owner)
-        for owner in session.exec(select(User).where(User.unique_id.in_(values))).all()
+    people = {
+        person.unique_id: UserPublicRead.model_validate(person)
+        for person in session.exec(select(User).where(User.unique_id.in_(values))).all()
     } if values else {}
     return [
-        OwnerFacetBucket(value=value, label=label, count=count, owner=owners.get(value))
+        bucket(value=value, label=label, count=count, **{key: people.get(value)})
         for value, count, label in rows
     ]
 
@@ -396,7 +402,7 @@ def list_dataset_facets(
         "dataset_facet",
     )
     if params.field is DatasetFacetField.OWNER:
-        items = _owner_buckets(session, rows)
+        items = _person_buckets(session, rows)
     elif params.field is DatasetFacetField.PROJECT:
         items = _project_buckets(session, rows)
     elif params.field is DatasetFacetField.INSTRUMENT:
@@ -465,7 +471,7 @@ def list_sample_facets(
         "sample_facet",
     )
     if params.field is SampleFacetField.OWNER:
-        items = _owner_buckets(session, rows)
+        items = _person_buckets(session, rows)
     elif params.field is SampleFacetField.PROJECT:
         items = _project_buckets(session, rows)
     else:
@@ -485,7 +491,39 @@ def list_instrument_facets(session: Session, principal: Principal, params: Instr
     query = query.where(*predicates)
     rows, next_cursor = _facet_page(session, principal, params, query, column, label_expression, "instrument_facet")
     if params.field is InstrumentFacetField.OWNER:
-        items = _owner_buckets(session, rows)
+        items = _person_buckets(session, rows)
+    else:
+        items = [FacetBucket(value=value, label=label, count=count) for value, count, label in rows]
+    return FacetResponse(field=params.field.value, limit=params.limit, items=items, next_cursor=next_cursor)
+
+
+def _caller_project_roles(principal: Principal):
+    return (
+        select(AccessGroup.group_name, UserAccessGroupLink.role)
+        .join(UserAccessGroupLink, UserAccessGroupLink.accessgroup_id == AccessGroup.id)
+        .join(User, User.id == UserAccessGroupLink.user_id)
+        .where(AccessGroup.group_type == AccessGroupType.PROJECT.value, User.unique_id == principal.user_id)
+        .subquery()
+    )
+
+
+def list_project_facets(session: Session, principal: Principal, params: ProjectFacetQuery, predicates) -> FacetResponse:
+    if params.field is ProjectFacetField.LEAD:
+        column = User.unique_id
+        label_expression, label_join = _facet_label_expression(params.field, column, Project.lead_user_id)
+    else:
+        roles = _caller_project_roles(principal)
+        column = roles.c.role
+        label_expression, label_join = cast(column, String), (roles, roles.c.group_name == Project.unique_id)
+    query = (
+        select(column, func.count(), label_expression.label("label"))
+        .select_from(Project)
+        .join(*label_join, isouter=True)
+        .where(*predicates)
+    )
+    rows, next_cursor = _facet_page(session, principal, params, query, column, label_expression, "project_facet")
+    if params.field is ProjectFacetField.LEAD:
+        items = _person_buckets(session, rows, LeadFacetBucket, "lead")
     else:
         items = [FacetBucket(value=value, label=label, count=count) for value, count, label in rows]
     return FacetResponse(field=params.field.value, limit=params.limit, items=items, next_cursor=next_cursor)

@@ -687,3 +687,37 @@ def test_instrument_facets_count_each_field_under_the_other_filters(client, make
     owners = client.get("/instruments/facets", params={"field": "owner", "sort": "label"}).json()["items"]
     assert [(bucket["label"], bucket["owner"]["unique_id"]) for bucket in owners] == [("Ada Zed", ada.unique_id), ("Bea Abe", bea.unique_id)]
     assert client.get("/instruments/facets", params={"field": "model"}).status_code == 422
+
+
+def test_project_facets_and_filters_for_lead_and_the_callers_role(client, make, act_as):
+    from app.auth.permissions import PlatformRole
+
+    ada = make.person("ada", last_name="Zed", platform_role=PlatformRole.CONTRIBUTOR)
+    bea = make.person("bea", last_name="Abe", platform_role=PlatformRole.CONTRIBUTOR)
+    make.project("p-1", owner=ada)
+    make.project("p-2", owner=bea, members=[(ada, Role.EDITOR)])
+    make.project("p-3", owner=bea)
+    act_as(ada)
+
+    def counts(**params):
+        response = client.get("/projects/facets", params=params)
+        assert response.status_code == 200, response.text
+        return {bucket["value"]: bucket["count"] for bucket in response.json()["items"]}
+
+    def slugs(**params):
+        response = client.get("/projects", params=params)
+        assert response.status_code == 200, response.text
+        return sorted(item["project_id"] for item in response.json()["items"])
+
+    assert slugs(role=["owner", "editor"]) == ["p-1", "p-2"]
+    assert slugs(lead_ref=bea.unique_id) == ["p-2", "p-3"]
+    assert counts(field="role") == {"owner": 1, "editor": 1, None: 1}
+    assert counts(field="role", role="owner") == {"owner": 1, "editor": 1, None: 1}
+    assert counts(field="role", lead_ref=bea.unique_id) == {"editor": 1, None: 1}
+    assert counts(field="lead", role="editor") == {bea.unique_id: 1}
+    assert counts(field="lead", lead_ref=ada.unique_id) == {ada.unique_id: 1, bea.unique_id: 2}
+    leads = client.get("/projects/facets", params={"field": "lead", "sort": "label"}).json()["items"]
+    assert [(bucket["label"], bucket["lead"]["unique_id"]) for bucket in leads] == [("Ada Zed", ada.unique_id), ("Bea Abe", bea.unique_id)]
+    page = client.get("/projects/facets", params={"field": "role", "limit": 1}).json()
+    assert [bucket["value"] for bucket in page["items"]] == ["editor"]
+    assert client.get("/projects/facets", params={"field": "role", "limit": 1, "cursor": page["next_cursor"]}).json()["items"][0]["value"] == "owner"

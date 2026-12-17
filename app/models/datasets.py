@@ -199,7 +199,7 @@ class DatasetRead(SQLModel):
     instrument: Optional[InstrumentReferenceRead] = None
     project: Optional[ProjectReferenceRead] = None
     timestamp: Optional[str] = None
-    size: Optional[int] = None
+    size: Optional[int] = Field(default=None, description="Total size in bytes of the dataset's files; null without files.")
     data_format: Optional[str] = None
     measurement: Optional[str] = None
     data_type: Optional[str] = None

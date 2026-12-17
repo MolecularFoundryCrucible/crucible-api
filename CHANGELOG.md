@@ -2,10 +2,24 @@
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- After upgrading, run `python -m app.cli datasets sizes --commit`.
+
+### Removed
+
+- The exact `size` filter on `GET /datasets`.
+
 ### Added
 
 - `sort` values `unique_id`, `measurement`, `session`, `data_format`, `project`, `instrument` and `owner` on `GET /datasets`, and `unique_id`, `sample_type`, `project` and `owner` on `GET /samples`.
 - `sort` values `lead` and `role` on `GET /projects` and `GET /users/{user_ref}/projects`, and `location` and `owner` on `GET /instruments`.
+- `size_gte` and `size_lte` on `GET /datasets` and `GET /datasets/facets`.
+- `python -m app.cli datasets sizes`, which sets each dataset's size to the total size of its files.
+
+### Changed
+
+- A dataset's `size` is the total size of its files, or `null` without files, and follows them as files are added, replaced, moved or deleted.
 
 ### Fixed
 

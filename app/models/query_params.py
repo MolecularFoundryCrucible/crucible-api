@@ -505,7 +505,6 @@ class DatasetListQuery(ResourceCollectionQuery):
         description="Deprecated exact owner filter. Use owner_ref, or affiliation=owner for the authenticated caller.",
     )] = None
     timestamp: Optional[str] = None
-    size: Optional[int] = None
     data_format: Optional[str] = None
     data_type: Optional[str] = None
     measurement: Optional[str] = None
@@ -517,9 +516,13 @@ class DatasetListQuery(ResourceCollectionQuery):
     owner_id_is_null: Optional[bool] = Field(default=None, deprecated=True, description="Deprecated: use owner_is_null.")
     instrument_mfid_is_null: Optional[bool] = Field(default=None, description="Filter by whether a canonical registered instrument is assigned.")
     project_mfid_is_null: Optional[bool] = Field(default=None, description="Filter by whether a canonical primary project is assigned.")
+    size_gte: Optional[int] = Field(default=None, ge=0, description="Inclusive lower bound on size, the total bytes of the dataset's files.")
+    size_lte: Optional[int] = Field(default=None, ge=0, description="Inclusive upper bound on size, the total bytes of the dataset's files.")
 
     @model_validator(mode="after")
     def validate_affiliation(self):
+        if self.size_gte is not None and self.size_lte is not None and self.size_gte > self.size_lte:
+            raise ValueError("size_gte cannot be greater than size_lte")
         owner_orcid = self.__dict__.get("owner_orcid")
         if self.owner_id is not None and owner_orcid is not None and self.owner_id != owner_orcid:
             raise ValueError("owner_id and owner_orcid must identify the same owner")
@@ -675,9 +678,13 @@ class DatasetFacetQuery(ResourceFacetQuery):
     owner_id_is_null: Optional[bool] = Field(default=None, deprecated=True, description="Deprecated: use owner_is_null.")
     instrument_mfid_is_null: Optional[bool] = Field(default=None, description="Restrict contributing datasets by canonical instrument assignment.")
     project_mfid_is_null: Optional[bool] = Field(default=None, description="Restrict contributing datasets by canonical primary project assignment.")
+    size_gte: Optional[int] = Field(default=None, ge=0, description="Inclusive lower bound on size, the total bytes of the dataset's files.")
+    size_lte: Optional[int] = Field(default=None, ge=0, description="Inclusive upper bound on size, the total bytes of the dataset's files.")
 
     @model_validator(mode="after")
     def validate_facet_filters(self):
+        if self.size_gte is not None and self.size_lte is not None and self.size_gte > self.size_lte:
+            raise ValueError("size_gte cannot be greater than size_lte")
         if self.session_name_is_null is True and self.session_name is not None:
             raise ValueError("session_name_is_null=true cannot be combined with session_name")
         if self.measurement_is_null is True and self.measurement is not None:

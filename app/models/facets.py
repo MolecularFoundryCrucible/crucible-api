@@ -30,12 +30,16 @@ class InstrumentFacetBucket(FacetBucket):
     instrument: Optional[InstrumentReferenceRead]
 
 
+class LeadFacetBucket(FacetBucket):
+    lead: Optional[UserPublicRead]
+
+
 class RequesterFacetBucket(FacetBucket):
     requester: Optional[UserPublicRead]
 
 
 FacetBucketResponse = (
-    FacetBucket | OwnerFacetBucket | ProjectFacetBucket | InstrumentFacetBucket | RequesterFacetBucket
+    FacetBucket | OwnerFacetBucket | LeadFacetBucket | ProjectFacetBucket | InstrumentFacetBucket | RequesterFacetBucket
 )
 
 

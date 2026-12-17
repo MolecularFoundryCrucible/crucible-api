@@ -17,6 +17,8 @@
 - `size_gte` and `size_lte` on `GET /datasets` and `GET /datasets/facets`, and `sort=size` on `GET /datasets`.
 - `python -m app.cli datasets sizes`, which sets each dataset's size to the total size of its files.
 - `GET /instruments/facets` for `instrument_type`, `location`, `manufacturer`, `owner` and `status`, counting each field under every `GET /instruments` filter except its own.
+- `GET /projects/facets` for `lead` and the caller's `role`.
+- `lead_ref` and `role` filters on `GET /projects`.
 
 ### Changed
 

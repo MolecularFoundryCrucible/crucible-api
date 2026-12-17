@@ -30,7 +30,11 @@ from app.services.resources.projects import (
     resolve_project_reference)
 from app.models.access_groups import AccessGroupMemberRead
 from app.models.pagination import PaginatedResponse
-from app.models.query_params import ProjectDetailQuery, ProjectListQuery, ProjectSearchQuery
+from app.models.facets import FacetResponse
+from app.models.query_params import (
+    ProjectDetailQuery, ProjectFacetField, ProjectFacetQuery, ProjectFilterQuery, ProjectListQuery, ProjectSearchQuery,
+)
+from app.services.resources.facets import list_project_facets
 from app.models.projects import (
     ProjectCreate, ProjectMembershipRole, ProjectRead, ProjectUpdate, ProjectWithLead)
 from app.models.users import UserPublicRead
@@ -50,6 +54,47 @@ def _owned_by_any(session, refs):
     """Projects whose owner is any of the people named by `refs`; unknown people match nothing."""
     owners = [person.unique_id for ref in refs if (person := person_by_reference(session, ref)) is not None]
     return or_(*(project_member_filter(owner, Project, roles=(Role.OWNER,)) for owner in owners)) if owners else false()
+
+
+def _led_by_any(session, refs):
+    leads = [person.id for ref in refs if (person := person_by_reference(session, ref)) is not None]
+    return Project.lead_user_id.in_(leads) if leads else false()
+
+
+def _project_predicates(session, principal, params: ProjectFilterQuery, exclude: ProjectFacetField | None = None) -> list:
+    """The GET /projects filters, without the one on exclude, for that field's facet."""
+    if params.accessible_to_user or params.accessible_to_project:
+        predicates = [access_selector_filter(
+            session,
+            principal,
+            Project,
+            user_refs=params.accessible_to_user,
+            project_refs=params.accessible_to_project,
+        )]
+    elif params.project_id is not None or params.mfid is not None or has_global_permission(principal, Permission.READ):
+        predicates = []
+    else:
+        predicates = [project_member_filter(principal.user_id, Project)]
+    if params.project_id is not None:
+        predicates.append(project_id_matches(params.project_id))
+    if params.mfid is not None:
+        predicates.append(Project.unique_id.in_(params.mfid))
+    if params.member_ref:
+        roles = [Role.from_db(r.value) for r in params.member_role or ()]
+        for member_id in _resolve_member_selectors(session, principal, params.member_ref):
+            predicates.append(project_member_filter(member_id, Project, roles=roles))
+    if params.affiliation:
+        predicates.append(project_owner_affiliation_filter(principal, Project))
+    if params.owner_ref:
+        predicates.append(_owned_by_any(session, params.owner_ref))
+    if params.lead_ref and exclude is not ProjectFacetField.LEAD:
+        predicates.append(_led_by_any(session, params.lead_ref))
+    if params.role and exclude is not ProjectFacetField.ROLE:
+        predicates.append(project_member_filter(principal.user_id, Project, roles=[Role.from_db(r.value) for r in params.role]))
+    predicates.append(deletion_filter_for(Project))
+    if params.active_since is not None:
+        predicates.append(Project.last_activity_at >= params.active_since)
+    return predicates
 
 
 def _validate_service_account_project_role(user: User, role: Role) -> None:
@@ -174,6 +219,7 @@ def list_projects(
     and the caller's own membership role.
     Pass affiliation=owner to return only projects authoritatively owned by the caller.
     Pass member_ref (and optionally member_role) to return only projects where the given users are members.
+    Pass lead_ref to filter by project lead, and role to keep only projects where the caller holds one of those roles.
     Pass sort=project_id|title|created|updated|activity|lead|role with direction=asc|desc to change the order,
     and active_since to keep only projects with recent activity.
     Pass include_total=false to omit the exact authorization-filtered count.
@@ -192,37 +238,11 @@ def list_projects(
     )
 
     with Session(get_engine()) as session:
-        if params.accessible_to_user or params.accessible_to_project:
-            visibility = access_selector_filter(
-                session,
-                auth_res,
-                Project,
-                user_refs=params.accessible_to_user,
-                project_refs=params.accessible_to_project,
-            )
-        elif project_id is not None or params.mfid is not None or has_global_permission(auth_res, Permission.READ):
-            visibility = None
-        else:
-            visibility = project_member_filter(auth_res.user_id, Project)
-
-        base = select(Project, Resource).join(Resource, Resource.mfid == Project.unique_id, isouter=True)
-        if visibility is not None:
-            base = base.where(visibility)
-        if project_id is not None:
-            base = base.where(project_id_matches(project_id))
-        if params.mfid is not None:
-            base = base.where(Project.unique_id.in_(params.mfid))
-        if params.member_ref:
-            roles = [Role.from_db(r.value) for r in params.member_role or ()]
-            for member_id in _resolve_member_selectors(session, auth_res, params.member_ref):
-                base = base.where(project_member_filter(member_id, Project, roles=roles))
-        if params.affiliation:
-            base = base.where(project_owner_affiliation_filter(auth_res, Project))
-        if params.owner_ref:
-            base = base.where(_owned_by_any(session, params.owner_ref))
-        base = base.where(deletion_filter_for(Project))
-        if params.active_since is not None:
-            base = base.where(Project.last_activity_at >= params.active_since)
+        base = (
+            select(Project, Resource)
+            .join(Resource, Resource.mfid == Project.unique_id, isouter=True)
+            .where(*_project_predicates(session, auth_res, params))
+        )
 
         total = (
             session.exec(select(func.count()).select_from(base.with_only_columns(Project.id).subquery())).one()
@@ -279,6 +299,20 @@ def _resolve_member_selectors(session, caller: Principal, user_refs) -> list[str
         if user_id not in resolved:
             resolved.append(user_id)
     return resolved
+
+
+@router.get("/projects/facets", response_model=FacetResponse)
+def get_project_facets(
+    auth_res: Annotated[Principal, Depends(authorize_user)],
+    params: Annotated[ProjectFacetQuery, Query()],
+):
+    '''
+    Counts the projects GET /projects would list for each project lead (field=lead) or for each of the caller's roles
+    (field=role; null where the caller is not a member).
+    Each field is counted under every filter except its own, so a facet lists the values its filter can switch to.
+    '''
+    with Session(get_engine()) as session:
+        return list_project_facets(session, auth_res, params, _project_predicates(session, auth_res, params, exclude=params.field))
 
 
 @router.get("/projects/search", response_model=PaginatedResponse[ProjectWithLead])

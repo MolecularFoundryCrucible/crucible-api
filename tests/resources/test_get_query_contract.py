@@ -671,7 +671,7 @@ def test_dataset_size_follows_its_files_as_they_are_added_changed_moved_and_dele
         assert sizes() == [None, 20]
 
 
-def test_datasets_filter_by_size(client, make, act_as, db_engine):
+def test_datasets_filter_and_sort_by_size(client, make, act_as, db_engine):
     ada = make.person("ada")
     small = make.dataset("small", owner=ada)
     large = make.dataset("large", owner=ada)
@@ -684,6 +684,8 @@ def test_datasets_filter_by_size(client, make, act_as, db_engine):
     assert {item["unique_id"]: item["size"] for item in client.get("/datasets").json()["items"]} == {
         small.unique_id: 10, large.unique_id: 1000, empty.unique_id: None,
     }
+    assert _ids(client.get("/datasets", params={"sort": "size"})) == [large.unique_id, small.unique_id, empty.unique_id]
+    assert _ids(client.get("/datasets", params={"sort": "size", "direction": "asc"})) == [small.unique_id, large.unique_id, empty.unique_id]
     assert _ids(client.get("/datasets", params={"size_gte": 11})) == [large.unique_id]
     assert _ids(client.get("/datasets", params={"size_lte": 999})) == [small.unique_id]
     facet = client.get("/datasets/facets", params={"field": "owner", "size_gte": 1}).json()

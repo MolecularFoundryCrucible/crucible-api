@@ -111,6 +111,7 @@ DATASET_PAGINATION = ResourcePaginationSpec(
         "project": label_sort(func.coalesce(Project.title, Project.project_id), Project.unique_id, Dataset.project_mfid),
         "instrument": label_sort(Instrument.instrument_name, Instrument.unique_id, Dataset.instrument_mfid),
         "owner": person_sort(Dataset.owner_user_id),
+        "size": Dataset.size,
     },
 )
 LARGE_THUMBNAIL_LOOKUP_WARNING_SIZE = int(
@@ -447,7 +448,7 @@ def list_datasets(
     result sets, since deep offsets are slower.
     Pass affiliation=owner to return only resources authoritatively owned by the caller.
     Use owner_ref, repeatable, for an exact owner match; owner_id and owner_orcid are deprecated.
-    Pass sort=created, updated, name, unique_id, measurement, session, data_format, project, instrument, or owner
+    Pass sort=created, updated, name, unique_id, measurement, session, data_format, project, instrument, owner, or size
     with direction=asc or desc for explicit ordering.
     Pass anchor_mfid without cursor or offset to start an inclusive page at a resource
     within the authorized, filtered, and ordered collection.

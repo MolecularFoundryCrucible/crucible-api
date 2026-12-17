@@ -13,9 +13,11 @@ from app.tables import (
     AccessGroup, Instrument, Resource, ResourceSettings, ScientificMetadataBinary, User, UserAccessGroupLink)
 from app.models.instrument import InstrumentCreate, InstrumentMembershipRole, InstrumentResponse, InstrumentUpdate
 from app.models.pagination import PaginatedResponse
+from app.models.facets import FacetResponse
 from app.models.query_params import (
-    InstrumentAffiliation, InstrumentDetailQuery, InstrumentListQuery,
-    InstrumentSearchQuery, InstrumentStatus)
+    InstrumentAffiliation, InstrumentDetailQuery, InstrumentFacetField, InstrumentFacetQuery, InstrumentFilterQuery,
+    InstrumentListQuery, InstrumentSearchQuery, InstrumentStatus)
+from app.services.resources.facets import list_instrument_facets
 from app.models.users import UserPublicRead
 from app.models.resource_settings import InstrumentSettings, ResourceSettingsRead
 from app.services.resources.capabilities import record_capabilities
@@ -86,6 +88,32 @@ def _instrument_affiliation_filter(principal, affiliation):
     return member_filter(principal.user_id, roles)
 
 
+def _instrument_predicates(session, principal, params: InstrumentFilterQuery, exclude: InstrumentFacetField | None = None) -> list:
+    """The GET /instruments filters, without the one on exclude, for that field's facet."""
+    predicates = [deletion_filter_for(Instrument)]
+    values = params.model_dump()
+    if params.instrument_id is None and params.mfid is None and params.status is None:
+        values["status"] = InstrumentStatus.ACTIVE.value
+    if exclude is not None:
+        values.pop(exclude.value, None)
+    predicates += [
+        func.lower(getattr(Instrument, key)) == value.lower().strip()
+        for key, value in values.items()
+        if key in INSTRUMENT_FILTER_FIELDS and value is not None
+    ]
+    if params.instrument_id is not None:
+        predicates.append(func.lower(Instrument.instrument_id) == params.instrument_id.lower().strip())
+    if params.mfid is not None:
+        predicates.append(Instrument.unique_id.in_(params.mfid))
+    if params.active_since is not None:
+        predicates.append(Instrument.last_activity_at >= params.active_since)
+    if params.affiliation:
+        predicates.append(_instrument_affiliation_filter(principal, params.affiliation))
+    if exclude is not InstrumentFacetField.OWNER and (owners := requested_owners(params, values["owner"])):
+        predicates.append(owned_by_any(session, Instrument.owner_user_id, owners))
+    return predicates
+
+
 def _instrument_capabilities(session, principal, instrument):
     return record_capabilities(session, principal, "instrument", instrument.unique_id)
 
@@ -135,7 +163,6 @@ def list_instruments(
     Defaults to status=active; pass ?status=maintenance or ?status=decommissioned to see others.
     Exact instrument_id and mfid lookups search every status unless status is also provided.
     '''
-    param_values = params.model_dump()
     instrument_id = params.instrument_id
     include_metadata = params.include_metadata
     include_owner = params.include_owner
@@ -143,19 +170,6 @@ def list_instruments(
     limit = params.limit
     cursor = params.cursor
     offset = params.offset
-    owners = requested_owners(params, param_values["owner"])
-    if instrument_id is None and params.mfid is None and params.status is None:
-        param_values["status"] = "active"
-    filters = [
-        func.lower(getattr(Instrument, key)) == value.lower().strip()
-        for key, value in param_values.items()
-        if key in INSTRUMENT_FILTER_FIELDS
-        and value is not None
-    ]
-    if instrument_id is not None:
-        filters.append(func.lower(Instrument.instrument_id) == instrument_id.lower().strip())
-    if params.mfid is not None:
-        filters.append(Instrument.unique_id.in_(params.mfid))
     pagination = prepare_resource_pagination(
         params=params,
         query_params=request.query_params if request is not None else {},
@@ -173,15 +187,7 @@ def list_instruments(
             )
         else:
             statement = select(Instrument, Resource).join(Resource, Resource.mfid == Instrument.unique_id, isouter=True)
-        statement = statement.where(deletion_filter_for(Instrument))
-        if params.active_since is not None:
-            statement = statement.where(Instrument.last_activity_at >= params.active_since)
-        for f in filters:
-            statement = statement.where(f)
-        if params.affiliation:
-            statement = statement.where(_instrument_affiliation_filter(auth_res, params.affiliation))
-        if owners:
-            statement = statement.where(owned_by_any(session, Instrument.owner_user_id, owners))
+        statement = statement.where(*_instrument_predicates(session, auth_res, params))
 
         total = (
             session.exec(select(func.count()).select_from(statement.with_only_columns(Instrument.id).subquery())).one()
@@ -214,6 +220,20 @@ def list_instruments(
             items=items,
             next_cursor=page.next_cursor,
         )
+
+
+@router.get("/instruments/facets", response_model=FacetResponse)
+def get_instrument_facets(
+    auth_res: Annotated[Principal, Depends(authorize_user)],
+    params: Annotated[InstrumentFacetQuery, Query()],
+):
+    '''
+    Counts the instruments GET /instruments would list for each value of field.
+    Each field is counted under every filter except its own, including the default status=active for field=status,
+    so a facet lists the values its filter can switch to.
+    '''
+    with Session(get_engine()) as session:
+        return list_instrument_facets(session, auth_res, params, _instrument_predicates(session, auth_res, params, exclude=params.field))
 
 
 @router.get("/instruments/search", response_model=PaginatedResponse[InstrumentResponse])

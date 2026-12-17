@@ -662,3 +662,28 @@ def test_dataset_and_sample_facets_ignore_their_own_filters(client, make, act_as
     assert counts("/datasets/facets", field="measurement", project_mfid=alpha.unique_id) == {"XRD": 1}
     assert counts("/samples/facets", field="sample_type", sample_type="film") == {"film": 1, "powder": 1}
     assert counts("/samples/facets", field="sample_type", project_mfid=beta.unique_id) == {"powder": 1}
+
+
+def test_instrument_facets_count_each_field_under_the_other_filters(client, make, act_as):
+    from app.auth.permissions import PlatformRole
+
+    ada = make.person("ada", last_name="Zed", platform_role=PlatformRole.CONTRIBUTOR)
+    bea = make.person("bea", last_name="Abe")
+    make.instrument("sem-1", owner=ada, location="B67", instrument_type="SEM", manufacturer="FEI")
+    make.instrument("sem-2", owner=bea, location="B67", instrument_type="SEM", manufacturer="Zeiss")
+    make.instrument("xrd-1", owner=ada, location="B2", instrument_type="XRD", manufacturer="Bruker", status="maintenance")
+    act_as(ada)
+
+    def counts(**params):
+        response = client.get("/instruments/facets", params=params)
+        assert response.status_code == 200, response.text
+        return {bucket["value"]: bucket["count"] for bucket in response.json()["items"]}
+
+    assert counts(field="instrument_type") == {"SEM": 2}
+    assert counts(field="manufacturer", location="b67") == {"FEI": 1, "Zeiss": 1}
+    assert counts(field="status") == {"active": 2, "maintenance": 1}
+    assert counts(field="instrument_type", instrument_type="SEM", status="maintenance") == {"XRD": 1}
+    assert counts(field="location", owner_ref=ada.unique_id) == {"B67": 1}
+    owners = client.get("/instruments/facets", params={"field": "owner", "sort": "label"}).json()["items"]
+    assert [(bucket["label"], bucket["owner"]["unique_id"]) for bucket in owners] == [("Ada Zed", ada.unique_id), ("Bea Abe", bea.unique_id)]
+    assert client.get("/instruments/facets", params={"field": "model"}).status_code == 422

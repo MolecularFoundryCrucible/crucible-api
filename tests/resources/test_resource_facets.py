@@ -749,3 +749,35 @@ def test_repeatable_filters_match_any_value_or_null(client, make, act_as):
     assert names("/instruments", "instrument_id", [("status", "active"), ("status", "maintenance")]) == ["bare-1", "sem-1", "xrd-1"]
     assert names("/projects", "project_id", [("role", "editor"), ("role_is_null", "true")]) == ["p-bea"]
     assert client.get("/datasets", params=[("measurement", str(i)) for i in range(51)]).status_code == 422
+
+
+def test_facet_query_narrows_facet_values_without_changing_counts(client, make, act_as):
+    from app.auth.permissions import PlatformRole
+
+    ada = make.person("ada", first_name="Ada", last_name="Lovelace", platform_role=PlatformRole.CONTRIBUTOR)
+    bea = make.person("bea", first_name="Bea", last_name="Austen")
+    alpha = make.project("p-alpha", owner=ada, title="Alpha beam study")
+    make.dataset("d1", owner=ada, project=alpha, measurement="XRD powder")
+    make.dataset("d2", owner=ada, measurement="XRD film")
+    make.dataset("d3", owner=bea, measurement="SEM_100%")
+    make.dataset("d4", owner=bea)
+    make.instrument("sem-1", owner=ada, instrument_type="SEM")
+    act_as(ada)
+
+    def counts(path="/datasets/facets", **params):
+        response = client.get(path, params=params)
+        assert response.status_code == 200, response.text
+        return {bucket["value"]: bucket["count"] for bucket in response.json()["items"]}
+
+    assert counts(field="measurement", facet_query="xrd") == {"XRD film": 1, "XRD powder": 1}
+    assert counts(field="measurement", facet_query="powder XRD") == {"XRD powder": 1}
+    assert counts(field="measurement", facet_query="_100%") == {"SEM_100%": 1}
+    assert counts(field="measurement", facet_query="0%") == {"SEM_100%": 1}
+    assert counts(field="measurement", facet_query="1%0") == {}
+    assert counts(field="owner", facet_query="austen") == {bea.unique_id: 2}
+    assert counts(field="owner", facet_query="ada") == {ada.unique_id: 2}
+    assert counts(field="project", facet_query="beam") == {alpha.unique_id: 1}
+    assert counts(field="project", facet_query="p-alp") == {alpha.unique_id: 1}
+    assert counts("/instruments/facets", field="owner", facet_query="lovelace") == {ada.unique_id: 1}
+    assert counts("/projects/facets", field="role", facet_query="own") == {"owner": 1}
+    assert client.get("/datasets/facets", params={"field": "measurement", "facet_query": " "}).status_code == 422

@@ -4,6 +4,7 @@ from typing import Annotated, Literal, Optional
 
 from app.models.timestamps import UtcDatetime
 from pydantic import (
+    StringConstraints,
     BaseModel,
     ConfigDict,
     Field,
@@ -236,6 +237,14 @@ def owner_ref_field():
 
 
 REPEATABLE_FILTER_MAX = 50
+
+FacetQueryText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+FACET_QUERY_DESCRIPTION = (
+    "Search within this facet's values: a case-insensitive substring match on each value, its label and related "
+    "identifiers (people: name, username and ORCID; projects: title and project_id; instruments: name and "
+    "instrument_id). Every space-separated word must match. Narrows the buckets returned without changing their "
+    "counts, and leaves out the null bucket."
+)
 
 
 def repeatable_filter(name: str, nullable: bool = True, description: str = ""):
@@ -619,6 +628,7 @@ class ResourceFacetQuery(StrictQueryModel):
     direction: SortDirection = Field(default=SortDirection.ASC, description="Facet bucket ordering direction.")
     limit: int = Field(default=100, ge=1, le=1000, description="Maximum number of facet buckets to return.")
     cursor: Optional[str] = Field(default=None, min_length=1, max_length=4096, description="Opaque continuation cursor returned by a previous facet page.")
+    facet_query: Optional[FacetQueryText] = Field(default=None, description=FACET_QUERY_DESCRIPTION)
 
     @field_validator("accessible_to_user", "accessible_to_project")
     @classmethod
@@ -848,6 +858,7 @@ class ProjectFacetQuery(ProjectFilterQuery):
     direction: SortDirection = Field(default=SortDirection.ASC, description="Facet bucket ordering direction.")
     limit: int = Field(default=100, ge=1, le=1000, description="Maximum number of facet buckets to return.")
     cursor: Optional[str] = Field(default=None, min_length=1, max_length=4096, description="Opaque continuation cursor returned by a previous facet page.")
+    facet_query: Optional[FacetQueryText] = Field(default=None, description=FACET_QUERY_DESCRIPTION)
 
     def cursor_filters(self) -> dict:
         return self.model_dump(mode="json", exclude={"cursor", "direction", "limit", "sort"})
@@ -984,6 +995,7 @@ class InstrumentFacetQuery(InstrumentFilterQuery):
     direction: SortDirection = Field(default=SortDirection.ASC, description="Facet bucket ordering direction.")
     limit: int = Field(default=100, ge=1, le=1000, description="Maximum number of facet buckets to return.")
     cursor: Optional[str] = Field(default=None, min_length=1, max_length=4096, description="Opaque continuation cursor returned by a previous facet page.")
+    facet_query: Optional[FacetQueryText] = Field(default=None, description=FACET_QUERY_DESCRIPTION)
 
     def cursor_filters(self) -> dict:
         return self.model_dump(mode="json", exclude={"cursor", "direction", "limit", "sort"})

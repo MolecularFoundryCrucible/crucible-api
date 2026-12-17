@@ -19,6 +19,7 @@
 - `GET /instruments/facets` for `instrument_type`, `location`, `manufacturer`, `owner` and `status`, counting each field under every `GET /instruments` filter except its own.
 - `GET /projects/facets` for `lead` and the caller's `role`.
 - `lead_ref` and `role` filters on `GET /projects`.
+- `facet_query` on `GET /datasets/facets`, `GET /samples/facets`, `GET /instruments/facets` and `GET /projects/facets`, which searches a facet's values, labels and related identifiers.
 - `instrument_type_is_null` and `manufacturer_is_null` on `GET /instruments`, and `lead_is_null` and `role_is_null` on `GET /projects`, also on their facet endpoints.
 
 ### Changed

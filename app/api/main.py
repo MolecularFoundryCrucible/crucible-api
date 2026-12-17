@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from fastapi import FastAPI, Request
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
+from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html, get_swagger_ui_oauth2_redirect_html
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse, PlainTextResponse
 from prometheus_fastapi_instrumentator import Instrumentator
@@ -48,7 +49,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    root_path=api_root_path,
+    docs_url=None,
+    redoc_url=None,
     root_path_in_servers=False,
     servers=[{"url": api_root_path}],
     version=api_version(),
@@ -56,6 +58,23 @@ app = FastAPI(
 )
 
 register_error_handlers(app)
+
+
+# The proxy strips the public prefix, so the pages name the schema by its public URL.
+@app.get("/docs", include_in_schema=False)
+def swagger_ui():
+    return get_swagger_ui_html(openapi_url=f"{get_api_root_path()}{app.openapi_url}", title=f"{app.title} - Swagger UI",
+                               oauth2_redirect_url=f"{get_api_root_path()}/docs/oauth2-redirect")
+
+
+@app.get("/docs/oauth2-redirect", include_in_schema=False)
+def swagger_ui_redirect():
+    return get_swagger_ui_oauth2_redirect_html()
+
+
+@app.get("/redoc", include_in_schema=False)
+def redoc():
+    return get_redoc_html(openapi_url=f"{get_api_root_path()}{app.openapi_url}", title=f"{app.title} - ReDoc")
 
 
 SIGN_IN_HEADERS = {

@@ -84,20 +84,27 @@ MEMBER_REF_DESCRIPTION = (
     "Platform contributors and administrators may select another user; other callers only themselves."
 )
 SORT_DIRECTION_DESCRIPTION = (
-    "Direction for an explicit sort. Defaults to desc for created, updated, activity, and last_active, asc otherwise. "
+    "Direction for an explicit sort. Defaults to desc for created, updated, activity, last_active, and role, asc otherwise. "
     "Supplying direction without sort returns 422."
+)
+RESOURCE_SORT_DESCRIPTION = (
+    "Explicit ordering with unique_id as tie-breaker and nulls last. Text values and labels are case-insensitive: "
+    "project orders by project title, or project_id for a project without one, instrument by instrument name, and "
+    "owner by last name, then first name. Omit to preserve the legacy unique_id descending order."
 )
 PROJECT_SORT_DESCRIPTION = (
     "Explicit ordering with unique_id as tie-breaker and nulls last. title is case-insensitive; "
     "project_id uses the stored slug, matching the default order. activity is the last change to the "
-    "project's datasets, samples, files, or membership, recorded at most hourly. Omit to keep the default "
-    "project_id ascending order."
+    "project's datasets, samples, files, or membership, recorded at most hourly. lead orders people by last "
+    "name, then first name. role is the role shown on each project, ordered owner, admin, editor, contributor, "
+    "viewer, then none. Omit to keep the default project_id ascending order."
 )
 ACTIVE_SINCE_DESCRIPTION = "Only records with activity at or after this time. Activity is recorded at most hourly."
 INSTRUMENT_SORT_DESCRIPTION = (
     "Explicit ordering with unique_id as tie-breaker and nulls last. instrument_id and name "
     "(instrument_name) are case-insensitive. activity is the last time a dataset recorded on the "
-    "instrument changed, recorded at most hourly. Omit to keep the default newest-first order."
+    "instrument changed, recorded at most hourly. location is case-insensitive; owner orders people by last "
+    "name, then first name. Omit to keep the default newest-first order."
 )
 INSTRUMENT_MEMBERS_DESCRIPTION = (
     "Include the instrument's members, highest role first. "
@@ -105,10 +112,27 @@ INSTRUMENT_MEMBERS_DESCRIPTION = (
 )
 
 
-class ResourceSort(str, Enum):
+class DatasetSort(str, Enum):
     CREATED = "created"
     UPDATED = "updated"
     NAME = "name"
+    UNIQUE_ID = "unique_id"
+    MEASUREMENT = "measurement"
+    SESSION = "session"
+    DATA_FORMAT = "data_format"
+    PROJECT = "project"
+    INSTRUMENT = "instrument"
+    OWNER = "owner"
+
+
+class SampleSort(str, Enum):
+    CREATED = "created"
+    UPDATED = "updated"
+    NAME = "name"
+    UNIQUE_ID = "unique_id"
+    SAMPLE_TYPE = "sample_type"
+    PROJECT = "project"
+    OWNER = "owner"
 
 
 class SortDirection(str, Enum):
@@ -122,6 +146,8 @@ class ProjectSort(str, Enum):
     CREATED = "created"
     UPDATED = "updated"
     ACTIVITY = "activity"
+    LEAD = "lead"
+    ROLE = "role"
 
 
 class InstrumentSort(str, Enum):
@@ -130,6 +156,8 @@ class InstrumentSort(str, Enum):
     CREATED = "created"
     UPDATED = "updated"
     ACTIVITY = "activity"
+    LOCATION = "location"
+    OWNER = "owner"
 
 
 class FacetSort(str, Enum):
@@ -391,10 +419,6 @@ class ResourceCollectionQuery(StrictQueryModel):
         default=None,
         description="Project relationship to include. Requires project_id or project_mfid and defaults to assigned.",
     )
-    sort: Optional[ResourceSort] = Field(
-        default=None,
-        description="Explicit ordering. Omit to preserve the legacy unique_id descending order.",
-    )
     direction: SortDirection = Field(
         default=SortDirection.DESC,
         description="Direction for an explicit sort. Supplying direction without sort returns 422.",
@@ -444,6 +468,8 @@ class ResourceCollectionQuery(StrictQueryModel):
 
 
 class DatasetListQuery(ResourceCollectionQuery):
+    sort: Optional[DatasetSort] = Field(default=None, description=RESOURCE_SORT_DESCRIPTION)
+
     @model_validator(mode="before")
     @classmethod
     def instrument_name_is_not_a_filter(cls, data):
@@ -517,6 +543,7 @@ class DatasetListQuery(ResourceCollectionQuery):
 
 
 class SampleListQuery(ResourceCollectionQuery):
+    sort: Optional[SampleSort] = Field(default=None, description=RESOURCE_SORT_DESCRIPTION)
     include_datasets: Annotated[bool, Field(
         deprecated=True,
         description="Deprecated embedded dataset expansion. Use include_links instead.",

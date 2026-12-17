@@ -53,6 +53,8 @@ from app.services.resources.filters import resource_scope_predicates
 from app.services.resources.pagination import (
     ResourcePaginationSpec,
     execute_resource_page,
+    label_sort,
+    person_sort,
     prepare_resource_pagination,
 )
 
@@ -64,6 +66,9 @@ SAMPLE_PAGINATION = ResourcePaginationSpec(
         "created": Resource.creation_time,
         "updated": func.coalesce(Resource.modification_time, Resource.creation_time),
         "name": func.lower(Sample.sample_name),
+        "sample_type": func.lower(Sample.sample_type),
+        "project": label_sort(func.coalesce(Project.title, Project.project_id), Project.unique_id, Sample.project_mfid),
+        "owner": person_sort(Sample.owner_user_id),
     },
 )
 
@@ -316,7 +321,7 @@ def list_samples(
     result sets, since deep offsets are slower.
     Pass affiliation=owner to return only resources authoritatively owned by the caller.
     Use owner_ref, repeatable, for an exact owner match; owner_id and owner_orcid are deprecated.
-    Pass sort=created, updated, or name with direction=asc or desc for explicit ordering.
+    Pass sort=created, updated, name, unique_id, sample_type, project, or owner with direction=asc or desc for explicit ordering.
     Pass anchor_mfid without cursor or offset to start an inclusive page at a resource
     within the authorized, filtered, and ordered collection.
     Pass include_links=true to include parent, child, and associated resources for each sample.

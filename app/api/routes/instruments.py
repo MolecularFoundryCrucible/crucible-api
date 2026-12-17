@@ -28,7 +28,7 @@ from app.services.resources.details import ResourceDetailOptions, load_instrumen
 from app.auth.authentication import authorize_user
 from app.auth.authorization import fetch_acl_rows, require_grant, require_permission
 from app.services.resources.pagination import (
-    ResourcePaginationSpec, execute_resource_page, prepare_resource_pagination)
+    ResourcePaginationSpec, execute_resource_page, person_sort, prepare_resource_pagination)
 from app.services.resources.instruments import assert_instrument_id_available, get_instrument_or_404
 from app.auth.permissions import AccessGroupType, GroupMembership, Permission, Principal, Role, has_permission
 from app.utils.search_utils import NAME_SEARCHES, name_search
@@ -51,6 +51,8 @@ INSTRUMENT_PAGINATION = ResourcePaginationSpec(
         "created": Resource.creation_time,
         "updated": func.coalesce(Resource.modification_time, Resource.creation_time),
         "activity": Instrument.last_activity_at,
+        "location": func.lower(Instrument.location),
+        "owner": person_sort(Instrument.owner_user_id),
     },
     default_sort="created",
     default_direction="desc",
@@ -127,7 +129,7 @@ def list_instruments(
     model, owner, location, description, instrument_type, status.
     Use owner_ref, repeatable, for an exact owner match; owner_id and owner are deprecated.
     Pass affiliation=owner to return only instruments authoritatively owned by the caller.
-    Pass sort=instrument_id|name|created|updated with direction=asc|desc to change the order.
+    Pass sort=instrument_id|name|created|updated|activity|location|owner with direction=asc|desc to change the order.
     Each item carries the caller's effective role on the instrument record in role.
     Pass include_total=false to omit the exact authorization-filtered count.
     Defaults to status=active; pass ?status=maintenance or ?status=decommissioned to see others.

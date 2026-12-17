@@ -1,10 +1,12 @@
 from dataclasses import dataclass
+from inspect import isfunction
 from typing import Any, Mapping
 
 from fastapi import HTTPException
-from sqlmodel import Session, and_, or_
+from sqlmodel import Session, and_, func, or_, select
 
 from app.models.query_params import SortDirection
+from app.tables import User
 from app.utils.cursor_utils import (
     CursorError,
     ResourceCursor,
@@ -19,7 +21,8 @@ from app.utils.cursor_utils import (
 class ResourcePaginationSpec:
     """How one collection orders and pages.
 
-    `sorts` maps a public sort name to its ORDER BY expression. When the caller
+    `sorts` maps a public sort name to its ORDER BY expression, or to a function
+    of the caller's unique_id returning one for a per-caller order. When the caller
     omits `sort`, `default_sort` (a key of `sorts`, or None for the legacy
     unique_id order) and `default_direction` apply.
     """
@@ -29,8 +32,9 @@ class ResourcePaginationSpec:
     default_sort: str | None = None
     default_direction: str = "desc"
 
-    def primary_sort(self, sort_name: str):
-        return self.sorts.get(sort_name)
+    def primary_sort(self, sort_name: str, user_id: str | None = None):
+        expression = self.sorts.get(sort_name)
+        return expression(user_id) if isfunction(expression) else expression
 
 
 @dataclass(frozen=True)
@@ -49,7 +53,7 @@ class ResourcePagination:
 
     @property
     def primary_sort(self):
-        return self.spec.primary_sort(self.sort_name)
+        return self.spec.primary_sort(self.sort_name, self.user_id)
 
     def should_include_total(self, include_total: bool | None) -> bool:
         if include_total is not None:
@@ -70,7 +74,24 @@ class ResourcePage:
 
 
 def _default_direction(sort_name: str) -> str:
-    return "desc" if sort_name in ("created", "updated", "activity", "last_active") else "asc"
+    return "desc" if sort_name in ("created", "updated", "activity", "last_active", "role") else "asc"
+
+
+def person_name_key():
+    return func.lower(User.last_name) + " " + func.lower(User.first_name)
+
+
+def person_sort(user_id_column):
+    """The name key of the person user_id_column points at, ordered as GET /users?sort=name."""
+    return select(person_name_key()).where(User.id == user_id_column).correlate_except(User).scalar_subquery()
+
+
+def label_sort(label, key_column, reference_column):
+    """label, lowercased, of the row whose key_column equals reference_column."""
+    return (
+        select(func.lower(label)).where(key_column == reference_column)
+        .correlate_except(key_column.table).scalar_subquery()
+    )
 
 
 def prepare_resource_pagination(

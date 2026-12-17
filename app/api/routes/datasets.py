@@ -61,6 +61,8 @@ from app.services.resources.filters import resource_scope_predicates
 from app.services.resources.pagination import (
     ResourcePaginationSpec,
     execute_resource_page,
+    label_sort,
+    person_sort,
     prepare_resource_pagination,
 )
 from app.services.thumbnails import InvalidThumbnailImage, ThumbnailTooLarge, normalize_thumbnail
@@ -103,6 +105,12 @@ DATASET_PAGINATION = ResourcePaginationSpec(
         "created": Resource.creation_time,
         "updated": func.coalesce(Resource.modification_time, Resource.creation_time),
         "name": func.lower(Dataset.dataset_name),
+        "measurement": func.lower(Dataset.measurement),
+        "session": func.lower(Dataset.session_name),
+        "data_format": func.lower(Dataset.data_format),
+        "project": label_sort(func.coalesce(Project.title, Project.project_id), Project.unique_id, Dataset.project_mfid),
+        "instrument": label_sort(Instrument.instrument_name, Instrument.unique_id, Dataset.instrument_mfid),
+        "owner": person_sort(Dataset.owner_user_id),
     },
 )
 LARGE_THUMBNAIL_LOOKUP_WARNING_SIZE = int(
@@ -439,7 +447,8 @@ def list_datasets(
     result sets, since deep offsets are slower.
     Pass affiliation=owner to return only resources authoritatively owned by the caller.
     Use owner_ref, repeatable, for an exact owner match; owner_id and owner_orcid are deprecated.
-    Pass sort=created, updated, or name with direction=asc or desc for explicit ordering.
+    Pass sort=created, updated, name, unique_id, measurement, session, data_format, project, instrument, or owner
+    with direction=asc or desc for explicit ordering.
     Pass anchor_mfid without cursor or offset to start an inclusive page at a resource
     within the authorized, filtered, and ordered collection.
     Pass include_links=true to include parent, child, and associated resources for each dataset.

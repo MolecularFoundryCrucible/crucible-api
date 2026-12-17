@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- `sort` values `unique_id`, `measurement`, `session`, `data_format`, `project`, `instrument` and `owner` on `GET /datasets`, and `unique_id`, `sample_type`, `project` and `owner` on `GET /samples`.
+- `sort` values `lead` and `role` on `GET /projects` and `GET /users/{user_ref}/projects`, and `location` and `owner` on `GET /instruments`.
+
 ### Fixed
 
 - `PATCH /ingestion_requests/{id}` stores the `ingestion_class` a worker reports for a request made with Auto-detect again.

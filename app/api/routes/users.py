@@ -42,7 +42,7 @@ from app.services.proposals import find_mf_user_proposals, usable_discovered_pro
 from app.services.users import assert_profile_fields_available, assert_username_kept_for_password, assert_self_chosen_username_allowed, commit_user, person_by_reference, profile_conflict, provision_user, resolve_user_by_identifier
 from app.services.resources.projects import project_fields, project_leads, resolve_project_reference
 from app.models.pagination import PaginatedResponse
-from app.services.resources.pagination import execute_resource_page, prepare_resource_pagination
+from app.services.resources.pagination import execute_resource_page, person_name_key, prepare_resource_pagination
 from app.api.routes.projects import PROJECT_PAGINATION
 from app.models.users import UserCreate, UserPublicRead, UserRead, UserSearchResult, UserUpdate
 from app.models.projects import ProjectWithLead
@@ -55,7 +55,9 @@ from app.models.users import (
 )
 
 router = APIRouter(tags=["users"])
-USER_PROJECT_PAGINATION = replace(PROJECT_PAGINATION, kind="user_project")
+USER_PROJECT_PAGINATION = replace(
+    PROJECT_PAGINATION, kind="user_project", sorts={**PROJECT_PAGINATION.sorts, "role": UserAccessGroupLink.role},
+)
 
 ORCID_LINKED_TO_ANOTHER_ACCOUNT = "This ORCID is already linked to another account"
 USER_COLLECTION_DEPRECATION = "@1799280000"
@@ -121,7 +123,7 @@ _USER_SEARCH_COLUMNS = {
 
 def _user_sort_key(sort: UserSort):
     if sort is UserSort.NAME:
-        return func.lower(User.last_name) + " " + func.lower(User.first_name)
+        return person_name_key()
     if sort is UserSort.USERNAME:
         return func.lower(User.username)
     if sort is UserSort.EMAIL:
@@ -770,7 +772,8 @@ def read_projects_for_user(
     Membership only: unlike GET /projects?accessible_to_user=, projects reached
     only through explicit resource grants are not included.
     Pass role to restrict to the listed roles.
-    Pass sort=project_id|title|created|updated with direction=asc|desc to change the order.
+    Pass sort=project_id|title|created|updated|activity|lead|role with direction=asc|desc to change the order;
+    role is the listed user's role.
     Pass include_total=false to omit the exact count.
     '''
     user_id = _canonical_user_id(user_ref)

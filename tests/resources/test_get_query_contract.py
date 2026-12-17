@@ -15,6 +15,7 @@ from app.tables import (
     UserAccessGroupLink,
 )
 from app.auth.permissions import AccessGroupType, Role
+from app.models.query_params import DatasetSort
 from tests.instrument_members_seed import seed_instrument_members
 from tests.people import user_id_or_none
 
@@ -264,7 +265,7 @@ def test_keyset_pagination_matches_every_explicit_order(client, db_engine, auth_
     _seed_sortable_datasets(db_engine, group_id)
     auth_as(ALICE, groups=[(ALICE, group_id, Role.OWNER)])
 
-    for sort in ("created", "updated", "name"):
+    for sort in [sort.value for sort in DatasetSort]:
         for direction in ("asc", "desc"):
             params = {"sort": sort, "direction": direction}
             expected = _ids(client.get("/datasets", params=params))
@@ -602,3 +603,36 @@ def test_owner_id_filters_collections_and_matching_legacy_aliases(client, db_eng
         assert _ids(neutral) == [expected]
         assert _ids(matching_alias) == [expected]
         assert _ids(legacy) == [expected]
+
+
+def test_dataset_and_sample_column_sorts_order_by_label_with_nulls_last(client, make, act_as):
+    ada = make.person("ada", last_name="Zed")
+    bea = make.person("bea", last_name="Abe")
+    beta = make.project("p-one", owner=ada, title="beta")
+    alpha = make.project("p-two", owner=ada, members=[(bea, Role.EDITOR)], title="Alpha")
+    xrd = make.instrument("xrd", owner=ada)
+    afm = make.instrument("afm", owner=ada)
+    d1 = make.dataset("d1", owner=ada, project=beta, instrument=xrd, measurement="XRD", session_name="s2", data_format="tif")
+    d2 = make.dataset("d2", owner=bea, project=alpha, instrument=afm, measurement="afm", session_name="S1", data_format="CSV")
+    d3 = make.dataset("d3", owner=ada)
+    s1 = make.sample("s1", owner=bea, project=alpha, sample_type="Powder")
+    s2 = make.sample("s2", owner=ada, project=beta, sample_type="film")
+    s3 = make.sample("s3", owner=ada)
+    act_as(ada)
+
+    def order(path, sort, direction="asc"):
+        response = client.get(path, params={"sort": sort, "direction": direction})
+        assert response.status_code == 200, response.text
+        return _ids(response)
+
+    ada_datasets = sorted([d1.unique_id, d3.unique_id])
+    for sort in ("measurement", "session", "data_format", "project", "instrument"):
+        assert order("/datasets", sort) == [d2.unique_id, d1.unique_id, d3.unique_id], sort
+        assert order("/datasets", sort, "desc") == [d1.unique_id, d2.unique_id, d3.unique_id], sort
+    assert order("/datasets", "owner") == [d2.unique_id, *ada_datasets]
+    assert order("/datasets", "unique_id") == sorted([d1.unique_id, d2.unique_id, d3.unique_id])
+
+    assert order("/samples", "sample_type") == [s2.unique_id, s1.unique_id, s3.unique_id]
+    assert order("/samples", "project") == [s1.unique_id, s2.unique_id, s3.unique_id]
+    assert order("/samples", "owner") == [s1.unique_id, *sorted([s2.unique_id, s3.unique_id])]
+    assert client.get("/samples", params={"sort": "measurement"}).status_code == 422

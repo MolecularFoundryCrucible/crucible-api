@@ -272,3 +272,45 @@ def test_user_projects_hide_pending_deletion(client, db_engine, auth_as):
     body = _user_projects(client).json()
     assert [item["project_id"] for item in body["items"]] == ["proj-a"]
     assert body["total"] == 1
+
+
+def test_project_lead_and_role_sorts(client, make, act_as):
+    ada = make.person("ada", last_name="Zed", platform_role=PlatformRole.CONTRIBUTOR)
+    bea = make.person("bea", last_name="Abe", platform_role=PlatformRole.CONTRIBUTOR)
+    make.project("p-1", owner=ada)
+    edited_by_ada = make.project("p-2", owner=bea, members=[(ada, Role.EDITOR)])
+    not_ada = make.project("p-3", owner=bea)
+    act_as(ada)
+
+    def order(path="/projects", **params):
+        return _slugs(client.get(path, params=params), "project_id")
+
+    assert order(sort="lead") == [p.project_id for p in sorted([edited_by_ada, not_ada], key=lambda p: p.unique_id)] + ["p-1"]
+    assert order(sort="role") == ["p-1", "p-2", "p-3"]
+    assert order(sort="role", direction="asc") == ["p-2", "p-1", "p-3"]
+
+    walked, cursor = [], None
+    for _ in range(3):
+        body = client.get("/projects", params={"sort": "role", "limit": 1, **({"cursor": cursor} if cursor else {})}).json()
+        walked += [item["project_id"] for item in body["items"]]
+        cursor = body["next_cursor"]
+    assert walked == ["p-1", "p-2", "p-3"]
+    assert cursor is None
+
+    act_as(bea)
+    assert order(f"/users/{ada.unique_id}/projects", sort="role") == ["p-1", "p-2"]
+
+
+def test_instrument_location_and_owner_sorts(client, make, act_as):
+    ada = make.person("ada", last_name="Zed", platform_role=PlatformRole.CONTRIBUTOR)
+    bea = make.person("bea", last_name="Abe")
+    make.instrument("in-a", owner=bea, location="lab B")
+    make.instrument("in-b", owner=ada, location="Lab a")
+    act_as(ada)
+
+    def order(**params):
+        return _slugs(client.get("/instruments", params=params), "instrument_id")
+
+    assert order(sort="location") == ["in-b", "in-a"]
+    assert order(sort="owner") == ["in-a", "in-b"]
+    assert order(sort="owner", direction="desc") == ["in-b", "in-a"]

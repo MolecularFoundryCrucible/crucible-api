@@ -13,7 +13,7 @@ from app.models.resource_settings import ProjectSettings, ResourceSettingsRead
 from app.services.resources.capabilities import record_capabilities
 from app.services.resources.settings import settings_response, update_settings
 from app.services.resources.pagination import (
-    ResourcePaginationSpec, execute_resource_page, prepare_resource_pagination)
+    ResourcePaginationSpec, execute_resource_page, person_sort, prepare_resource_pagination)
 from app.auth.authentication import authorize_user, load_principal
 from app.auth.authorization import caller_row, access_selector_filter, project_member_filter, project_owner_affiliation_filter, require_grant, require_permission, resolve_access_principal
 from app.auth.permissions import (
@@ -148,6 +148,15 @@ PROJECT_PAGINATION = ResourcePaginationSpec(
         "created": Resource.creation_time,
         "updated": func.coalesce(Resource.modification_time, Resource.creation_time),
         "activity": Project.last_activity_at,
+        "lead": person_sort(Project.lead_user_id),
+        "role": lambda user_id: (
+            select(UserAccessGroupLink.role)
+            .join(AccessGroup, AccessGroup.id == UserAccessGroupLink.accessgroup_id)
+            .join(User, User.id == UserAccessGroupLink.user_id)
+            .where(AccessGroup.group_name == Project.unique_id, AccessGroup.group_type == AccessGroupType.PROJECT.value, User.unique_id == user_id)
+            .correlate(Project)
+            .scalar_subquery()
+        ),
     },
     default_sort="project_id",
     default_direction="asc",
@@ -165,7 +174,7 @@ def list_projects(
     and the caller's own membership role.
     Pass affiliation=owner to return only projects authoritatively owned by the caller.
     Pass member_ref (and optionally member_role) to return only projects where the given users are members.
-    Pass sort=project_id|title|created|updated|activity with direction=asc|desc to change the order,
+    Pass sort=project_id|title|created|updated|activity|lead|role with direction=asc|desc to change the order,
     and active_since to keep only projects with recent activity.
     Pass include_total=false to omit the exact authorization-filtered count.
     Exact project_id and mfid lookups find any project, like GET /projects/{project_ref}.

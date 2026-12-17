@@ -18,6 +18,7 @@ from app.models.query_params import (
     InstrumentAffiliation, InstrumentDetailQuery, InstrumentFacetField, InstrumentFacetQuery, InstrumentFilterQuery,
     InstrumentListQuery, InstrumentSearchQuery, InstrumentStatus)
 from app.services.resources.facets import list_instrument_facets
+from app.services.resources.filters import field_filter
 from app.models.users import UserPublicRead
 from app.models.resource_settings import InstrumentSettings, ResourceSettingsRead
 from app.services.resources.capabilities import record_capabilities
@@ -64,13 +65,11 @@ INSTRUMENT_FILTER_FIELDS = {
     "other_id",
     "other_id_source",
     "instrument_name",
-    "manufacturer",
     "model",
-    "location",
     "description",
-    "instrument_type",
-    "status",
 }
+
+INSTRUMENT_REPEATABLE_FILTERS = ("instrument_type", "location", "manufacturer", "status")
 
 
 VALID_INSTRUMENT_STATUSES = tuple(status.value for status in InstrumentStatus)
@@ -91,16 +90,21 @@ def _instrument_affiliation_filter(principal, affiliation):
 def _instrument_predicates(session, principal, params: InstrumentFilterQuery, exclude: InstrumentFacetField | None = None) -> list:
     """The GET /instruments filters, without the one on exclude, for that field's facet."""
     predicates = [deletion_filter_for(Instrument)]
-    values = params.model_dump()
+    values = params.model_dump(mode="json")
     if params.instrument_id is None and params.mfid is None and params.status is None:
-        values["status"] = InstrumentStatus.ACTIVE.value
+        values["status"] = [InstrumentStatus.ACTIVE.value]
     if exclude is not None:
-        values.pop(exclude.value, None)
+        values[exclude.value] = values[f"{exclude.value}_is_null"] = None
     predicates += [
         func.lower(getattr(Instrument, key)) == value.lower().strip()
         for key, value in values.items()
         if key in INSTRUMENT_FILTER_FIELDS and value is not None
     ]
+    for key in INSTRUMENT_REPEATABLE_FILTERS:
+        column = getattr(Instrument, key)
+        match = func.lower(column).in_([value.lower().strip() for value in values[key]]) if values[key] else None
+        if (predicate := field_filter(match, column, values.get(f"{key}_is_null"))) is not None:
+            predicates.append(predicate)
     if params.instrument_id is not None:
         predicates.append(func.lower(Instrument.instrument_id) == params.instrument_id.lower().strip())
     if params.mfid is not None:
@@ -155,6 +159,8 @@ def list_instruments(
     Use instrument_id for exact slug lookup. Other filterable fields include
     other_id, other_id_source, instrument_name, manufacturer,
     model, owner, location, description, instrument_type, status.
+    instrument_type, location, manufacturer and status are repeatable with OR semantics; instrument_type_is_null
+    and manufacturer_is_null match instruments without a value, also combined with values.
     Use owner_ref, repeatable, for an exact owner match; owner_id and owner are deprecated.
     Pass affiliation=owner to return only instruments authoritatively owned by the caller.
     Pass sort=instrument_id|name|created|updated|activity|location|owner with direction=asc|desc to change the order.

@@ -83,18 +83,18 @@ def resolve_instrument_identifiers(
     return instrument
 
 
-def resolve_instrument_filter_mfid(session, instrument_id: str | None, instrument_mfid: str | None) -> str | None:
+def resolve_instrument_filter_mfids(session, instrument_id: str | None, instrument_mfids: list[str] | None) -> list[str] | None:
     if instrument_id is None:
-        return instrument_mfid
+        return instrument_mfids
     instrument = session.exec(select(Instrument).where(instrument_id_matches(instrument_id))).one_or_none()
     if instrument is None:
         raise HTTPException(status_code=404, detail=f"Instrument '{instrument_id}' not found")
-    if instrument_mfid is not None and instrument.unique_id != instrument_mfid:
+    if instrument_mfids is not None and instrument_mfids != [instrument.unique_id]:
         raise HTTPException(
             status_code=422,
             detail="instrument_id and instrument_mfid identify different instruments",
         )
-    return instrument.unique_id
+    return [instrument.unique_id]
 
 
 def resolve_instrument_mfids_to_ids(mfids, session) -> dict:

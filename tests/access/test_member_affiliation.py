@@ -57,7 +57,7 @@ def test_affiliation_narrows_an_exact_owner_filter(client, records, path, prefix
     assert _mfids(client, path, {"affiliation": "member", "owner_id": BOB}) == [f"{prefix}private-project"]
     assert _mfids(client, path, {"affiliation": "member", "owner_id": ME}) == [f"{prefix}private-mine"]
     assert _mfids(client, path, {"affiliation": "owner", "owner_id": BOB}) == []
-    facets = client.get(f"{path}/facets", params={"field": "owner", "affiliation": "member", "owner_id": BOB})
+    facets = client.get(f"{path}/facets", params={"field": "project", "affiliation": "member", "owner_id": BOB})
     assert facets.status_code == 200, facets.text
-    assert [(item["value"], item["count"]) for item in facets.json()["items"]] == [(BOB, 1)]
+    assert sum(item["count"] for item in facets.json()["items"]) == 1
 

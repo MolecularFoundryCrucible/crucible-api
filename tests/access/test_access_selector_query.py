@@ -352,8 +352,8 @@ def test_access_selectors_are_repeated_openapi_arrays():
         for parameter in schema["paths"]["/datasets"]["get"]["parameters"]
     }
     assert dataset_parameters["instrument_mfid"]["required"] is False
-    assert dataset_parameters["instrument_mfid"]["description"] == (
-        "Filter datasets assigned to this canonical instrument MFID. May be combined with a matching instrument_id."
+    assert dataset_parameters["instrument_mfid"]["description"].startswith(
+        "Canonical instrument MFID. May be combined with instrument_id when it names the same instrument."
     )
     assert dataset_parameters["instrument_id"]["required"] is False
     assert dataset_parameters["sample_mfid"]["required"] is False

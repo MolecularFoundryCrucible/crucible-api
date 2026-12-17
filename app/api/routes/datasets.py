@@ -57,7 +57,7 @@ from app.models.projects import ProjectReferenceRead, ProjectScope
 from app.services.files import multipart
 from app.services.resources.details import ResourceDetailOptions, load_dataset_detail
 from app.services.resources.facets import list_dataset_facets
-from app.services.resources.filters import resource_scope_predicates
+from app.services.resources.filters import any_value, field_filter, resource_scope_predicates
 from app.services.resources.pagination import (
     ResourcePaginationSpec,
     execute_resource_page,
@@ -79,7 +79,7 @@ from app.services.resources.projects import (
 )
 from app.services.resources.instruments import (
     dataset_instrument_fields,
-    resolve_instrument_filter_mfid,
+    resolve_instrument_filter_mfids,
     resolve_instrument_identifiers,
     resolve_instrument_mfids_to_references,
 )
@@ -461,7 +461,9 @@ def list_datasets(
     Pass instrument_mfid to filter by the instrument's canonical stable identity.
     Pass project_id or project_mfid with project_scope=assigned, shared, or all to filter by project relationship.
     Pass sample_mfid to filter by a readable sample's canonical stable identity.
-    Faceted nullable fields also accept field-specific is_null=true or false filters.
+    measurement, data_format, session_name and instrument_mfid are repeatable with OR semantics.
+    Faceted nullable fields also accept field-specific is_null filters; is_null=true combined with values matches
+    records with one of the values or no value.
     Access selectors use AND semantics and only narrow resources readable by the caller.
     '''
     include_metadata = params.include_metadata
@@ -480,8 +482,7 @@ def list_datasets(
         key: param_values[key]
         for key in (
             "dataset_name",
-            "timestamp", "data_format",
-            "data_type", "measurement", "session_name",
+            "timestamp", "data_type",
         )
         if param_values[key] is not None
     }
@@ -505,7 +506,7 @@ def list_datasets(
     with Session(get_engine()) as session:
         filter_project_mfid = resolve_project_filter_mfid(
             session, project_id, project_mfid)
-        instrument_mfid = resolve_instrument_filter_mfid(
+        instrument_mfids = resolve_instrument_filter_mfids(
             session, params.instrument_id, instrument_mfid)
         linked_sample_id = None
         if sample_mfid is not None:
@@ -524,8 +525,6 @@ def list_datasets(
         # Base filters shared between count and data queries
         def apply_filters(q):
             q = q.where(*scope_predicates)
-            if instrument_mfid is not None:
-                q = q.where(Dataset.instrument_mfid == instrument_mfid)
             if linked_sample_id is not None:
                 q = q.where(
                     exists()
@@ -537,8 +536,6 @@ def list_datasets(
                 )
             if params.mfid is not None:
                 q = q.where(Dataset.unique_id.in_(params.mfid))
-            if owners:
-                q = q.where(owned_by_any(session, Dataset.owner_user_id, owners))
             if params.public is not None:
                 q = q.where(public_grant_exists(Dataset.unique_id) if params.public else ~public_grant_exists(Dataset.unique_id))
             for key, value in exact_filters.items():
@@ -547,16 +544,15 @@ def list_datasets(
                 q = q.where(Dataset.size >= params.size_gte)
             if params.size_lte is not None:
                 q = q.where(Dataset.size <= params.size_lte)
-            for column, value in (
-                (Dataset.session_name, params.session_name_is_null),
-                (Dataset.measurement, params.measurement_is_null),
-                (Dataset.data_format, params.data_format_is_null),
-                (Dataset.owner_user_id, params.owner_is_null),
-                (Dataset.instrument_mfid, params.instrument_mfid_is_null),
-                (Dataset.project_mfid, params.project_mfid_is_null),
+            for match, column, is_null in (
+                (any_value(Dataset.session_name, params.session_name), Dataset.session_name, params.session_name_is_null),
+                (any_value(Dataset.measurement, params.measurement), Dataset.measurement, params.measurement_is_null),
+                (any_value(Dataset.data_format, params.data_format), Dataset.data_format, params.data_format_is_null),
+                (owned_by_any(session, Dataset.owner_user_id, owners) if owners else None, Dataset.owner_user_id, params.owner_is_null),
+                (any_value(Dataset.instrument_mfid, instrument_mfids), Dataset.instrument_mfid, params.instrument_mfid_is_null),
             ):
-                if value is not None:
-                    q = q.where(column.is_(None) if value else column.is_not(None))
+                if (predicate := field_filter(match, column, is_null)) is not None:
+                    q = q.where(predicate)
             return q
 
         total = None

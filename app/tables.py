@@ -110,7 +110,7 @@ class AssociatedFile(SQLModel, table=True):
     storage_crc32c: Optional[str] = None
     sha256_verified_at: Optional[datetime] = Field(default=None, sa_column=Column(DateTime(timezone=True)))
     store_id: Optional[str] = None  # the STORAGE_STORES id holding a stored file; null for catalog-only records
-    dataset_id: int = Field(foreign_key="dataset.id")
+    dataset_id: int = Field(foreign_key="dataset.id", index=True)
     dataset: "Dataset" = Relationship(back_populates='associated_files')
     ingestion_requests: List["IngestionRequest"] = Relationship(back_populates="associated_file")
 
@@ -204,7 +204,7 @@ class Dataset(SQLModel, table=True):
     instrument_mfid: Optional[str] = Field(default=None, index=True, foreign_key="instrument.unique_id")
     source_folder: Optional[str]
     timestamp: Optional[str] = Field(default_factory=get_utc_isoformat)
-    size: Optional[int] = Field(sa_column=Column(BigInteger())) 
+    size: Optional[int] = Field(sa_column=Column(BigInteger()))  # kept equal to its files' total by the dataset_size triggers
     data_format: Optional[str]
     measurement: Optional[str]
     data_type: Optional[str]

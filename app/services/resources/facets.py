@@ -341,6 +341,10 @@ def list_dataset_facets(
         (Dataset.project_mfid, params.project_mfid_is_null),
     ):
         query = _apply_null_filter(query, filter_column, value)
+    if params.size_gte is not None:
+        query = query.where(Dataset.size >= params.size_gte)
+    if params.size_lte is not None:
+        query = query.where(Dataset.size <= params.size_lte)
 
     rows, next_cursor = _facet_page(
         session,

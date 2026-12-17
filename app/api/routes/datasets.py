@@ -466,7 +466,7 @@ def list_datasets(
         key: param_values[key]
         for key in (
             "dataset_name",
-            "timestamp", "size", "data_format",
+            "timestamp", "data_format",
             "data_type", "measurement", "session_name",
         )
         if param_values[key] is not None
@@ -529,6 +529,10 @@ def list_datasets(
                 q = q.where(public_grant_exists(Dataset.unique_id) if params.public else ~public_grant_exists(Dataset.unique_id))
             for key, value in exact_filters.items():
                 q = q.where(getattr(Dataset, key) == value)
+            if params.size_gte is not None:
+                q = q.where(Dataset.size >= params.size_gte)
+            if params.size_lte is not None:
+                q = q.where(Dataset.size <= params.size_lte)
             for column, value in (
                 (Dataset.session_name, params.session_name_is_null),
                 (Dataset.measurement, params.measurement_is_null),

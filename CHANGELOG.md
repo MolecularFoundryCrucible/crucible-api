@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- After upgrading, run `python -m app.cli datasets sizes --commit`.
+
+### Removed
+
+- The exact `size` filter on `GET /datasets`.
+
+### Added
+
+- `size_gte` and `size_lte` on `GET /datasets` and `GET /datasets/facets`.
+- `python -m app.cli datasets sizes`, which sets each dataset's size to the total size of its files.
+
+### Changed
+
+- A dataset's `size` is the total size of its files, or `null` without files, and follows them as files are added, replaced, moved or deleted.
+
 ### Fixed
 
 - `PATCH /ingestion_requests/{id}` stores the `ingestion_class` a worker reports for a request made with Auto-detect again.

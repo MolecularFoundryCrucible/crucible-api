@@ -5,6 +5,7 @@ from sqlmodel import Session
 
 from app.tables import (
     AccessGroup,
+    AssociatedFile,
     Dataset,
     Instrument,
     Project,
@@ -602,3 +603,83 @@ def test_owner_id_filters_collections_and_matching_legacy_aliases(client, db_eng
         assert _ids(neutral) == [expected]
         assert _ids(matching_alias) == [expected]
         assert _ids(legacy) == [expected]
+
+
+def _file(dataset, name, size):
+    return AssociatedFile(store_id="mf-storage-prod", dataset_id=dataset.id, filename=name, size=size, sha256_hash="a" * 64,
+                          storage_path=f"mf-storage-prod/{dataset.unique_id}/{name}")
+
+
+def test_dataset_size_follows_its_files_as_they_are_added_changed_moved_and_deleted(make, db_engine):
+    ada = make.person("ada")
+    first = make.dataset("first", owner=ada)
+    second = make.dataset("second", owner=ada)
+
+    def sizes():
+        with Session(db_engine) as session:
+            return [session.get(Dataset, first.id).size, session.get(Dataset, second.id).size]
+
+    with Session(db_engine) as session:
+        a, b = _file(first, "a.txt", 10), _file(first, "b.txt", 5_000_000_000)
+        session.add_all([a, b])
+        session.commit()
+        assert sizes() == [5_000_000_010, None]
+
+        b.size = 20
+        session.commit()
+        assert sizes() == [30, None]
+
+        b.dataset_id = second.id
+        session.commit()
+        assert sizes() == [10, 20]
+
+        session.delete(a)
+        session.commit()
+        assert sizes() == [None, 20]
+
+
+def test_datasets_filter_by_size(client, make, act_as, db_engine):
+    ada = make.person("ada")
+    small = make.dataset("small", owner=ada)
+    large = make.dataset("large", owner=ada)
+    empty = make.dataset("empty", owner=ada)
+    with Session(db_engine) as session:
+        session.add_all([_file(small, "a.txt", 10), _file(large, "b.txt", 1000)])
+        session.commit()
+    act_as(ada)
+
+    assert {item["unique_id"]: item["size"] for item in client.get("/datasets").json()["items"]} == {
+        small.unique_id: 10, large.unique_id: 1000, empty.unique_id: None,
+    }
+    assert _ids(client.get("/datasets", params={"size_gte": 11})) == [large.unique_id]
+    assert _ids(client.get("/datasets", params={"size_lte": 999})) == [small.unique_id]
+    facet = client.get("/datasets/facets", params={"field": "owner", "size_gte": 1}).json()
+    assert [bucket["count"] for bucket in facet["items"]] == [2]
+    assert client.get("/datasets", params={"size_gte": 5, "size_lte": 4}).status_code == 422
+    assert client.get("/datasets", params={"size": 10}).status_code == 422
+
+
+def test_sizes_command_corrects_stored_sizes_only_with_commit(make, db_engine, capsys):
+    from app.cli.__main__ import main
+
+    ada = make.person("ada")
+    with_files = make.dataset("with-files", owner=ada)
+    without_files = make.dataset("without-files", owner=ada)
+    with Session(db_engine) as session:
+        session.add(_file(with_files, "a.txt", 10))
+        session.commit()
+        session.exec(update(Dataset).where(Dataset.id == with_files.id).values(size=7))
+        session.exec(update(Dataset).where(Dataset.id == without_files.id).values(size=99))
+        session.commit()
+
+    def sizes():
+        with Session(db_engine) as session:
+            return [session.get(Dataset, with_files.id).size, session.get(Dataset, without_files.id).size]
+
+    assert main(["datasets", "sizes"]) == 0
+    assert sizes() == [7, 99]
+    assert "2 datasets" in capsys.readouterr().err
+    assert main(["datasets", "sizes", "--commit"]) == 0
+    assert sizes() == [10, None]
+    assert main(["datasets", "sizes"]) == 0
+    assert "0 datasets" in capsys.readouterr().err

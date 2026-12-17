@@ -637,3 +637,28 @@ def test_facet_scopes_and_invalid_combinations(client, db_engine, auth_as):
     assert scoped.json()["items"] == [{"value": "XAS", "label": "XAS", "count": 2}]
     assert conflict.status_code == 422
     assert unknown.status_code == 422
+
+
+def test_dataset_and_sample_facets_ignore_their_own_filters(client, make, act_as):
+    ada = make.person("ada")
+    alpha = make.project("p-alpha", owner=ada)
+    beta = make.project("p-beta", owner=ada)
+    make.dataset("d1", owner=ada, project=alpha, measurement="XRD", data_format="tif")
+    make.dataset("d2", owner=ada, project=beta, measurement="SEM", data_format="tif")
+    make.dataset("d3", owner=ada, project=beta, measurement="SEM", data_format="h5")
+    make.sample("s1", owner=ada, project=alpha, sample_type="film")
+    make.sample("s2", owner=ada, project=beta, sample_type="powder")
+    act_as(ada)
+
+    def counts(path, **params):
+        response = client.get(path, params=params)
+        assert response.status_code == 200, response.text
+        return {bucket["value"]: bucket["count"] for bucket in response.json()["items"]}
+
+    assert counts("/datasets/facets", field="measurement", measurement="SEM") == {"SEM": 2, "XRD": 1}
+    assert counts("/datasets/facets", field="measurement", measurement_is_null=True) == {"SEM": 2, "XRD": 1}
+    assert counts("/datasets/facets", field="data_format", measurement="SEM") == {"h5": 1, "tif": 1}
+    assert counts("/datasets/facets", field="project", project_mfid=alpha.unique_id) == {alpha.unique_id: 1, beta.unique_id: 2}
+    assert counts("/datasets/facets", field="measurement", project_mfid=alpha.unique_id) == {"XRD": 1}
+    assert counts("/samples/facets", field="sample_type", sample_type="film") == {"film": 1, "powder": 1}
+    assert counts("/samples/facets", field="sample_type", project_mfid=beta.unique_id) == {"powder": 1}

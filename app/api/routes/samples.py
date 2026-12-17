@@ -295,6 +295,10 @@ def get_sample_facets(
     auth_res: Annotated[Principal, Depends(authorize_user)],
     params: Annotated[SampleFacetQuery, Query()],
 ):
+    '''
+    Counts the samples GET /samples would list for each value of field.
+    Each field is counted under every filter except its own, so a facet lists the values its filter can switch to.
+    '''
     with Session(get_engine()) as session:
         return list_sample_facets(session, auth_res, params)
 

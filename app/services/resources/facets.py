@@ -1,3 +1,13 @@
+"""Facet counts for the collection endpoints.
+
+A facet counts the records its list endpoint would return under every filter except the
+filters on the facet's own field: its value filter, its *_is_null filter and any default,
+such as status=active for instruments. Access, visibility, affiliation, date and size
+filters always apply. This is disjunctive faceting, as in Elasticsearch's post_filter,
+Solr's tag and exclude, and Algolia: a facet lists the values its own filter can switch
+to, which a multi-select or OR filter needs.
+"""
+
 from fastapi import HTTPException
 from sqlalchemy import and_, case, exists, func, literal, or_
 from sqlmodel import Session, select
@@ -53,7 +63,26 @@ SAMPLE_FACET_COLUMNS = {
     SampleFacetField.PROJECT: Sample.project_mfid,
 }
 
+DATASET_FACET_OWN_FILTERS = {
+    DatasetFacetField.SESSION: ("session_name", "session_name_is_null"),
+    DatasetFacetField.MEASUREMENT: ("measurement", "measurement_is_null"),
+    DatasetFacetField.DATA_FORMAT: ("data_format", "data_format_is_null"),
+    DatasetFacetField.OWNER: ("owner_ref", "owner_id", "owner_is_null", "owner_id_is_null"),
+    DatasetFacetField.INSTRUMENT: ("instrument_id", "instrument_mfid", "instrument_mfid_is_null"),
+    DatasetFacetField.PROJECT: ("project_id", "project_mfid", "project_mfid_is_null"),
+}
+
+SAMPLE_FACET_OWN_FILTERS = {
+    SampleFacetField.SAMPLE_TYPE: ("sample_type", "sample_type_is_null"),
+    SampleFacetField.OWNER: ("owner_ref", "owner_id", "owner_is_null", "owner_id_is_null"),
+    SampleFacetField.PROJECT: ("project_id", "project_mfid", "project_mfid_is_null"),
+}
+
 COUNT_CURSOR_VALUE_PREFIX = "value:"
+
+
+def _without_own_filters(params, own_filters):
+    return params.model_copy(update=dict.fromkeys(own_filters[params.field]))
 
 
 def _apply_null_filter(query, column, value: bool | None):
@@ -304,12 +333,13 @@ def list_dataset_facets(
     )
     if label_join is not None:
         query = query.join(*label_join, isouter=True)
-    project_mfid = resolve_project_filter_mfid(session, params.project_id, params.project_mfid)
+    filters = _without_own_filters(params, DATASET_FACET_OWN_FILTERS)
+    project_mfid = resolve_project_filter_mfid(session, filters.project_id, filters.project_mfid)
     query = query.where(*resource_scope_predicates(session, principal, Dataset, params, project_mfid))
 
-    if params.sample_mfid is not None:
+    if filters.sample_mfid is not None:
         sample_id = session.exec(
-            select_active(Sample, params.sample_mfid, Sample.id, principal=principal)
+            select_active(Sample, filters.sample_mfid, Sample.id, principal=principal)
         ).one_or_none()
         if sample_id is None:
             raise HTTPException(status_code=404, detail="Sample not found or access denied")
@@ -321,30 +351,30 @@ def list_dataset_facets(
             )
             .correlate(Dataset)
         )
-    instrument_mfid = resolve_instrument_filter_mfid(session, params.instrument_id, params.instrument_mfid)
+    instrument_mfid = resolve_instrument_filter_mfid(session, filters.instrument_id, filters.instrument_mfid)
     for filter_column, value in (
         (Dataset.instrument_mfid, instrument_mfid),
-        (Dataset.session_name, params.session_name),
-        (Dataset.measurement, params.measurement),
-        (Dataset.data_format, params.data_format),
+        (Dataset.session_name, filters.session_name),
+        (Dataset.measurement, filters.measurement),
+        (Dataset.data_format, filters.data_format),
     ):
         if value is not None:
             query = query.where(filter_column == value)
     if owners := requested_owners(params):
         query = query.where(owned_by_any(session, Dataset.owner_user_id, owners))
     for filter_column, value in (
-        (Dataset.session_name, params.session_name_is_null),
-        (Dataset.measurement, params.measurement_is_null),
-        (Dataset.data_format, params.data_format_is_null),
-        (Dataset.owner_user_id, params.owner_is_null),
-        (Dataset.instrument_mfid, params.instrument_mfid_is_null),
-        (Dataset.project_mfid, params.project_mfid_is_null),
+        (Dataset.session_name, filters.session_name_is_null),
+        (Dataset.measurement, filters.measurement_is_null),
+        (Dataset.data_format, filters.data_format_is_null),
+        (Dataset.owner_user_id, filters.owner_is_null),
+        (Dataset.instrument_mfid, filters.instrument_mfid_is_null),
+        (Dataset.project_mfid, filters.project_mfid_is_null),
     ):
         query = _apply_null_filter(query, filter_column, value)
-    if params.size_gte is not None:
-        query = query.where(Dataset.size >= params.size_gte)
-    if params.size_lte is not None:
-        query = query.where(Dataset.size <= params.size_lte)
+    if filters.size_gte is not None:
+        query = query.where(Dataset.size >= filters.size_gte)
+    if filters.size_lte is not None:
+        query = query.where(Dataset.size <= filters.size_lte)
 
     rows, next_cursor = _facet_page(
         session,
@@ -383,12 +413,13 @@ def list_sample_facets(
     )
     if label_join is not None:
         query = query.join(*label_join, isouter=True)
-    project_mfid = resolve_project_filter_mfid(session, params.project_id, params.project_mfid)
+    filters = _without_own_filters(params, SAMPLE_FACET_OWN_FILTERS)
+    project_mfid = resolve_project_filter_mfid(session, filters.project_id, filters.project_mfid)
     query = query.where(*resource_scope_predicates(session, principal, Sample, params, project_mfid))
 
-    if params.dataset_mfid is not None:
+    if filters.dataset_mfid is not None:
         dataset_id = session.exec(
-            select_active(Dataset, params.dataset_mfid, Dataset.id, principal=principal)
+            select_active(Dataset, filters.dataset_mfid, Dataset.id, principal=principal)
         ).one_or_none()
         if dataset_id is None:
             raise HTTPException(status_code=404, detail="Dataset not found or access denied")
@@ -401,16 +432,16 @@ def list_sample_facets(
             .correlate(Sample)
         )
     for filter_column, value in (
-        (Sample.sample_type, params.sample_type),
+        (Sample.sample_type, filters.sample_type),
     ):
         if value is not None:
             query = query.where(filter_column == value)
     if owners := requested_owners(params):
         query = query.where(owned_by_any(session, Sample.owner_user_id, owners))
     for filter_column, value in (
-        (Sample.sample_type, params.sample_type_is_null),
-        (Sample.owner_user_id, params.owner_is_null),
-        (Sample.project_mfid, params.project_mfid_is_null),
+        (Sample.sample_type, filters.sample_type_is_null),
+        (Sample.owner_user_id, filters.owner_is_null),
+        (Sample.project_mfid, filters.project_mfid_is_null),
     ):
         query = _apply_null_filter(query, filter_column, value)
 

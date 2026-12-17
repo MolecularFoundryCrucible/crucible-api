@@ -20,6 +20,7 @@
 ### Changed
 
 - A dataset's `size` is the total size of its files, or `null` without files, and follows them as files are added, replaced, moved or deleted.
+- `GET /datasets/facets` and `GET /samples/facets` count each field under every filter except the filters on that field.
 
 ### Fixed
 

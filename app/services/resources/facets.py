@@ -15,6 +15,7 @@ from sqlmodel import Session, select
 from app.models.query_params import requested_owners
 from app.services.users import owned_by_any
 from app.auth.permissions import AccessGroupType
+from app.config import ORCID_ISSUERS
 from app.tables import (
     AccessGroup,
     Dataset,
@@ -25,6 +26,7 @@ from app.tables import (
     Sample,
     User,
     UserAccessGroupLink,
+    UserIdentity,
 )
 from app.models.facets import (
     FacetBucket,
@@ -165,6 +167,28 @@ def _facet_label_for_value(session: Session, field, value: str) -> str:
     return value
 
 
+def _facet_query_match(field, column, label_expression, facet_query: str):
+    texts = [label_expression, cast(column, String)]
+    if field.value in ("owner", "lead"):
+        texts.append(User.username)
+    elif field.value == "project":
+        texts += [Project.project_id, Project.title]
+    elif field.value == "instrument":
+        texts += [Instrument.instrument_id, Instrument.instrument_name]
+
+    def word_matches(word):
+        conditions = [func.lower(text).contains(word, autoescape=True) for text in texts]
+        if field.value in ("owner", "lead"):
+            conditions.append(exists().where(
+                UserIdentity.user_id == User.id,
+                UserIdentity.issuer.in_(ORCID_ISSUERS),
+                func.lower(UserIdentity.subject).contains(word, autoescape=True),
+            ))
+        return or_(*conditions)
+
+    return and_(*(word_matches(word) for word in facet_query.lower().split()))
+
+
 def _facet_page(
     session: Session,
     principal: Principal,
@@ -174,6 +198,8 @@ def _facet_page(
     label_expression,
     kind: str,
 ):
+    if params.facet_query:
+        query = query.where(_facet_query_match(params.field, column, label_expression, params.facet_query))
     filters = filter_fingerprint(params.cursor_filters())
     cursor_sort = params.field.value
     if params.sort is not FacetSort.VALUE:

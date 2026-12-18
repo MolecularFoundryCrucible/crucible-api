@@ -117,8 +117,9 @@ def test_valid_unicode_and_numbers_are_accepted(dataset, db_engine):
     assert stored(db_engine)["emoji"] == "\U0001F600"
 
 
-@pytest.mark.parametrize("body", ["[" * 100_000 + "]" * 100_000, '{"a":' * 100_000 + "1" + "}" * 100_000], ids=["arrays", "objects"])
-def test_absurdly_nested_json_is_422_not_500(dataset, db_engine, body):
+@pytest.mark.parametrize("body", ["[" * 100_000 + "]" * 100_000, '{"a":' * 100_000 + "1" + "}" * 100_000, '{"a":' * 65 + "1" + "}" * 65],
+                         ids=["arrays", "objects", "past-the-limit"])
+def test_too_deeply_nested_json_is_422_not_500(dataset, db_engine, body):
     response = dataset.post("/resources/ds-nul/metadata", content=body, headers={"Content-Type": "application/json"})
     assert response.status_code == 422, response.text
     assert response.json()["detail"][0]["type"] == "json_too_deep"

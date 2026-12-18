@@ -806,8 +806,7 @@ class Instrument(SQLModel, table=True):
     description: Optional[str]
     instrument_type: Optional[str]
     # Instruments are not deleted; status tracks lifecycle. Changed through
-    # POST /instruments/{id}/status, not PATCH — it is a lifecycle transition
-    # with a higher bar than a metadata edit.
+    # POST /instruments/{id}/status, not PATCH.
     status: str = Field(default="active")
     last_activity_at: Optional[datetime] = Field(default=None, sa_column=Column(DateTime(timezone=True), index=True))
 

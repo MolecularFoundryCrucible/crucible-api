@@ -119,6 +119,13 @@ class TestOperatorList:
         _publish(db_engine, mfid)
         assert client.get(f"/instruments/{mfid}/service_accounts").status_code == 403
 
+    def test_editor_can_change_the_status(self, client, mfid, sign_in):
+        sign_in(EDITOR)
+        assert client.get(f"/instruments/{mfid}").json()["capabilities"]["can_change_status"] is True
+        resp = client.post(f"/instruments/{mfid}/status", params={"status": "maintenance"})
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["status"] == "maintenance"
+
     def test_editor_still_cannot_bind_or_unbind(self, client, mfid, sign_in):
         sign_in(EDITOR)
         assert client.post(f"/instruments/{mfid}/service_accounts/{SA}").status_code == 403

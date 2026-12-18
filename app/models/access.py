@@ -15,6 +15,11 @@ class AccessPrincipalType(str, Enum):
     UNKNOWN = "unknown"
 
 
+class AccessGranteeKind(str, Enum):
+    USERS = "users"
+    PROJECTS = "projects"
+
+
 class AccessPermission(str, Enum):
     VIEWER = "viewer"
     CONTRIBUTOR = "contributor"

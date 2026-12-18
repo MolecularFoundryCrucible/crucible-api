@@ -20,6 +20,7 @@ from app.models.resource_graph import (
 )
 from app.auth.permissions import PlatformRole
 from app.models.access import AccessPermission
+from app.models.instrument import InstrumentStatus
 
 
 AFFILIATION_DESCRIPTION = (
@@ -106,7 +107,8 @@ INSTRUMENT_SORT_DESCRIPTION = (
     "Explicit ordering with unique_id as tie-breaker and nulls last. instrument_id and name "
     "(instrument_name) are case-insensitive. activity is the last time a dataset recorded on the "
     "instrument changed, recorded at most hourly. location is case-insensitive; owner orders people by last "
-    "name, then first name. Omit to keep the default newest-first order."
+    "name, then first name. status follows the lifecycle: active, maintenance, decommissioned. Omit to keep the "
+    "default newest-first order."
 )
 INSTRUMENT_MEMBERS_DESCRIPTION = (
     "Include the instrument's members, highest role first. "
@@ -161,18 +163,13 @@ class InstrumentSort(str, Enum):
     ACTIVITY = "activity"
     LOCATION = "location"
     OWNER = "owner"
+    STATUS = "status"
 
 
 class FacetSort(str, Enum):
     VALUE = "value"
     LABEL = "label"
     COUNT = "count"
-
-
-class InstrumentStatus(str, Enum):
-    ACTIVE = "active"
-    MAINTENANCE = "maintenance"
-    DECOMMISSIONED = "decommissioned"
 
 
 class UserSearchField(str, Enum):

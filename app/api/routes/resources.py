@@ -19,7 +19,7 @@ from app.tables import (
     ScientificMetadataBinary, User, UserAccessGroupLink,
 )
 from app.models.ai import ChunkHit, ChunkSearchRequest, ResourceEmbeddingRead
-from app.models.access import AccessGrantRead, AccessGrantWrite
+from app.models.access import AccessGranteeKind, AccessGrantRead, AccessGrantWrite
 from app.models.datasets import DatasetResponse, ScientificMetadataBinaryRead
 from app.models.deletion import DeletionRequestCapabilities, DeletionRequestRead
 from app.services.resources.deletion import deletion_preview_read, deletion_summary
@@ -777,7 +777,7 @@ def list_resource_access(mfid: str, auth_res: Annotated[Principal, Depends(autho
 
 
 @router.put("/resources/{mfid}/access/{kind}/{principal}", response_model=AccessGrantRead)
-def set_resource_access(mfid: str, kind: str, principal: str, body: AccessGrantWrite,
+def set_resource_access(mfid: str, kind: AccessGranteeKind, principal: str, body: AccessGrantWrite,
                         auth_res: Annotated[Principal, Depends(authorize_user)]):
     """Grant or change a principal's access. Idempotent.
 
@@ -788,9 +788,6 @@ def set_resource_access(mfid: str, kind: str, principal: str, body: AccessGrantW
     /instruments/{instrument_ref}/users, and a record's own project grant changes
     only with POST /resources/{mfid}/project (409).
     """
-    if kind not in ("users", "projects"):
-        raise HTTPException(status_code=404,
-                            detail="kind must be 'users' or 'projects'; use /access/public for public")
     try:
         target = Role.from_db(body.permission.value)
     except KeyError:
@@ -808,7 +805,7 @@ def set_resource_access(mfid: str, kind: str, principal: str, body: AccessGrantW
                 detail=f"Cannot grant owner access this way; use POST /resources/{mfid}/transfer_ownership")
 
         _reject_membership_grants(resource)
-        ag, canonical = _resolve_grantee(session, kind, principal)
+        ag, canonical = _resolve_grantee(session, kind.value, principal)
         _guard_grant(session, resource, ag)
         _set_resource_access_grant(session, auth_res, mfid, ag, target)
         session.commit()
@@ -817,16 +814,13 @@ def set_resource_access(mfid: str, kind: str, principal: str, body: AccessGrantW
 
 
 @router.delete("/resources/{mfid}/access/{kind}/{principal}", response_model=DetailResponse)
-def revoke_resource_access(mfid: str, kind: str, principal: str,
+def revoke_resource_access(mfid: str, kind: AccessGranteeKind, principal: str,
                            auth_res: Annotated[Principal, Depends(authorize_user)]):
     """Revoke a principal's access.
 
     Refuses to remove an `owner` grant: that would leave the resource with
     nobody able to transfer it or manage its ACL again. Use transfer_ownership.
     """
-    if kind not in ("users", "projects"):
-        raise HTTPException(status_code=404, detail="kind must be 'users' or 'projects'")
-
     with Session(get_engine()) as session:
         resource = session.exec(select(Resource).where(Resource.mfid == mfid)).one_or_none()
         if resource is None:
@@ -834,7 +828,7 @@ def revoke_resource_access(mfid: str, kind: str, principal: str,
         require_permission(session, auth_res, mfid, Permission.MANAGE_ACL)
 
         _reject_membership_grants(resource)
-        ag, canonical = _resolve_grantee(session, kind, principal)
+        ag, canonical = _resolve_grantee(session, kind.value, principal)
         _guard_grant(session, resource, ag)
         existing = session.exec(
             select(ResourceACL).where(ResourceACL.mfid == mfid)

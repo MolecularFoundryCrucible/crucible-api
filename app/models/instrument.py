@@ -1,6 +1,5 @@
-import re
 from enum import Enum
-from typing import List, Optional
+from typing import Annotated, List, Optional
 from pydantic import ConfigDict, Field, field_validator, model_validator
 from sqlmodel import SQLModel
 
@@ -11,16 +10,19 @@ from app.models.resource import ActiveDeletionRequestRead, ResourceCapabilities
 from app.models.timestamps import UtcDatetime
 from app.models.users import UserPublicRead
 
-_INSTRUMENT_ID_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]{2,24}$')
+InstrumentId = Annotated[str, Field(
+    min_length=3,
+    max_length=25,
+    pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]*$",
+    description="3-25 letters, digits, underscores or hyphens, starting with a letter or digit. "
+    "Unique among instruments and project IDs, ignoring case.",
+)]
 
 
-def validate_instrument_id_format(instrument_id: str) -> str:
-    if not isinstance(instrument_id, str) or not _INSTRUMENT_ID_RE.fullmatch(instrument_id):
-        raise ValueError(
-            "instrument_id must be 3-25 chars, start with a letter or digit, "
-            "and contain only letters, digits, underscores, hyphens"
-        )
-    return instrument_id
+class InstrumentStatus(str, Enum):
+    ACTIVE = "active"
+    MAINTENANCE = "maintenance"
+    DECOMMISSIONED = "decommissioned"
 
 
 class InstrumentMembershipRole(str, Enum):
@@ -33,7 +35,7 @@ class InstrumentCreate(SQLModel):
     '''Fields required to register a new instrument.'''
     model_config = ConfigDict(extra="forbid")
 
-    instrument_id: str
+    instrument_id: InstrumentId
     instrument_name: str
     owner_ref: Optional[str] = Field(
         default=None,
@@ -58,11 +60,6 @@ class InstrumentCreate(SQLModel):
     description: Optional[str] = None
     instrument_type: Optional[str] = None
 
-    @field_validator("instrument_id")
-    @classmethod
-    def check_instrument_id(cls, v):
-        return validate_instrument_id_format(v)
-
     @field_validator("owner", "owner_orcid", "owner_ref", mode="before")
     @classmethod
     def blank_owner_to_none(cls, v):
@@ -77,7 +74,7 @@ class InstrumentUpdate(SQLModel):
     '''Partial update schema for Instrument. Only provided fields are modified.'''
     model_config = ConfigDict(extra="forbid")
 
-    instrument_id: str = None
+    instrument_id: InstrumentId = None
     instrument_name: str = None
     location: str = None
     other_id: Optional[str] = None
@@ -86,11 +83,6 @@ class InstrumentUpdate(SQLModel):
     model: Optional[str] = None
     description: Optional[str] = None
     instrument_type: Optional[str] = None
-
-    @field_validator("instrument_id")
-    @classmethod
-    def check_instrument_id(cls, v):
-        return validate_instrument_id_format(v)
 
 
 class InstrumentRead(SQLModel):
@@ -123,7 +115,7 @@ class InstrumentResponse(InstrumentRead):
     modification_time: Optional[UtcDatetime] = None
     last_activity_at: Optional[UtcDatetime] = None
     scientific_metadata: Optional[dict] = None
-    status: Optional[str] = None
+    status: Optional[InstrumentStatus] = None
     capabilities: Optional[ResourceCapabilities] = None
     deletion_request: Optional[ActiveDeletionRequestRead] = None
     members: Optional[List[AccessGroupMemberRead]] = Field(

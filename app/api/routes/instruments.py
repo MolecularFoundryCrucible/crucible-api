@@ -1,7 +1,7 @@
 from dataclasses import replace
 from typing import Annotated, Any, List, Optional
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, Header, HTTPException, Query, Request, Response
-from sqlalchemy import func, join
+from sqlalchemy import case, func, join
 from sqlmodel import Session, select
 
 from app.api.dependencies import get_engine
@@ -56,6 +56,7 @@ INSTRUMENT_PAGINATION = ResourcePaginationSpec(
         "activity": Instrument.last_activity_at,
         "location": func.lower(Instrument.location),
         "owner": person_sort(Instrument.owner_user_id),
+        "status": case({status.value: rank for rank, status in enumerate(InstrumentStatus)}, value=Instrument.status),
     },
     default_sort="created",
     default_direction="desc",
@@ -72,7 +73,6 @@ INSTRUMENT_FILTER_FIELDS = {
 INSTRUMENT_REPEATABLE_FILTERS = ("instrument_type", "location", "manufacturer", "status")
 
 
-VALID_INSTRUMENT_STATUSES = tuple(status.value for status in InstrumentStatus)
 
 
 _AFFILIATION_ROLES = {
@@ -401,29 +401,21 @@ def update_instrument(
 def set_instrument_status(
     auth_res: Annotated[Principal, Depends(authorize_user)],
     instrument_ref: InstrumentRef,
-    status: str,
+    status: InstrumentStatus,
     background_tasks: BackgroundTasks,
 ):
     """Change an instrument's lifecycle status.
 
-    Its own route rather than a field on PATCH: decommissioning is a lifecycle
-    transition, not a metadata edit, and carries a higher bar. An instrument with
-    datasets cannot be deleted, so this is how one is retired.
+    Requires editor. Any status may change to any other, including back from decommissioned.
+    An instrument with datasets cannot be deleted, so decommissioning is how one is retired.
     """
-    if status not in VALID_INSTRUMENT_STATUSES:
-        raise HTTPException(
-            status_code=422,
-            detail=f"status must be one of {list(VALID_INSTRUMENT_STATUSES)}")
-
     with Session(get_engine()) as session:
         instrument = get_instrument_or_404(session, instrument_ref)
         instrument_mfid = instrument.unique_id
 
-        # admin, not editor: retiring a machine is not a metadata edit, and the
-        # instrument's own service account holds only editor.
-        require_permission(session, auth_res, instrument_mfid, Permission.DELETE)
+        require_permission(session, auth_res, instrument_mfid, Permission.EDIT)
 
-        instrument.status = status
+        instrument.status = status.value
         session.add(instrument)
         touch_resource_modification_time(session, instrument_mfid)
         session.commit()

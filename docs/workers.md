@@ -30,7 +30,7 @@ A worker sends `PUT /workers/{worker_id}` at startup and then every `heartbeat_s
  "buckets": ["mf-storage-prod"], "worker_version": "0.4.1", "package_version": "0.2.1"}
 ```
 
-- `worker_id`: stable for one running instance, such as the pod name; 1 to 128 letters, digits, `_`, `.`, `:` or `-`, starting with a letter or digit. While it is live it belongs to the account that registered it; another account gets 409 `worker_id_taken`.
+- `worker_id`: stable for one running instance, such as the pod name; 1 to 128 letters, digits, `_`, `.`, `:` or `-`, starting with a letter or digit. While it is live it belongs to the account that registered it; another account gets 409 `worker_id_taken`. `DELETE /workers/{worker_id}` removes only a worker the calling account registered, unless that account has the platform admin role.
 - `kind`: `ingestion` or `postprocessing`.
 - `deployment`: the deployment's name, same format as `worker_id` (`WORKER_DEPLOYMENT`). Optional, but a worker without one is listed only while it is live. A new name starts a new deployment; forget the old one.
 - `scales_to_zero`: whether the deployment may run no worker (`WORKER_SCALES_TO_ZERO`); default false.
@@ -53,7 +53,7 @@ The schema may use `properties`, `additionalProperties`, `items`, `prefixItems`,
 A deployment keeps what its workers declared after they stop, so an ingestor or pipeline whose workers scale to zero stays offered, and a request for it is queued for the next worker the queue starts.
 
 - **Updating.** A worker that is new, or that declares anything different from its last registration, replaces its deployment's declaration. A heartbeat that changes nothing does not. In a rollout the new workers' declaration therefore wins as soon as they start, and old workers still running cannot switch it back. When several deployments describe the same ingestor or pipeline, or register different schemas for it, the latest declaration wins.
-- **Safeguards.** A worker declaring nothing never replaces a non-empty declaration (logged as `worker_deployment_empty_declaration`); dropped capabilities are logged as `worker_deployment_dropped`. A worker of another kind gets 409 `deployment_kind_mismatch`. A changed declaration from another account, while that account's worker in the deployment is live, gets 409 `deployment_taken`.
+- **Safeguards.** A worker declaring nothing never replaces a non-empty declaration (logged as `worker_deployment_empty_declaration`); dropped capabilities are logged as `worker_deployment_dropped`. A worker of another kind gets 409 `deployment_kind_mismatch`. A deployment belongs to the account that registered it: a worker of another account gets 409 `deployment_taken`, live workers or not. To move workers to another service account, start them under a new deployment name, check in `GET /workers/deployments` that it declares the same ingestors or pipelines, then stop the old workers and remove the old deployment. Removing a deployment first would [retire](#retiring) what only it declares and fail the work waiting for it; registering again does not undo that.
 - **During a rollout** an old worker may receive a request for an ingestor only the new workers have. It requeues the message after about 30 s, and fails the request as not supported once nothing offers the ingestor.
 
 ### Retiring

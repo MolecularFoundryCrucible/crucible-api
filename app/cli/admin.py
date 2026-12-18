@@ -129,7 +129,7 @@ def _create(values: dict, allow_additional: bool) -> tuple[str, str, str]:
     from app.auth.identity import IdentityTaken
     from app.tables import User
     from app.auth.api_keys import DEFAULT_KEY_NAME, create_key
-    from app.services.users import assert_profile_fields_available, commit_user, generate_unique_username, provision_user
+    from app.services.users import assert_profile_fields_allowed, commit_user, generate_unique_username, provision_user
 
     with Session(get_engine()) as session:
         existing = session.exec(select(User).where(User.platform_role == PlatformRole.ADMIN.value, User.is_service_account.is_(False))).all()
@@ -137,7 +137,7 @@ def _create(values: dict, allow_additional: bool) -> tuple[str, str, str]:
             names = ", ".join(user.username or user.unique_id for user in existing)
             raise Refused(f"A platform administrator already exists ({names}); pass --allow-additional to create another")
         try:
-            assert_profile_fields_available(session, username=values["username"], email=values["email"])
+            assert_profile_fields_allowed(session, username=values["username"], email=values["email"], allow_reserved=True)
         except HTTPException as error:
             raise Refused(f"Already in use: {_detail(error)}") from None
         if values["orcid"] and session.exec(select(User.id).where(User.unique_id == values["orcid"])).first() is not None:

@@ -39,7 +39,7 @@ from app.auth.registration import NotPending, StillReferenced, approve_pending_u
 from app.auth.identity import IdentityTaken, default_orcid_issuer, find_identity
 from app.auth.tokens import revoke_all_tokens
 from app.services.proposals import find_mf_user_proposals, usable_discovered_projects
-from app.services.users import assert_profile_fields_available, assert_username_kept_for_password, assert_self_chosen_username_allowed, commit_user, person_by_reference, profile_conflict, provision_user, resolve_user_by_identifier
+from app.services.users import assert_profile_fields_allowed, assert_username_kept, commit_user, person_by_reference, profile_conflict, provision_user, resolve_user_by_identifier
 from app.services.resources.projects import project_fields, project_leads, resolve_project_reference
 from app.models.pagination import PaginatedResponse
 from app.services.resources.pagination import execute_resource_page, person_name_key, prepare_resource_pagination
@@ -459,7 +459,7 @@ def create_user(auth_res: Annotated[Principal, Depends(authorize_user)], user_in
     with Session(get_engine()) as session:
         if orcid is not None and (find_identity(session, default_orcid_issuer(), orcid) is not None or session.exec(select(User.id).where(User.unique_id == orcid)).first() is not None):
             raise HTTPException(status_code=409, detail=ORCID_LINKED_TO_ANOTHER_ACCOUNT)
-        assert_profile_fields_available(session, username=user_info.username or None, email=user_info.email)
+        assert_profile_fields_allowed(session, username=user_info.username or None, email=user_info.email, allow_reserved=True)
 
     explicit_project_ids = set(project_ids or [])
     discovered_project_ids = set(find_mf_user_proposals(orcid)) if orcid is not None else set()
@@ -499,7 +499,7 @@ def create_user(auth_res: Annotated[Principal, Depends(authorize_user)], user_in
             )
 
         email = user_info.email.lower().strip() if user_info.email is not None else None
-        assert_profile_fields_available(session, username=user_info.username or None, email=user_info.email)
+        assert_profile_fields_allowed(session, username=user_info.username or None, email=user_info.email, allow_reserved=True)
         try:
             user = provision_user(
                 session, first_name=user_info.first_name, last_name=user_info.last_name,
@@ -534,10 +534,9 @@ def update_user(user_ref: UserRef, auth_res: Annotated[Principal, Depends(author
         if not auth_res.is_user(user):
             require_human_admin_safeguard(auth_res, user)
         update_data = user_update.model_dump(exclude_unset=True)
-        if not auth_res.is_platform_admin:
-            assert_self_chosen_username_allowed(update_data.get("username"), user.username)
-        assert_profile_fields_available(session, username=update_data.get("username"), email=update_data.get("email"), exclude_orcid=user_id)
-        assert_username_kept_for_password(session, user, update_data)
+        assert_profile_fields_allowed(session, username=update_data.get("username"), email=update_data.get("email"), current=user.username,
+                                      exclude_orcid=user_id, allow_reserved=auth_res.is_platform_admin)
+        assert_username_kept(update_data)
         for key, value in update_data.items():
             setattr(user, key, value)
 

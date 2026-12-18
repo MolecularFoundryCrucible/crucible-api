@@ -21,6 +21,7 @@
 - `lead_ref` and `role` filters on `GET /projects`.
 - `creation_time_gte`, `creation_time_lte`, `modification_time_gte` and `modification_time_lte` on `GET /projects`, `GET /instruments` and their facet endpoints.
 - `facet_query` on `GET /datasets/facets`, `GET /samples/facets`, `GET /instruments/facets` and `GET /projects/facets`, which searches a facet's values, labels and related identifiers.
+- `GET /account/username-availability`, which says whether the caller could take a username with `PATCH /account/profile` and, if not, why.
 - `kind` on each grant from `GET /resources/{mfid}/access`, naming the `{kind}` of the route that changes it.
 - `instrument_type_is_null` and `manufacturer_is_null` on `GET /instruments`, and `lead_is_null` and `role_is_null` on `GET /projects`, also on their facet endpoints.
 
@@ -37,6 +38,8 @@
 
 ### Fixed
 
+- `PATCH /account/profile` and `PATCH /users/{user_id}` refuse to clear any account's username with 409 `username_required` instead of failing with 500.
+- A username generated after a collision no longer ends its base with a separator before the numeric suffix.
 - `PATCH /ingestion_requests/{id}` stores the `ingestion_class` a worker reports for a request made with Auto-detect again.
 
 ## [4.4.1] - 2026-12-15

@@ -21,6 +21,7 @@ from app.models.users import (
     AccountProfileRead,
     AccountProfileUpdate,
     UserRead,
+    UsernameAvailability,
 )
 from app.auth.authentication import authorize_user, security
 from app.auth.authorization import caller_row, permission_filter
@@ -37,7 +38,7 @@ from app.config import require_feature
 from app.auth.linking import sign_in_labels
 from app.auth.api_keys import find_api_key, key_status, newest_key
 from app.services.proposals import ProposalServiceUnavailable, sync_projects
-from app.services.users import assert_profile_fields_available, assert_username_kept_for_password, assert_self_chosen_username_allowed, commit_user
+from app.services.users import assert_profile_fields_allowed, assert_username_kept, commit_user, username_problem
 
 
 router = APIRouter(tags=["account"])
@@ -112,16 +113,32 @@ def update_account_profile(auth_res: Annotated[Principal, Depends(authorize_user
         if user is None:
             raise HTTPException(status_code=404, detail="User not found")
         update_data = user_update.model_dump(exclude_unset=True)
-        if not auth_res.is_platform_admin:
-            assert_self_chosen_username_allowed(update_data.get("username"), user.username)
-        assert_profile_fields_available(session, username=update_data.get("username"), email=update_data.get("email"), exclude_orcid=user.unique_id)
-        assert_username_kept_for_password(session, user, update_data)
+        assert_profile_fields_allowed(session, username=update_data.get("username"), email=update_data.get("email"), current=user.username,
+                                      exclude_orcid=user.unique_id, allow_reserved=auth_res.is_platform_admin)
+        assert_username_kept(update_data)
         for key, value in update_data.items():
             setattr(user, key, value)
         session.add(user)
         commit_user(session)
         session.refresh(user)
         return _self_user_read(user)
+
+
+@router.get("/account/username-availability", response_model=UsernameAvailability)
+def check_username_availability(auth_res: Annotated[Principal, Depends(authorize_user)], username: Annotated[str, Query(min_length=1, max_length=64)]):
+    """Whether the caller could take `username` with PATCH /account/profile, by the same rules. A taken username
+    can still be lost to a concurrent request before the PATCH."""
+    with Session(get_engine()) as session:
+        user = caller_row(session, auth_res)
+        if user is None:
+            raise HTTPException(status_code=404, detail="User not found")
+        problem = username_problem(session, username, current=user.username, exclude_orcid=user.unique_id, allow_reserved=auth_res.is_platform_admin)
+        return UsernameAvailability(
+            username=username.lower(),
+            available=problem is None,
+            reason=problem.reason if problem else None,
+            message=problem.message if problem else None,
+        )
 
 
 @router.post("/account/sync-projects", response_model=ProjectSyncResult, responses={**feature_disabled_response("proposal_sync"), 502: {"description": "The proposal service could not be reached"}})

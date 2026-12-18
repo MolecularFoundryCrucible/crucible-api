@@ -3,6 +3,7 @@ from sqlmodel import Session, select
 
 from app.tables import User
 from app.auth.permissions import PlatformRole
+from app.models.users import validate_username_format
 from app.services.users import RESTRICTED_USERNAMES, generate_unique_username, is_restricted_username
 
 ME = "0tmnyhfztdwc1000w2kspzsnh0"
@@ -53,6 +54,37 @@ def test_admin_can_set_a_restricted_username(client, auth_as, people):
 def test_existing_holder_can_save_their_profile(client, auth_as, people):
     auth_as("0tmnyhfztdwc1000w2kspzsnh1")
     assert client.patch("/account/profile", json={"username": "support", "first_name": "Sam"}).status_code == 200
+
+
+def test_username_availability_applies_the_profile_rules(client, auth_as, people):
+    auth_as(ME)
+
+    def check(username):
+        response = client.get("/account/username-availability", params={"username": username})
+        assert response.status_code == 200, response.text
+        body = response.json()
+        return body["username"], body["available"], body["reason"]
+
+    assert check("Ada_Lovelace") == ("ada_lovelace", True, None)
+    assert check("a-da") == ("a-da", True, None)
+    assert check("bo-ss") == ("bo-ss", False, "taken")
+    assert check("ad-min") == ("ad-min", False, "reserved")
+    assert check("x") == ("x", False, "invalid")
+
+
+def test_no_account_can_clear_its_username(client, auth_as, people):
+    auth_as(ME)
+    refused = client.patch("/account/profile", json={"username": None})
+    assert (refused.status_code, refused.json()["detail"]["code"]) == (409, "username_required")
+    assert username_of(people, ME) == "ada"
+
+
+def test_generated_username_after_a_collision_keeps_the_format(db_engine):
+    with Session(db_engine) as session:
+        session.add(User(unique_id="0tmnyhfztdwc1000w2kspzsnh2", username="a" * 21 + "_bb", first_name="A", last_name="B"))
+        session.commit()
+        generated = generate_unique_username(session, "a" * 21, "bb")
+    assert validate_username_format(generated) == generated
 
 
 def test_generated_username_avoids_the_list(db_engine):

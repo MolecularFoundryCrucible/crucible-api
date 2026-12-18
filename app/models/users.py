@@ -143,6 +143,13 @@ class UserSearchResult(UserPublicRead):
     disabled_at: Optional[UtcDatetime] = Field(default=None, description="When an administrator switched this account off. Only administrators in elevated mode find disabled accounts.")
 
 
+class UsernameAvailability(SQLModel):
+    username: str = Field(description="The username as it would be stored, lowercased.")
+    available: bool
+    reason: Optional[Literal["invalid", "reserved", "taken"]] = Field(default=None, description="Why the username is unavailable; null when available.")
+    message: Optional[str] = None
+
+
 class AccountProfileUpdate(SQLModel):
     '''Self-service profile update. Does not allow changing is_service_account.'''
     model_config = ConfigDict(extra="forbid")

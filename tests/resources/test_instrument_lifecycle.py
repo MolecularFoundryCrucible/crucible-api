@@ -475,3 +475,27 @@ class TestProjectMfidOnDataset:
         auth_as("0000-0016", groups=[])
         resp = client.post("/datasets", json={"dataset_name": "d11", "project_id": "no-such-project"})
         assert resp.status_code == 404
+
+
+def test_openapi_publishes_instrument_status_instrument_id_and_access_kind_values(client):
+    spec = client.get("/openapi.json").json()
+    schemas = spec["components"]["schemas"]
+
+    def enum_of(schema):
+        options = schema.get("anyOf", [schema])
+        refs = [option["$ref"].rsplit("/", 1)[-1] for option in options if "$ref" in option]
+        return schemas[refs[0]]["enum"] if refs else schema.get("enum")
+
+    def parameter(path, method, name):
+        return next(p for p in spec["paths"][path][method]["parameters"] if p["name"] == name)["schema"]
+
+    statuses = ["active", "maintenance", "decommissioned"]
+    assert enum_of(schemas["InstrumentResponse"]["properties"]["status"]) == statuses
+    assert enum_of(parameter("/instruments/{instrument_ref}/status", "post", "status")) == statuses
+    for model in ("InstrumentCreate", "InstrumentUpdate"):
+        instrument_id = schemas[model]["properties"]["instrument_id"]
+        instrument_id = next((o for o in instrument_id.get("anyOf", []) if o.get("type") == "string"), instrument_id)
+        assert (instrument_id["minLength"], instrument_id["maxLength"]) == (3, 25)
+        assert instrument_id["pattern"]
+    for method in ("put", "delete"):
+        assert enum_of(parameter("/resources/{mfid}/access/{kind}/{principal}", method, "kind")) == ["users", "projects"]

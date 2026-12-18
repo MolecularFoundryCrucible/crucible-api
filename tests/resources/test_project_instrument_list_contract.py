@@ -301,6 +301,24 @@ def test_project_lead_and_role_sorts(client, make, act_as):
     assert order(f"/users/{ada.unique_id}/projects", sort="role") == ["p-1", "p-2"]
 
 
+def test_instrument_status_sort_follows_the_lifecycle(client, make, act_as):
+    ada = make.person("ada", platform_role=PlatformRole.CONTRIBUTOR)
+    for slug, status in (("in-d", "decommissioned"), ("in-a", "active"), ("in-m", "maintenance")):
+        make.instrument(slug, owner=ada, status=status)
+    act_as(ada)
+    every_status = ["active", "maintenance", "decommissioned"]
+
+    walked, cursor = [], None
+    for _ in range(3):
+        params = {"sort": "status", "status": every_status, "limit": 1} | ({"cursor": cursor} if cursor else {})
+        body = client.get("/instruments", params=params).json()
+        walked += [item["instrument_id"] for item in body["items"]]
+        cursor = body["next_cursor"]
+    assert walked == ["in-a", "in-m", "in-d"]
+    desc = client.get("/instruments", params={"sort": "status", "direction": "desc", "status": every_status})
+    assert _slugs(desc, "instrument_id") == ["in-d", "in-m", "in-a"]
+
+
 def test_instrument_location_and_owner_sorts(client, make, act_as):
     ada = make.person("ada", last_name="Zed", platform_role=PlatformRole.CONTRIBUTOR)
     bea = make.person("bea", last_name="Abe")

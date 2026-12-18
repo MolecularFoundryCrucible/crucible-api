@@ -1,5 +1,6 @@
 import pytest
 from fastapi import HTTPException
+from pydantic import TypeAdapter
 from sqlmodel import Session
 
 from app.tables import Instrument, Project, User
@@ -10,7 +11,9 @@ from app.services.resources.instruments import (
     resolve_instrument_mfids_to_ids,
     resolve_instrument_mfids_to_references,
 )
-from app.models.instrument import validate_instrument_id_format
+from app.models.instrument import InstrumentId
+
+validate_instrument_id_format = TypeAdapter(InstrumentId).validate_python
 
 
 class TestGrammar:

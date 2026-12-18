@@ -13,13 +13,14 @@
 ### Added
 
 - `sort` values `unique_id`, `measurement`, `session`, `data_format`, `project`, `instrument` and `owner` on `GET /datasets`, and `unique_id`, `sample_type`, `project` and `owner` on `GET /samples`.
-- `sort` values `lead` and `role` on `GET /projects` and `GET /users/{user_ref}/projects`, and `location` and `owner` on `GET /instruments`.
+- `sort` values `lead` and `role` on `GET /projects` and `GET /users/{user_ref}/projects`, and `location`, `owner` and `status` on `GET /instruments`.
 - `size_gte` and `size_lte` on `GET /datasets` and `GET /datasets/facets`, and `sort=size` on `GET /datasets`.
 - `python -m app.cli datasets sizes`, which sets each dataset's size to the total size of its files.
 - `GET /instruments/facets` for `instrument_type`, `location`, `manufacturer`, `owner` and `status`, counting each field under every `GET /instruments` filter except its own.
 - `GET /projects/facets` for `lead` and the caller's `role`.
 - `lead_ref` and `role` filters on `GET /projects`.
 - `facet_query` on `GET /datasets/facets`, `GET /samples/facets`, `GET /instruments/facets` and `GET /projects/facets`, which searches a facet's values, labels and related identifiers.
+- `kind` on each grant from `GET /resources/{mfid}/access`, naming the `{kind}` of the route that changes it.
 - `instrument_type_is_null` and `manufacturer_is_null` on `GET /instruments`, and `lead_is_null` and `role_is_null` on `GET /projects`, also on their facet endpoints.
 
 ### Changed
@@ -28,6 +29,9 @@
 - `GET /datasets/facets` and `GET /samples/facets` count each field under every filter except the filters on that field.
 - `measurement`, `data_format`, `session_name` and `instrument_mfid` on `GET /datasets`, `sample_type` on `GET /samples`, and `instrument_type`, `location`, `manufacturer` and `status` on `GET /instruments` are repeatable with OR semantics, also on their facet endpoints.
 - A field's values and its `*_is_null=true` filter combine with OR instead of returning 422.
+- Changing an instrument's status requires editor instead of admin.
+- OpenAPI types instrument `status` as the `InstrumentStatus` enum, publishes the `instrument_id` format, and lists `users` and `projects` as the `{kind}` values of `/resources/{mfid}/access/{kind}/{principal}`.
+- An unknown `{kind}` in `/resources/{mfid}/access/{kind}/{principal}` returns 422 instead of 404.
 
 ### Fixed
 

@@ -22,7 +22,7 @@ POLICIES = {
     "dataset": CapabilityPolicy(Role.ADMIN, None, Permission.CREATE, holds_files=True),
     "sample": CapabilityPolicy(Role.ADMIN, None, Permission.CREATE),
     "project": CapabilityPolicy(Role.EDITOR, Permission.EDIT, None, has_assigned_records=True),
-    "instrument": CapabilityPolicy(Role.ADMIN, Permission.DELETE, None, has_assigned_records=True,
+    "instrument": CapabilityPolicy(Role.ADMIN, Permission.EDIT, None, has_assigned_records=True,
                                    grant_roles=(Role.ADMIN, Role.EDITOR, Role.VIEWER)),
 }
 

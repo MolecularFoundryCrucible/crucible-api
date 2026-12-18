@@ -15,7 +15,7 @@ class ResourceCapabilities(SQLModel):
     can_edit: bool = Field(description="PATCH on the record would be accepted: editor or above.")
     can_manage_access: bool = Field(description="The caller may change who has access: grants on a dataset or sample (admin), members of a project (editor) or an instrument (admin).")
     can_view_access: bool = Field(default=False, description="GET /resources/{mfid}/access would be accepted: a role on the record other than through public access, or platform administrator authority.")
-    can_change_status: bool = Field(description="Projects: PATCH status (editor). Instruments: POST /instruments/{instrument_ref}/status (admin). Always false for datasets and samples.")
+    can_change_status: bool = Field(description="Projects: PATCH status (editor). Instruments: POST /instruments/{instrument_ref}/status (editor). Always false for datasets and samples.")
     can_transfer: bool = Field(description="POST /resources/{mfid}/transfer_ownership would be accepted: owner.")
     can_delete: bool = Field(default=False, description="DELETE /resources/{mfid}?force=true would be accepted: owner, and for a project or instrument no datasets or samples still assigned.")
     can_delete_files: bool = Field(default=False, description="Datasets only. `DELETE /files/{file_id}` would be accepted for a file of this dataset: the caller may delete on the dataset and it is not pending deletion.")

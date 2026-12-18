@@ -48,6 +48,7 @@ def _grant_read(access_group: AccessGroup, permission: str, users, projects, ins
             principal_id=user.unique_id,
             principal_type="service_account" if user.is_service_account else "user",
             permission=permission,
+            kind="users",
             slug=user.username,
             display_name=display_name,
         )
@@ -57,6 +58,7 @@ def _grant_read(access_group: AccessGroup, permission: str, users, projects, ins
             principal_id=project.unique_id,
             principal_type="project",
             permission=permission,
+            kind="projects",
             slug=project.project_id,
             display_name=project.title or project.project_id,
         )

@@ -30,7 +30,7 @@ def upgrade() -> None:
             IF changed IS NULL THEN
                 RETURN NULL;
             END IF;
-            PERFORM 1 FROM public.dataset WHERE id = ANY(changed) ORDER BY id FOR UPDATE;
+            PERFORM 1 FROM public.dataset WHERE id = ANY(changed) ORDER BY id FOR NO KEY UPDATE;
             UPDATE public.dataset d SET size = (SELECT sum(f.size) FROM public.associatedfile f WHERE f.dataset_id = d.id)
             WHERE d.id = ANY(changed);
             RETURN NULL;

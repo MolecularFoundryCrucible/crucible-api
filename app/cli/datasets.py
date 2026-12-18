@@ -43,7 +43,7 @@ def _run_sizes(args: argparse.Namespace) -> int:
         ids = stale[start:start + BATCH]
         with engine.begin() as connection:
             # Lock first, so the UPDATE's snapshot includes file changes committed while it waited.
-            connection.execute(text("SELECT 1 FROM public.dataset WHERE id = ANY(:ids) ORDER BY id FOR UPDATE"), {"ids": ids})
+            connection.execute(text("SELECT 1 FROM public.dataset WHERE id = ANY(:ids) ORDER BY id FOR NO KEY UPDATE"), {"ids": ids})
             changed += connection.execute(text(
                 "UPDATE public.dataset d SET size = files.total "
                 "FROM (SELECT d.id, (SELECT sum(f.size) FROM public.associatedfile f WHERE f.dataset_id = d.id) AS total "

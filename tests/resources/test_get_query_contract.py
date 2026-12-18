@@ -703,6 +703,22 @@ def test_concurrent_file_additions_to_one_dataset_both_count(make, db_engine):
         assert session.get(Dataset, dataset.id).size == 15
 
 
+def test_adding_a_file_does_not_wait_for_another_transactions_foreign_key_check(make, db_engine):
+    from sqlalchemy import text
+
+    ada = make.person("ada")
+    dataset = make.dataset("checked", owner=ada)
+    with db_engine.connect() as checking:
+        checking.execute(text("SELECT 1 FROM dataset WHERE id = :id FOR KEY SHARE"), {"id": dataset.id})
+        with Session(db_engine) as session:
+            session.exec(text("SET LOCAL lock_timeout = '2s'"))
+            session.add(_file(dataset, "a.txt", 10))
+            session.commit()
+        checking.rollback()
+    with Session(db_engine) as session:
+        assert session.get(Dataset, dataset.id).size == 10
+
+
 def test_datasets_filter_and_sort_by_size(client, make, act_as, db_engine):
     ada = make.person("ada")
     small = make.dataset("small", owner=ada)

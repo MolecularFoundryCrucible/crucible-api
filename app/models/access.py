@@ -15,7 +15,7 @@ class AccessPrincipalType(str, Enum):
     UNKNOWN = "unknown"
 
 
-class AccessGranteeKind(str, Enum):
+class AccessPrincipalKind(str, Enum):
     USERS = "users"
     PROJECTS = "projects"
 
@@ -56,6 +56,12 @@ class AccessGrantRead(SQLModel):
     principal_id: str
     principal_type: AccessPrincipalType
     permission: AccessPermission
+    kind: Optional[AccessPrincipalKind] = Field(
+        default=None,
+        description="The {kind} of PUT and DELETE /resources/{mfid}/access/{kind}/{principal_id} for this grant. "
+        "Null for public access, which changes through /resources/{mfid}/access/public, and for grants that follow "
+        "instrument assignment or system configuration.",
+    )
     slug: Optional[str] = None
     display_name: Optional[str] = None
     capabilities: Optional[EntryCapabilities] = None

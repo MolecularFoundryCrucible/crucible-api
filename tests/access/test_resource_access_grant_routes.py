@@ -32,6 +32,7 @@ def test_list_resource_access_shows_canonical_grant(client, world, act_as):
         "principal_id": "0000-0001-2345-6789",
         "principal_type": "user",
         "permission": "owner",
+        "kind": "users",
         "slug": "a_owner",
         "display_name": "A_owner Test",
         "capabilities": {"can_remove": False, "can_change_role": False, "assignable_roles": []},
@@ -47,6 +48,22 @@ def _publish(db_engine):
     with Session(db_engine) as session:
         set_public(session, "ds_1", True)
         session.commit()
+
+
+def test_each_grant_names_the_kind_that_changes_it(client, db_engine, make, world, act_as):
+    make.project("p-1", owner=world.owner)
+    _publish(db_engine)
+    act_as(world.owner)
+    for path in ("users/b_grantee", "projects/p-1"):
+        assert client.put(f"/resources/ds_1/access/{path}", json={"permission": "viewer"}).status_code == 200
+
+    grants = client.get("/resources/ds_1/access").json()
+    assert sorted((g["principal_type"], g["kind"]) for g in grants) == [
+        ("project", "projects"), ("public", None), ("user", "users"), ("user", "users"),
+    ]
+    for g in grants:
+        if g["kind"] and g["permission"] != "owner":
+            assert client.delete(f"/resources/ds_1/access/{g['kind']}/{g['principal_id']}").status_code == 200
 
 
 def test_direct_viewer_reads_the_access_list_read_only(client, make, world, act_as):

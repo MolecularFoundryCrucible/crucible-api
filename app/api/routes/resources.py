@@ -19,7 +19,7 @@ from app.tables import (
     ScientificMetadataBinary, User, UserAccessGroupLink,
 )
 from app.models.ai import ChunkHit, ChunkSearchRequest, ResourceEmbeddingRead
-from app.models.access import AccessGranteeKind, AccessGrantRead, AccessGrantWrite
+from app.models.access import AccessPrincipalKind, AccessGrantRead, AccessGrantWrite
 from app.models.datasets import DatasetResponse, ScientificMetadataBinaryRead
 from app.models.deletion import DeletionRequestCapabilities, DeletionRequestRead
 from app.services.resources.deletion import deletion_preview_read, deletion_summary
@@ -739,8 +739,6 @@ def _resolve_grantee(session, kind: str, principal: str):
             raise HTTPException(status_code=404, detail=f"Project '{principal}' not found")
         group_name = proj.unique_id
         group_type = AccessGroupType.PROJECT.value
-    else:
-        raise HTTPException(status_code=404, detail=f"Unknown principal kind '{kind}'")
 
     ag = session.exec(select(AccessGroup).where(
         AccessGroup.group_name == group_name,
@@ -777,11 +775,11 @@ def list_resource_access(mfid: str, auth_res: Annotated[Principal, Depends(autho
 
 
 @router.put("/resources/{mfid}/access/{kind}/{principal}", response_model=AccessGrantRead)
-def set_resource_access(mfid: str, kind: AccessGranteeKind, principal: str, body: AccessGrantWrite,
+def set_resource_access(mfid: str, kind: AccessPrincipalKind, principal: str, body: AccessGrantWrite,
                         auth_res: Annotated[Principal, Depends(authorize_user)]):
-    """Grant or change a principal's access. Idempotent.
+    """Grant or change a principal's access to a dataset or sample. Idempotent.
 
-    `kind` is `users` or `projects`. Requires admin on the resource, and you
+    `kind` is `users` or `projects`, as in each grant's `kind` from GET /resources/{mfid}/access. Requires admin on the resource, and you
     may not grant above your own role nor overwrite a grant above it. Owner
     grants and changes to an existing owner require transfer_ownership.
     Projects and instruments are shared through /projects/{project_ref}/users and
@@ -814,7 +812,7 @@ def set_resource_access(mfid: str, kind: AccessGranteeKind, principal: str, body
 
 
 @router.delete("/resources/{mfid}/access/{kind}/{principal}", response_model=DetailResponse)
-def revoke_resource_access(mfid: str, kind: AccessGranteeKind, principal: str,
+def revoke_resource_access(mfid: str, kind: AccessPrincipalKind, principal: str,
                            auth_res: Annotated[Principal, Depends(authorize_user)]):
     """Revoke a principal's access.
 

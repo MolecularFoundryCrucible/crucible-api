@@ -10,10 +10,12 @@
 
 ### Removed
 
+- `AUTH_CACHE_TTL` and `AUTH_CACHE_MAXSIZE`; `settings check` reports them as no longer read.
 - The legacy Hub client settings `HUB_AUTH_ENABLED`, `HUB_AUTH_CLIENT_ID`, `HUB_AUTH_CALLBACK_URI` and `HUB_AUTH_CLIENT_SECRET`; the server refuses to start while one is set.
 
 ### Changed
 
+- A revoked or expired API key is refused on every worker on the next request, instead of after up to `AUTH_CACHE_TTL` seconds on workers that had cached it.
 - The server refuses to start when two `CRUCIBLE_AUTH_PROVIDERS` entries share an issuer.
 - Provider discovery warnings report the HTTP status or error type instead of the underlying HTTP or parsing error message.
 

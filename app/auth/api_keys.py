@@ -44,11 +44,17 @@ def active(now: datetime | None = None):
     return (ApiKey.revoked_at == None) & or_(ApiKey.expires_at == None, ApiKey.expires_at > now_or(now))  # noqa: E711
 
 
-def find_api_key(session: Session, presented: str) -> ApiKey | None:
-    """The stored key matching what was presented, in any state, by its hash."""
+def presented_hash(presented: str) -> str | None:
+    """The hash to look a presented key up by; None for input no key can match."""
     if not presented or len(presented) > 256:
         return None
-    return session.exec(select(ApiKey).where(ApiKey.key_hash == key_hash(presented))).one_or_none()
+    return key_hash(presented)
+
+
+def find_api_key(session: Session, presented: str) -> ApiKey | None:
+    """The stored key matching what was presented, in any state, by its hash."""
+    digest = presented_hash(presented)
+    return session.exec(select(ApiKey).where(ApiKey.key_hash == digest)).one_or_none() if digest else None
 
 
 def newest_keys(session: Session, user_ids, now: datetime | None = None) -> dict[int, ApiKey]:

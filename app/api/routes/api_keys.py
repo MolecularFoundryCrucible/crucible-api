@@ -11,7 +11,7 @@ from app.auth.api_keys import KEY_LIFETIME, MAX_ACTIVE_KEYS, TooManyKeys, active
 from app.models.api_keys import ApiKeyCreate, ApiKeyCreated, ApiKeyListItem, ApiKeyRename
 from app.tables import ApiKey
 from app.models.pagination import PaginatedResponse
-from app.auth.authentication import authorize_user, forget_cached_key_hash
+from app.auth.authentication import authorize_user
 from app.auth.authorization import caller_row, require_human_admin_safeguard, require_platform_admin, require_recent_session
 from app.utils.cursor_utils import CursorError, cursor_primary_value, filter_fingerprint, new_cursor, validate_cursor
 from app.auth.permissions import Principal
@@ -57,7 +57,6 @@ def _revoke(session: Session, user_id: int, key_id: int, actor) -> None:
         raise HTTPException(status_code=404, detail="No such API key")
     revoke_key(session, key, actor=actor)
     session.commit()
-    forget_cached_key_hash(key.key_hash)
 
 
 _CREATE_RESPONSES = {**_STEP_UP, 409: {"description": f"`too_many_keys`: at most {MAX_ACTIVE_KEYS} active keys"}, 422: {"description": "expires_at in the past or more than a year away, or given with never_expires"}}

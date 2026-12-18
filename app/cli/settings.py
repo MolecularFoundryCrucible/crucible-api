@@ -21,7 +21,7 @@ POD_SPEC_PATHS = {
 }
 # Read by the image outside the settings groups, so not reported as unknown.
 OTHER_VARIABLES = frozenset({
-    "ALEMBIC_PRODUCTION_DATABASE", "API_VERSION", "AUTH_CACHE_MAXSIZE", "AUTH_CACHE_TTL", "BRANCH_NAME",
+    "ALEMBIC_PRODUCTION_DATABASE", "API_VERSION", "BRANCH_NAME",
     "CRUCIBLE_SECRETS_DIR", "DB_CONF_FILE", "FORWARDED_ALLOW_IPS", "GITHASH", "GOOGLE_APPLICATION_CREDENTIALS",
     "GOOGLE_CLOUD_PROJECT", "MAX_UPLOAD_BYTES", "MULTIPART_DATASET_BYTES", "MULTIPART_DATASET_SESSIONS",
     "MULTIPART_OWNER_BYTES", "MULTIPART_OWNER_SESSIONS", "MULTIPART_SIGNING_INTERVAL_SECONDS",
@@ -32,6 +32,7 @@ OTHER_VARIABLES = frozenset({
 # Settings the server no longer reads, with what replaced them.
 RETIRED_VARIABLES = {
     **{name: "Google storage uses Application Default Credentials" for name in ("GCS_SA", "GCS_SA_FILE", "GCS_SA_VERSION")},
+    **{name: "API keys are checked against the database on every request" for name in ("AUTH_CACHE_TTL", "AUTH_CACHE_MAXSIZE")},
     **{
         name: "list the provider in CRUCIBLE_AUTH_PROVIDERS, with its secret in OIDC_{KEY}_CLIENT_SECRET"
         for name in (

@@ -14,7 +14,7 @@ from app.services.files.cleanup import run_cleanup
 from app.storage import StoreUnavailable
 from app.tables import AssociatedFile, Dataset, FileVersion, Instrument, Project, Resource, ResourceSettings, UploadSession
 from app.models.multipart import MultipartInitiate
-from tests.files.test_multipart_lifecycle import DATA, SHA, MemoryStorage, complete, put, publish, replace, start
+from tests.files.test_multipart_lifecycle import DATA, SHA, MemoryStorage, complete, publish, replace
 import tests.files.test_multipart_lifecycle as lifecycle
 
 flow = lifecycle.flow

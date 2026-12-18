@@ -9,7 +9,6 @@ from app.services.workers.pipelines import NO_PARAMETERS, schema_hash
 from app.services.workers.retirement import RETIRED_RUN, retire_capability
 from app.tables import AccessGroup, Dataset, DeletionRequest, PipelineRegistration, PostprocessingRun, Resource, ResourceACL, Sample, User, WorkerDeployment
 from app.auth.permissions import PlatformRole, Role
-from tests.platform.test_workers import clock  # noqa: F401
 
 ME = "0000-0005-0000-0001"
 STRANGER = "0000-0005-0000-0002"

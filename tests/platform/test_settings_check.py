@@ -9,6 +9,7 @@ import yaml
 from app import config
 from app.cli import settings as check
 from app.cli.__main__ import main
+from tests.hub_clients import hub_client_environment
 
 VERSION = "projects/1/secrets/{}/versions/1"
 SERVER_ENV = {
@@ -157,7 +158,7 @@ def orcid_list(issuer):
 
 
 ISSUER_WARNING = "The ORCID provider's issuer (https://sandbox.orcid.org) and ORCID_ISSUER (https://orcid.org) differ, so a person signing in through both is refused"
-HUB_ON = {"HUB_AUTH_ENABLED": "true", "HUB_AUTH_CALLBACK_URI": "https://hub.example/callback", "HUB_AUTH_CLIENT_SECRET": "s", "OIDC_ORCID_CLIENT_SECRET": "s", "HUB_AUTH_PUBLIC_API_URL": "https://api.example", "CRUCIBLE_AUTH_PROVIDERS": orcid_list("https://orcid.org")}
+HUB_ON = {**hub_client_environment("https://hub.example/callback"), "OIDC_ORCID_CLIENT_SECRET": "s", "HUB_AUTH_PUBLIC_API_URL": "https://api.example", "CRUCIBLE_AUTH_PROVIDERS": orcid_list("https://orcid.org")}
 
 
 def test_differing_orcid_issuers_warn_but_do_not_fail():

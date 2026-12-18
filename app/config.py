@@ -32,6 +32,12 @@ RETIRED_STORAGE_SETTINGS = {
     "MULTIPART_UPLOAD_SIGNER": "the store's service_account in STORAGE_STORES",
     "MULTIPART_UPLOAD_PROJECT": "the store's project in STORAGE_STORES",
 }
+# Legacy single-client settings replaced by CRUCIBLE_AUTH_CLIENTS; the server refuses to start while one is set.
+RETIRED_CLIENT_SETTINGS = {
+    name: "CRUCIBLE_AUTH_CLIENTS, with the secret in OAUTH_{KEY}_CLIENT_SECRET"
+    for name in ("HUB_AUTH_ENABLED", "HUB_AUTH_CLIENT_ID", "HUB_AUTH_CALLBACK_URI", "HUB_AUTH_CLIENT_SECRET")
+}
+RETIRED_SETTINGS = {**RETIRED_STORAGE_SETTINGS, **RETIRED_CLIENT_SETTINGS}
 MIN_CLIENT_SECRET_LENGTH = 32
 # OWASP Password Storage Cheat Sheet: Argon2id configurations of equal strength, as (memory KiB, iterations).
 ARGON2_FLOOR = ((47104, 1), (19456, 2), (12288, 3), (9216, 4), (7168, 5))
@@ -495,19 +501,7 @@ class AuthSettings(SettingsGroup):
 class HubSettings(SettingsGroup):
     model_config = SettingsConfigDict(env_prefix="HUB_AUTH_")
 
-    enabled: bool = False
-    client_id: str = "crucible-hub"
-    callback_uri: str = ""
     public_api_url: str | None = None
-    client_secret: SecretStr | None = None
-
-    def problems(self, settings: "Settings") -> list[str]:
-        if not self.enabled:
-            return []
-        found = self.missing("client_secret", "callback_uri")
-        if not settings.auth.providers and not settings.auth.password_enabled:
-            found.append("CRUCIBLE_AUTH_PROVIDERS")
-        return found
 
 
 class StorageSettings(SettingsGroup):
@@ -634,8 +628,8 @@ _SECRETS: dict[str, tuple[str, str]] = {
     if info.annotation == SecretStr | None
 }
 # Sent verbatim in HTTP Basic credentials and ORCID token requests, where a stray newline breaks every sign-in.
-_SINGLE_LINE_SECRETS = frozenset({"HUB_AUTH_CLIENT_SECRET", "CRUCIBLE_AUTH_PEPPER"})
-_LONG_SECRETS = frozenset({"HUB_AUTH_CLIENT_SECRET", "CRUCIBLE_SECRET_KEY", "CRUCIBLE_CURSOR_SIGNING_KEY"})
+_SINGLE_LINE_SECRETS = frozenset({"CRUCIBLE_AUTH_PEPPER"})
+_LONG_SECRETS = frozenset({"CRUCIBLE_SECRET_KEY", "CRUCIBLE_CURSOR_SIGNING_KEY"})
 _FEATURES = {"ingestion": "ingestion", "printing": "printing", "proposal_sync": "proposals"}
 
 
@@ -791,7 +785,7 @@ def _retired_settings_given() -> list[str]:
     load_env_file()
     secrets_dir = _secrets_dir()
     given = []
-    for name, replacement in RETIRED_STORAGE_SETTINGS.items():
+    for name, replacement in RETIRED_SETTINGS.items():
         if any(optional_env(f"{name}{suffix}") is not None for suffix in ("", "_FILE", "_VERSION")) or (secrets_dir and (Path(secrets_dir) / name).is_file()):
             given.append(f"{name} (use {replacement})")
     return given
@@ -800,7 +794,7 @@ def _retired_settings_given() -> list[str]:
 def check_settings() -> None:
     retired = _retired_settings_given()
     if retired:
-        raise ConfigurationError(f"Storage is configured with STORAGE_STORES now; remove {', '.join(retired)}")
+        raise ConfigurationError(f"These settings are no longer read; remove {', '.join(retired)}")
     found = missing_required_settings()
     if found:
         raise ConfigurationError(f"Missing required settings: {', '.join(found)}")
@@ -815,8 +809,6 @@ def check_settings() -> None:
     _warn_about_plain_http(settings)
     if settings.auth.password_registration == "open":
         raise ConfigurationError("CRUCIBLE_AUTH_PASSWORD_REGISTRATION=open is refused: nothing verifies who signs up with a password, so use approval and let an administrator approve each account")
-    if settings.auth.clients and settings.hub.enabled:
-        raise ConfigurationError("CRUCIBLE_AUTH_CLIENTS and HUB_AUTH_ENABLED are both set; list the Hub in CRUCIBLE_AUTH_CLIENTS and unset HUB_AUTH_ENABLED, HUB_AUTH_CLIENT_ID, HUB_AUTH_CALLBACK_URI and HUB_AUTH_CLIENT_SECRET")
     try:
         MultipartStorageConfig.from_env()
     except ValueError as error:

@@ -17,6 +17,7 @@ from app.auth.tokens import InvalidGrant, issue_tokens
 from app.auth.permissions import PlatformRole
 from tests.auth.test_auth_providers import LAB_ENTRY, ORCID_ENTRY, set_providers
 from tests.auth.test_hub_provider_flow import create_after_review
+from tests.hub_clients import hub_client_environment
 
 remote = provider_tests.remote
 LAB_ISSUER = LAB_ENTRY["issuer"]
@@ -90,8 +91,7 @@ def test_waiting_accounts_get_no_hub_tokens_or_api_key(db_engine, use_engine):
 def hub(remote, client, db_engine, monkeypatch):
     import app.api.routes.browser_sign_in as hub_routes
 
-    for name, value in {"HUB_AUTH_CALLBACK_URI": SIGN_IN_CALLBACK, "HUB_AUTH_PUBLIC_API_URL": "http://localhost:7777", "HUB_AUTH_ENABLED": "true",
-                        "HUB_AUTH_CLIENT_SECRET": "test-only-secret-padded-to-32-characters"}.items():
+    for name, value in {**hub_client_environment(SIGN_IN_CALLBACK), "HUB_AUTH_PUBLIC_API_URL": "http://localhost:7777"}.items():
         monkeypatch.setenv(name, value)
     set_providers(monkeypatch, ORCID_ENTRY, {**LAB_ENTRY, "registration": "approval"})
     monkeypatch.setattr(hub_routes, "get_api_root_path", lambda: "")

@@ -38,8 +38,7 @@ def client(db_engine, monkeypatch):
         "CRUCIBLE_AUTH_ARGON2_MEMORY_KIB": "19456", "CRUCIBLE_AUTH_ARGON2_TIME_COST": "2",
     }.items():
         monkeypatch.setenv(name, value)
-    for name in ("HUB_AUTH_ENABLED", "CRUCIBLE_AUTH_PROVIDERS"):
-        monkeypatch.delenv(name, raising=False)
+    monkeypatch.delenv("CRUCIBLE_AUTH_PROVIDERS", raising=False)
     for module in (routes, device_routes):
         monkeypatch.setattr(module, "get_api_root_path", lambda: "")
     config.get_settings.cache_clear()

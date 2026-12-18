@@ -24,6 +24,7 @@ from app.config import get_settings, missing_required_settings
 from app.tables import AuthEvent, LoginCode, LoginTransaction, User, UserIdentity
 from app.utils.general import is_valid_mfid
 from tests.auth.test_auth_providers import LAB_ENTRY, ORCID_ENTRY, FakeProvider
+from tests.hub_clients import hub_client_environment
 
 HUB_CALLBACK = "https://hub.example/hub/auth/callback"
 API_URL = "http://localhost:7777"
@@ -55,10 +56,8 @@ def configure(monkeypatch):
     def apply(*entries):
         monkeypatch.setenv("CRUCIBLE_AUTH_PROVIDERS", json.dumps(list(entries)))
         get_settings.cache_clear()
-    monkeypatch.setenv("HUB_AUTH_ENABLED", "true")
-    monkeypatch.setenv("HUB_AUTH_CLIENT_ID", "crucible-hub")
-    monkeypatch.setenv("HUB_AUTH_CLIENT_SECRET", "hub-secret-padded-to-at-least-32-chars00")
-    monkeypatch.setenv("HUB_AUTH_CALLBACK_URI", HUB_CALLBACK)
+    for name, value in hub_client_environment(HUB_CALLBACK, secret="hub-secret-padded-to-at-least-32-chars00").items():
+        monkeypatch.setenv(name, value)
     monkeypatch.setenv("HUB_AUTH_PUBLIC_API_URL", API_URL)
     monkeypatch.setenv("OIDC_ORCID_CLIENT_SECRET", "orcid-secret")
     monkeypatch.setenv("OIDC_LAB_CLIENT_SECRET", "lab-secret")
@@ -183,7 +182,7 @@ def test_a_provider_session_counts_as_recent_only_where_session_step_up_allows(c
 
 
 def test_methods_is_empty_without_the_hub(client, monkeypatch):
-    monkeypatch.setenv("HUB_AUTH_ENABLED", "false")
+    monkeypatch.delenv("CRUCIBLE_AUTH_CLIENTS")
     get_settings.cache_clear()
     assert client.get("/auth/methods").json() == []
 
@@ -698,7 +697,7 @@ def test_metadata_names_the_same_issuer_as_redirects(oauth_client):
 
 
 def test_no_metadata_without_clients(oauth_client, monkeypatch):
-    monkeypatch.setenv("HUB_AUTH_ENABLED", "false")
+    monkeypatch.delenv("CRUCIBLE_AUTH_CLIENTS")
     get_settings.cache_clear()
     assert oauth_client.get("/.well-known/oauth-authorization-server").status_code == 404
 
@@ -713,8 +712,6 @@ def test_a_sign_in_records_the_client_it_came_through(oauth_client, remote, db_e
 
 
 def test_a_provider_sign_in_for_a_public_client_waits_for_the_persons_allow(oauth_client, remote, db_engine, monkeypatch):
-    for name in ("HUB_AUTH_ENABLED", "HUB_AUTH_CLIENT_ID", "HUB_AUTH_CLIENT_SECRET", "HUB_AUTH_CALLBACK_URI"):
-        monkeypatch.delenv(name)
     monkeypatch.setenv("CRUCIBLE_AUTH_CLIENTS", json.dumps([{"key": "nanocrucible", "client_id": "nano-crucible", "display_name": "nano-crucible", "type": "public", "redirect_uris": ["http://127.0.0.1/callback"]}]))
     get_settings.cache_clear()
     link(db_engine, LAB_ISSUER, "lab-user")

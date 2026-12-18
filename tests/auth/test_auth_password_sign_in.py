@@ -17,6 +17,7 @@ from app.api.dependencies import get_engine
 from app.api.routes import browser_sign_in as routes
 from app.api.routes import oauth as oauth_routes
 from app.auth.passwords import store_password
+from tests.hub_clients import hub_client_environment
 from app.tables import (
     AuthEvent, LoginTransaction, LocalCredential, User,
 )
@@ -34,7 +35,7 @@ FAILED = "Sign-in failed. Check your details, or try again in a few minutes."
 @pytest.fixture
 def settings(monkeypatch):
     values = {
-        "HUB_AUTH_ENABLED": "true", "HUB_AUTH_CLIENT_SECRET": SECRET, "HUB_AUTH_CALLBACK_URI": CALLBACK, "HUB_AUTH_PUBLIC_API_URL": API_URL,
+        **hub_client_environment(CALLBACK, secret=SECRET), "HUB_AUTH_PUBLIC_API_URL": API_URL,
         "CRUCIBLE_AUTH_PASSWORD_ENABLED": "true", "CRUCIBLE_AUTH_PEPPER": "p" * 40, "CRUCIBLE_AUTH_PEPPER_ID": "one",
         "CRUCIBLE_AUTH_ARGON2_MEMORY_KIB": "19456", "CRUCIBLE_AUTH_ARGON2_TIME_COST": "2",
     }
@@ -345,8 +346,6 @@ def test_a_public_client_gets_the_code_only_after_the_person_allows_it(client, d
     import json
 
     loopback = "http://127.0.0.1:53817/callback"
-    for name in ("HUB_AUTH_ENABLED", "HUB_AUTH_CLIENT_SECRET", "HUB_AUTH_CALLBACK_URI"):
-        monkeypatch.delenv(name)
     monkeypatch.setenv("CRUCIBLE_AUTH_CLIENTS", json.dumps([
         {"key": "hub", "client_id": "crucible-hub", "display_name": "Crucible Hub", "type": "confidential", "redirect_uris": [CALLBACK]},
         {"key": "nanocrucible", "client_id": "nano-crucible", "display_name": "nano-crucible", "type": "public", "redirect_uris": ["http://127.0.0.1/callback"]},
@@ -380,8 +379,6 @@ def test_a_public_client_can_end_on_the_code_page_and_redeem_the_pasted_code(cli
     import json
 
     code_page = f"{API_URL}/oauth/code"
-    for name in ("HUB_AUTH_ENABLED", "HUB_AUTH_CLIENT_SECRET", "HUB_AUTH_CALLBACK_URI"):
-        monkeypatch.delenv(name)
     monkeypatch.setenv("CRUCIBLE_AUTH_CLIENTS", json.dumps([
         {"key": "hub", "client_id": "crucible-hub", "display_name": "Crucible Hub", "type": "confidential", "redirect_uris": [CALLBACK]},
         {"key": "nanocrucible", "client_id": "nano-crucible", "display_name": "nano-crucible", "type": "public", "redirect_uris": ["http://127.0.0.1/callback"]},

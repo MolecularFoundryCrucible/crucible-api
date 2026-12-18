@@ -1,5 +1,4 @@
-"""Programs that sign people in through this API: CRUCIBLE_AUTH_CLIENTS, or the Hub alone from the
-older HUB_AUTH_* settings when that list is not given."""
+"""Programs that sign people in through this API: CRUCIBLE_AUTH_CLIENTS."""
 import logging
 import secrets
 from dataclasses import dataclass
@@ -56,14 +55,8 @@ def code_page_url() -> str | None:
 
 def registered_clients() -> tuple[RegisteredClient, ...]:
     settings = get_settings()
-    if settings.auth.clients:
-        listed = tuple(RegisteredClient(client.client_id, client.display_name, client.redirect_uris, client.secret_name if client.type == "confidential" else None, client.type) for client in settings.auth.clients)
-        return listed + _device_approval(listed)
-    hub = settings.hub
-    if not hub.enabled:
-        return ()
-    redirects = tuple(uri.strip() for uri in hub.callback_uri.split(",") if uri.strip())
-    return (RegisteredClient(hub.client_id, "Crucible Hub", redirects, "HUB_AUTH_CLIENT_SECRET"),)
+    listed = tuple(RegisteredClient(client.client_id, client.display_name, client.redirect_uris, client.secret_name if client.type == "confidential" else None, client.type) for client in settings.auth.clients)
+    return listed + _device_approval(listed)
 
 
 def _device_approval(listed: tuple[RegisteredClient, ...]) -> tuple[RegisteredClient, ...]:

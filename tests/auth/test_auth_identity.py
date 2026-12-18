@@ -136,7 +136,6 @@ def test_hub_sign_in_writes_the_identity_row_for_new_and_existing_users(db_engin
 
 
 def test_hub_sign_in_uses_the_hub_issuer(db_engine, monkeypatch, orcid_provider_settings):
-    monkeypatch.setenv("HUB_AUTH_ENABLED", "true")
     orcid_provider_settings(issuer=SANDBOX)
     reviewed_first_sign_in(db_engine, ORCID_PROVIDER.model_copy(update={"issuer": SANDBOX}), ORCID)
     assert identities(db_engine) == [(SANDBOX, ORCID)]
@@ -309,10 +308,9 @@ def test_provisioning_uses_the_older_flows_issuer_when_the_hub_is_off(db_engine,
     assert identities(db_engine) == [(SANDBOX, ORCID)]
 
 
-def test_provisioning_uses_the_hub_issuer_when_the_hub_is_on(db_engine, monkeypatch, orcid_provider_settings):
+def test_provisioning_uses_the_hub_issuer_when_the_hub_is_on(db_engine, monkeypatch, orcid_provider_settings, hub_client_registered):
     from app.services.users import provision_user
 
-    monkeypatch.setenv("HUB_AUTH_ENABLED", "true")
     orcid_provider_settings(issuer=SANDBOX)
     with Session(db_engine) as session, session.begin():
         provision_user(session, first_name="Ada", last_name="Lovelace", email=None, username=None, orcid=ORCID)

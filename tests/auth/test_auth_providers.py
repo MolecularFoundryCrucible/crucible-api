@@ -12,6 +12,7 @@ from joserfc.jwk import OctKey, RSAKey
 from app import config
 from app.auth import providers
 from app.config import ConfigurationError, get_settings, missing_required_settings
+from tests.hub_clients import hub_client_environment
 
 ORCID_ENTRY = {
     "key": "orcid",
@@ -31,7 +32,7 @@ LAB_ENTRY = {
     "token_endpoint_auth_method": "client_secret_basic",
     "registration": "closed",
 }
-HUB_ENVIRONMENT = {"HUB_AUTH_ENABLED": "true", "HUB_AUTH_CLIENT_SECRET": "hub-secret-padded-to-at-least-32-chars00", "HUB_AUTH_CALLBACK_URI": "https://hub.example/callback"}
+HUB_ENVIRONMENT = hub_client_environment("https://hub.example/callback")
 CALLBACK = "https://api.example/oauth/callback/orcid"
 
 

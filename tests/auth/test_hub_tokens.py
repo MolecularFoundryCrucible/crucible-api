@@ -10,7 +10,7 @@ from app.api.dependencies import get_engine
 from app.auth.api_keys import store_key
 from app.api.routes import oauth as oauth_routes
 from app.tables import AccessToken, RefreshToken, TokenFamily, User, UserIdentity
-from tests.hub_clients import HUB_TEST_CALLBACK, hub_login_config
+from tests.hub_clients import HUB_TEST_CALLBACK, hub_login_config, hub_client_environment
 from app.auth import authentication
 from app.auth.tokens import (
     InvalidGrant,
@@ -239,10 +239,9 @@ def test_login_expiry(engine):
 
 def test_browser_login_and_code_exchange_routes(engine, monkeypatch, orcid_provider_settings):
     import app.api.routes.browser_sign_in as routes
-    monkeypatch.setenv("HUB_AUTH_CALLBACK_URI", "https://crucible.lbl.gov/hub/auth/callback")
+    for name, value in hub_client_environment("https://crucible.lbl.gov/hub/auth/callback", secret="test-only-secret-padded-to-32-characters").items():
+        monkeypatch.setenv(name, value)
     monkeypatch.setenv("HUB_AUTH_PUBLIC_API_URL", "http://localhost:7777")
-    monkeypatch.setenv("HUB_AUTH_ENABLED", "true")
-    monkeypatch.setenv("HUB_AUTH_CLIENT_SECRET", "test-only-secret-padded-to-32-characters")
     monkeypatch.setattr(routes, "get_api_root_path", lambda: "")
     orcid_provider_settings()
 
@@ -299,10 +298,9 @@ def hub_routes(engine, monkeypatch, orcid_provider_settings):
     import app.api.routes.browser_sign_in as routes
     from tests.auth.test_auth_providers import FakeProvider
 
-    monkeypatch.setenv("HUB_AUTH_CALLBACK_URI", "https://crucible.lbl.gov/hub/auth/callback")
+    for name, value in hub_client_environment("https://crucible.lbl.gov/hub/auth/callback", secret="test-only-secret-padded-to-32-characters").items():
+        monkeypatch.setenv(name, value)
     monkeypatch.setenv("HUB_AUTH_PUBLIC_API_URL", "http://localhost:7777")
-    monkeypatch.setenv("HUB_AUTH_ENABLED", "true")
-    monkeypatch.setenv("HUB_AUTH_CLIENT_SECRET", "test-only-secret-padded-to-32-characters")
     monkeypatch.setattr(routes, "get_api_root_path", lambda: "")
     orcid_provider_settings()
     fake = FakeProvider()
@@ -379,13 +377,11 @@ def test_auth_time_flows_from_handoff_code_to_hub_principal(use_engine, engine, 
 
 
 def test_login_accepts_only_an_exact_configured_callback(engine, monkeypatch, orcid_provider_settings):
-    from app.config import get_settings
     orcid_provider_settings()
-    from app.auth.login_transactions import SignInUnavailable, load_login_config
-    monkeypatch.setenv("HUB_AUTH_ENABLED", "true")
-    monkeypatch.setenv("HUB_AUTH_CLIENT_SECRET", "test-only-secret-padded-to-32-characters")
+    from app.auth.login_transactions import load_login_config
+    for name, value in hub_client_environment("http://localhost:3000/hub/auth/callback", "https://hub.example.org/hub/auth/callback").items():
+        monkeypatch.setenv(name, value)
     monkeypatch.setenv("HUB_AUTH_PUBLIC_API_URL", "https://crucible.lbl.gov/testapi-staging")
-    monkeypatch.setenv("HUB_AUTH_CALLBACK_URI", "http://localhost:3000/hub/auth/callback, https://hub.example.org/hub/auth/callback")
     config = load_login_config()
     assert config.client("crucible-hub").redirect_uris == ("http://localhost:3000/hub/auth/callback", "https://hub.example.org/hub/auth/callback")
     for callback in config.client("crucible-hub").redirect_uris:
@@ -393,11 +389,6 @@ def test_login_accepts_only_an_exact_configured_callback(engine, monkeypatch, or
     for callback in ("http://localhost:3001/hub/auth/callback", "https://hub.example.org/hub/auth/callback/x", "http://localhost:3000/hub/auth/callback, https://hub.example.org/hub/auth/callback"):
         with pytest.raises(InvalidLoginRequest):
             create_login(engine, config, "crucible-hub", callback, "hub-state-123456789", "a" * 43)
-    for configured in ("", " , ", "http://localhost:3000/cb,http://evil.example/cb"):
-        monkeypatch.setenv("HUB_AUTH_CALLBACK_URI", configured)
-        get_settings.cache_clear()
-        with pytest.raises(SignInUnavailable):
-            load_login_config()
 
 
 def test_a_refused_provider_token_is_logged_with_its_error_but_not_the_code(hub_routes, caplog, monkeypatch):

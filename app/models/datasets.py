@@ -14,7 +14,7 @@ from app.models.resource import ResourceCapabilities
 from app.models.timestamps import UtcDatetime
 from app.models.users import UserPublicRead
 
-FileSize = Annotated[int, Field(ge=0, le=2**63 - 1, description="Size in bytes.")]
+FileSize = Annotated[int, Field(ge=0, le=10 * 1024**4, description="Size in bytes, at most 10 TiB.")]
 
 
 class DatasetCreate(SQLModel):

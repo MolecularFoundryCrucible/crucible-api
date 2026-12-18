@@ -2,8 +2,11 @@
 
 ## [Unreleased]
 
+## [4.4.2] - 2026-12-17
+
 ### Upgrade notes
 
+- Follow [Upgrading from 4.4.1 to 4.4.2](docs/upgrading/4.4.1-to-4.4.2.md).
 - After upgrading, run `python -m app.cli datasets sizes --commit --yes-this-is-production`.
 
 ### Removed

@@ -40,7 +40,13 @@ def normalize_thumbnail(thumbnail_b64str: str) -> str:
                 if source_image.width * source_image.height > MAX_SOURCE_PIXELS:
                     raise ThumbnailTooLarge
                 source_image.seek(0)
-                oriented = ImageOps.exif_transpose(source_image)
+                exif = source_image.getexif()
+                image = source_image
+                if image.mode not in ("RGB", "RGBA", "L", "LA"):
+                    image = image.convert("RGBA" if "transparency" in image.info else "RGB")
+                image.thumbnail((512, 512), Image.Resampling.LANCZOS)
+                image.info["exif"] = exif.tobytes()
+                oriented = ImageOps.exif_transpose(image)
                 if oriented.mode in ("RGBA", "LA") or (
                     oriented.mode == "P" and "transparency" in oriented.info
                 ):
@@ -49,7 +55,6 @@ def normalize_thumbnail(thumbnail_b64str: str) -> str:
                     normalized = Image.alpha_composite(background, rgba).convert("RGB")
                 else:
                     normalized = oriented.convert("RGB")
-                normalized.thumbnail((512, 512), Image.Resampling.LANCZOS)
                 buffer = io.BytesIO()
                 normalized.save(buffer, format="JPEG", quality=85)
     except ThumbnailTooLarge:

@@ -14,11 +14,12 @@
 {% endblock %}
 {% block content %}
   {% if code %}
+    <p class="note" id="code-warning">Only paste this code into the application where you started this sign-in. Never send it to anyone. If someone sent you the sign-in link, close this page.</p>
     <div class="copy-row">
       <span class="label" id="sign-in-code-label">Sign-in code</span>
       <div class="value">
         <span class="code" id="sign-in-code" aria-labelledby="sign-in-code-label">{{ code }}</span>
-        <button type="button" class="copy" id="copy-code" aria-label="Copy code" title="Copy code"><svg class="idle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button>
+        <button type="button" class="copy" id="copy-code" aria-label="Copy code" aria-describedby="code-warning" title="Copy code"><svg class="idle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button>
       </div>
     </div>
     <script nonce="{{ script_nonce }}">

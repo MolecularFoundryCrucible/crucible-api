@@ -453,3 +453,11 @@ def test_catalog_records_work_on_an_s3_server(client, db_engine, auth_as, monkey
     finally:
         get_settings.cache_clear()
         get_store.cache_clear()
+
+
+def test_catalog_file_size_cannot_be_negative_or_exceed_a_bigint(client, db_engine, auth_as):
+    _writer(db_engine, auth_as, "ds_file_sizes")
+    common = {"sha256_hash": "same", "storage_backend": "globus"}
+    for size in (-1, 2**63):
+        response = client.post("/datasets/ds_file_sizes/files", json={**common, "filename": f"f{size}.json", "size": size})
+        assert response.status_code == 422, (size, response.text)

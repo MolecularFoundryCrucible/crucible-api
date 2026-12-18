@@ -1,5 +1,5 @@
 import hashlib
-from typing import List, Literal, Optional
+from typing import Annotated, List, Literal, Optional
 from pydantic import MISSING, ConfigDict, Field, computed_field, field_validator, model_validator
 from sqlmodel import SQLModel
 from app.utils.general import fold_owner_ref, refuse_instrument_name, refuse_public_change
@@ -13,6 +13,8 @@ from app.models.resource import RECORD_ROLE_DESCRIPTION, ActiveDeletionRequestRe
 from app.models.resource import ResourceCapabilities
 from app.models.timestamps import UtcDatetime
 from app.models.users import UserPublicRead
+
+FileSize = Annotated[int, Field(ge=0, le=2**63 - 1, description="Size in bytes.")]
 
 
 class DatasetCreate(SQLModel):
@@ -294,7 +296,7 @@ class AssociatedFileCreate(SQLModel):
     no ASCII control characters.
     '''
     filename: str
-    size: int
+    size: FileSize
     sha256_hash: str
     storage_backend: Optional[str] = Field(default=None, description="Where the file is kept, such as globus or nersc-perlmutter. Required; store types (gcs, s3) are refused.")
     storage_path: Optional[str] = Field(
@@ -353,7 +355,7 @@ class AssociatedFileUpdate(SQLModel):
     storage_path: Optional[str] = None
     storage_backend: NonEmptyStr | MISSING = MISSING
     access_note: Optional[str] = None
-    size: int | MISSING = MISSING
+    size: FileSize | MISSING = MISSING
     sha256_hash: NonEmptyStr | MISSING = MISSING
     
 

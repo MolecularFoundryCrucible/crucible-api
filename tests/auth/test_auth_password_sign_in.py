@@ -396,6 +396,7 @@ def test_a_public_client_can_end_on_the_code_page_and_redeem_the_pasted_code(cli
     shown = client.get(allow.removeprefix(API_URL))
     code = parse_qs(urlparse(allow).query)["code"][0]
     assert shown.status_code == 200 and code in shown.text and "Copy this code to nano-crucible" in shown.text and 'id="copy-code"' in shown.text
+    assert "Never send it to anyone." in shown.text
     csp = shown.headers["content-security-policy"]
     script_nonce = re.search(r"script-src 'nonce-([^']+)'", csp).group(1)
     assert f'<script nonce="{script_nonce}">' in shown.text and "form-action 'none'" in csp and "unsafe-inline" not in csp

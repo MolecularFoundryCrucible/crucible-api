@@ -8,6 +8,7 @@
 
 ### Changed
 
+- The sign-in code page warns users not to share their code.
 - A worker deployment belongs to the account that registered it: workers of another account get 409 `deployment_taken`, also while none of its workers is live.
 
 ### Fixed

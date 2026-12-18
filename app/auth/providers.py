@@ -114,6 +114,14 @@ def _provider_app(provider: OidcProvider) -> StarletteOAuth2App:
     return client
 
 
+def _discovery_failure(error: Exception) -> str:
+    if isinstance(error, ProviderUnavailable):
+        return str(error)
+    if isinstance(error, httpx2.HTTPStatusError):
+        return f"HTTP {error.response.status_code}"
+    return type(error).__name__
+
+
 async def _with_discovery(name: str, client: StarletteOAuth2App, issuer: str) -> StarletteOAuth2App:
     if name in _recent_failures:
         raise ProviderUnavailable("waiting before trying discovery again")
@@ -122,7 +130,7 @@ async def _with_discovery(name: str, client: StarletteOAuth2App, issuer: str) ->
     except (ProviderUnavailable, httpx2.HTTPError, ValueError) as error:
         _clients.pop(name, None)
         _recent_failures[name] = True
-        logger.warning("provider %s discovery unusable: %s", name, error or type(error).__name__)
+        logger.warning("provider %s discovery unusable: %s", name, _discovery_failure(error))
         raise ProviderUnavailable(type(error).__name__) from None
     return client
 

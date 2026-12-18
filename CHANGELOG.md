@@ -14,6 +14,7 @@
 
 ### Fixed
 
+- Reduced peak memory use when generating thumbnails from large images.
 - `DELETE /workers/{worker_id}` removes only a worker the calling service account registered, unless it has the platform admin role.
 - Creating a dataset or sample with a hard-deleted dataset's MFID returns 409 while any of its file versions can still be restored, instead of giving the new dataset access to them.
 

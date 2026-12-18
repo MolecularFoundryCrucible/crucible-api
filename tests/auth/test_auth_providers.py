@@ -356,6 +356,22 @@ async def test_an_unusable_discovery_document_is_logged_with_its_reason(remote, 
     assert "provider lab discovery unusable: discovery token_endpoint is not an https address" in caplog.messages
 
 
+def _unreachable(request):
+    raise httpx2.ConnectError(f"secret-marker {request.url}")
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("failure,reason", [
+    (lambda request: httpx2.Response(503, text="secret-marker"), "HTTP 503"),
+    (_unreachable, "ConnectError"),
+])
+async def test_a_failed_discovery_request_is_logged_with_a_fixed_reason(remote, monkeypatch, caplog, failure, reason):
+    monkeypatch.setattr(remote["login.example.org"], "respond", failure)
+    with caplog.at_level("WARNING", logger="app.auth.providers"), pytest.raises(providers.ProviderUnavailable):
+        await providers.authorization_url(provider("lab"), CALLBACK, "s", "n")
+    assert caplog.messages == [f"provider lab discovery unusable: {reason}"]
+
+
 def test_a_loopback_issuer_may_use_http_loopback_endpoints():
     issuer = "http://localhost:5556/dex"
     metadata = {"issuer": issuer, "authorization_endpoint": f"{issuer}/auth", "token_endpoint": "http://127.0.0.1:5556/dex/token", "jwks_uri": f"{issuer}/keys", "userinfo_endpoint": f"{issuer}/userinfo"}

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Provider discovery warnings report the HTTP status or error type instead of the underlying HTTP or parsing error message.
+
 ## [4.4.2] - 2026-12-17
 
 ### Upgrade notes

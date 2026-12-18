@@ -2,8 +2,13 @@
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- Consolidate duplicate `CRUCIBLE_AUTH_PROVIDERS` entries into one registration per issuer before upgrading.
+
 ### Changed
 
+- The server refuses to start when two `CRUCIBLE_AUTH_PROVIDERS` entries share an issuer.
 - Provider discovery warnings report the HTTP status or error type instead of the underlying HTTP or parsing error message.
 
 ## [4.4.2] - 2026-12-17

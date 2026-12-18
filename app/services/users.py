@@ -154,20 +154,6 @@ def assert_username_kept_for_password(session, user, update_data: dict) -> None:
         raise HTTPException(status_code=409, detail={"code": "username_required", "message": "This account signs in with a password, so it needs a username"})
 
 
-def assert_profile_fields_available(session, *, username: Optional[str] = None, email: Optional[str] = None, exclude_orcid: Optional[str] = None) -> None:
-    """Raise one 409 listing every field (username, email) already held by another user."""
-    conflicts = []
-    if username is not None:
-        try:
-            assert_username_available(session, username, exclude_orcid=exclude_orcid)
-        except HTTPException:
-            conflicts.append("username")
-    if email_in_use(session, email, exclude_orcid):
-        conflicts.append("email")
-    if conflicts:
-        raise fields_in_use(conflicts)
-
-
 def profile_conflict(error: IntegrityError) -> Optional[HTTPException]:
     """The 409 for a username or email that a concurrent request took first, or None for any other constraint."""
     message = str(error.orig)

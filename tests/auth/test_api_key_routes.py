@@ -3,9 +3,10 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
+from sqlalchemy import update
 from sqlmodel import Session, select
 
-from app.auth.api_keys import MAX_ACTIVE_KEYS, store_key
+from app.auth.api_keys import MAX_ACTIVE_KEYS, key_hash, store_key
 from app.tables import ApiKey, User
 from app.auth import authentication
 from app.auth.permissions import PlatformRole
@@ -18,8 +19,6 @@ ADMIN = "0tmnyhfztdwc1000w2kspzsnh9"
 @pytest.fixture
 def people(db_engine, use_engine):
     use_engine(db_engine)
-    with authentication._auth_cache_lock:
-        authentication._auth_cache.clear()
     with Session(db_engine) as session:
         for unique_id, username, role in ((ADA, "ada", "none"), (BOB, "bob", "none"), (ADMIN, "boss", "admin")):
             session.add(User(unique_id=unique_id, username=username, first_name="A", last_name="B", email=None, platform_role=role))
@@ -106,6 +105,25 @@ def test_someone_elses_key_cannot_be_revoked(client, auth_as, people):
     assert authorize(bobs["api_key"]).user_id == BOB
 
 
+def test_a_key_revoked_or_expired_by_another_worker_is_refused_on_the_next_request(people, caplog):
+    with Session(people) as session:
+        for key in ("revoked-elsewhere-0000", "expired-elsewhere-0000", "still-active-0000"):
+            store_key(session, user_id(people, ADA), key)
+        session.commit()
+    for key in ("revoked-elsewhere-0000", "expired-elsewhere-0000", "still-active-0000"):
+        assert authorize(key).user_id == ADA
+    now = datetime.now(timezone.utc)
+    with Session(people) as session, session.begin():
+        session.execute(update(ApiKey).where(ApiKey.key_hash == key_hash("revoked-elsewhere-0000")).values(revoked_at=now))
+        session.execute(update(ApiKey).where(ApiKey.key_hash == key_hash("expired-elsewhere-0000")).values(expires_at=now - timedelta(seconds=1)))
+    for key in ("revoked-elsewhere-0000", "expired-elsewhere-0000"):
+        with pytest.raises(HTTPException) as refused:
+            authorize(key)
+        assert (refused.value.status_code, refused.value.detail) == (401, "Invalid or expired API key.")
+    assert [record.getMessage().split(" (")[0] for record in caplog.records if "API key presented" in record.getMessage()] == ["Revoked API key presented", "Expired API key presented"]
+    assert authorize("still-active-0000").user_id == ADA
+
+
 def test_expired_key_is_refused_like_an_unknown_one(people):
     with Session(people) as session:
         store_key(session, user_id(people, ADA), "expired-key-0000", created_at=datetime.now(timezone.utc) - timedelta(days=400))
@@ -162,7 +180,7 @@ def test_status_prefers_a_working_key_over_a_newer_expired_one(client, auth_as, 
     assert response.json()["valid"] is True, response.text
 
 
-def test_admin_revoke_all_stops_cached_named_keys_at_once(client, auth_as, people):
+def test_admin_revoke_all_stops_named_keys_at_once(client, auth_as, people):
     as_hub(auth_as, ADA)
     named = create(client).json()["api_key"]
     assert authorize(named).user_id == ADA
@@ -284,7 +302,7 @@ def test_administrators_create_keys_for_people_and_service_accounts_with_a_recen
     assert client.post(f"/users/{ADA}/apikeys", json={"name": "nope"}).status_code == 403
 
 
-def test_a_cached_key_sees_new_memberships_and_roles_on_the_next_request(people):
+def test_a_key_sees_new_memberships_and_roles_on_the_next_request(people):
     from app.tables import AccessGroup, UserAccessGroupLink
     from app.auth.permissions import Role
 

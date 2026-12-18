@@ -18,8 +18,6 @@ pytestmark = pytest.mark.usefixtures("hub_client_registered")
 @pytest.fixture
 def person_with_key_and_hub_session(db_engine, use_engine):
     use_engine(db_engine)
-    with authentication._auth_cache_lock:
-        authentication._auth_cache.clear()
     with Session(db_engine) as session, session.begin():
         user = User(unique_id=ORCID, first_name="Ada", last_name="Lovelace", email=None, username="ada")
         session.add(user)

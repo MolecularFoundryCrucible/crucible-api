@@ -27,12 +27,6 @@ from tests.hub_clients import hub_login_config
 pytestmark = pytest.mark.usefixtures("hub_client_registered")
 
 
-@pytest.fixture(autouse=True)
-def hub_tables(db_engine):
-    with authentication._auth_cache_lock:
-        authentication._auth_cache.clear()
-
-
 def person(db_engine, unique_id=ORCID, disabled=False, **fields):
     with Session(db_engine) as session, session.begin():
         user = User(**{"unique_id": unique_id, "first_name": "Ada", "last_name": "Lovelace", "email": None, **fields})

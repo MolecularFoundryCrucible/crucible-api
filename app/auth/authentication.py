@@ -1,12 +1,8 @@
 """Who is calling: the bearer token or API key on a request, resolved to a Principal."""
 from typing import Annotated, Optional
 import logging
-import os
-import hashlib
-import threading
 import datetime
 from dataclasses import replace
-from cachetools import TTLCache
 
 logger = logging.getLogger(__name__)
 
@@ -17,7 +13,7 @@ from app.config import get_secret
 from app.api.dependencies import get_engine
 from app.tables import ApiKey
 from app.auth.tokens import ACCESS_PREFIX, DEVICE_CODE, InvalidGrant, access_token_family
-from app.auth.api_keys import find_api_key, status_of
+from app.auth.api_keys import active, presented_hash
 from app.services.activity import record_caller_activity
 from app.auth.permissions import (
     PUBLIC_GROUP_NAME, SESSION, AccessGroupType, GroupMembership, PlatformRole,
@@ -27,16 +23,6 @@ from sqlmodel import Session, select
 # ====== Constants
 security = HTTPBearer()
 PRIVILEGE_MODE_HEADER = "Crucible-Privilege-Mode"
-
-# ====== Auth cache
-# Positive-only cache of validated API keys -> the user they belong to, so the key lookup is skipped.
-# The user's role and group memberships are read on every request, so grants and removals take effect
-# at once everywhere. Per-worker and per-pod: a revoked or rotated key stays valid for up to the TTL.
-_AUTH_CACHE_TTL = int(os.environ.get("AUTH_CACHE_TTL", "60"))
-_AUTH_CACHE_MAXSIZE = int(os.environ.get("AUTH_CACHE_MAXSIZE", "10000"))
-_auth_cache = TTLCache(maxsize=_AUTH_CACHE_MAXSIZE, ttl=_AUTH_CACHE_TTL)
-_auth_cache_lock = threading.Lock()
-
 
 # Resolved once per process: the public group row is created by the phase 1
 # migration and never changes.
@@ -66,42 +52,8 @@ def _platform_role(value) -> PlatformRole:
         return PlatformRole.NONE
 
 
-def _auth_cache_key(apikey: str) -> str:
-    return hashlib.sha256(apikey.encode()).hexdigest()
-
-
-def forget_cached_key_hash(digest: str) -> None:
-    """The cache is keyed by the key's SHA-256, so a key known only by its hash can be dropped."""
-    with _auth_cache_lock:
-        _auth_cache.pop(digest, None)
-
-
-def forget_cached_keys(session, user_id: int) -> None:
-    """Drop this person's keys from this worker's auth cache. Other workers follow within the
-    cache lifetime."""
-    for digest in session.exec(select(ApiKey.key_hash).where(ApiKey.user_id == user_id)).all():
-        forget_cached_key_hash(digest)
-
-
 def get_secret_key() -> str:
     return get_secret("CRUCIBLE_SECRET_KEY")
-
-
-def find_key(credentials, engine):
-    """The active ApiKey for the presented key, found by its hash. Raises 401 for a key that is
-    unknown, expired or revoked, alike."""
-    with Session(engine) as session:
-        api_acct = find_api_key(session, credentials.credentials)
-        if api_acct is None or status_of(api_acct) != "active":
-            # Return an identical response whether the key never existed, expired or was revoked,
-            # so the error can't be used to probe keys. Details go to the server log only.
-            if api_acct is not None:
-                logger.warning("%s API key presented (user=%s, key=%s)", status_of(api_acct).capitalize(), api_acct.user_id, api_acct.id)
-            raise HTTPException(status_code=401, detail="Invalid or expired API key.")
-        session.commit()
-        session.refresh(api_acct)
-        session.expunge(api_acct)
-    return api_acct
 
 
 def authenticate_user(credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)]) -> Principal:
@@ -120,16 +72,8 @@ def authenticate_user(credentials: Annotated[HTTPAuthorizationCredentials, Depen
         record_caller_activity(engine, principal.user_id)
         return principal
 
-    cache_key = _auth_cache_key(apikey)
-    with _auth_cache_lock:
-        user_id = _auth_cache.get(cache_key)
-    if user_id is None:
-        user_id = find_key(credentials, engine).user_id  # raises 401 on invalid/expired
-        with _auth_cache_lock:
-            _auth_cache[cache_key] = user_id
-
     with Session(engine) as session:
-        result = load_principal(session, user_id, active_only=True)
+        result = load_key_principal(session, apikey)
 
     record_caller_activity(engine, result.user_id, apikey)
     return result
@@ -164,15 +108,39 @@ def authorize_user(
     return context.principal
 
 
+def _user_columns():
+    from app.tables import User
+
+    return select(User.id, User.unique_id, User.platform_role, User.is_service_account, User.disabled_at, User.pending_at)
+
+
+def load_key_principal(session, presented: str) -> Principal:
+    """The Principal holding this API key, read with the key on every request so a revoked or expired
+    key is refused at once on every worker. A key that is unknown, revoked or expired, or whose
+    account is disabled or pending, gets the same 401."""
+    from app.tables import User
+
+    digest = presented_hash(presented)
+    user = session.exec(_user_columns().join(ApiKey, ApiKey.user_id == User.id).where(ApiKey.key_hash == digest, active())).first() if digest else None
+    if user is None and digest:
+        stored = session.exec(select(ApiKey.id, ApiKey.user_id, ApiKey.revoked_at, ApiKey.expires_at).where(ApiKey.key_hash == digest)).first()
+        if stored is not None:
+            logger.warning("%s API key presented (user=%s, key=%s)", "Revoked" if stored.revoked_at is not None else "Expired", stored.user_id, stored.id)
+    return _principal(session, user, active_only=True)
+
+
 def load_principal(session, user_id: Optional[int], active_only: bool = False) -> Principal:
     """Build a Principal from the database in two queries, the user's columns and their memberships.
     With active_only, a disabled or pending user gets 401."""
-    from app.tables import AccessGroup, User, UserAccessGroupLink
+    from app.tables import User
 
-    user = session.exec(
-        select(User.id, User.unique_id, User.platform_role, User.is_service_account, User.disabled_at, User.pending_at)
-        .where(User.id == user_id)
-    ).first() if user_id is not None else None
+    user = session.exec(_user_columns().where(User.id == user_id)).first() if user_id is not None else None
+    return _principal(session, user, active_only)
+
+
+def _principal(session, user, active_only: bool) -> Principal:
+    from app.tables import AccessGroup, UserAccessGroupLink
+
     if user is None or (active_only and (user.disabled_at is not None or user.pending_at is not None)):
         raise HTTPException(status_code=401, detail="Invalid or expired API key.")
 

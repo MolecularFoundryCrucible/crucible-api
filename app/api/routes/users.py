@@ -17,7 +17,7 @@ from app.tables import (
     UserIdentity,
     AccessGroup, Dataset, Project, Resource, ScientificMetadataBinary, User, UserAccessGroupLink,
 )
-from app.auth.authentication import forget_cached_keys, authorize_user
+from app.auth.authentication import authorize_user
 from app.auth.authorization import caller_row, fetch_acl_rows, require_human_admin_safeguard, require_recent_authentication, require_platform_admin, require_self_or_platform_admin, resolve_access_principal
 from app.utils.cursor_utils import (
     CursorError, cursor_primary_value, filter_fingerprint, new_cursor, validate_cursor,
@@ -708,7 +708,6 @@ def delete_user_apikey(
 
         revoke_user_keys(session, user.id)
         session.commit()
-        forget_cached_keys(session, user.id)
     return Response(status_code=204)
 
 

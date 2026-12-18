@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Creating a dataset or sample with a hard-deleted dataset's MFID returns 409 while any of its file versions can still be restored, instead of giving the new dataset access to them.
+
 ## [4.5.0] - 2026-12-18
 
 ### Upgrade notes

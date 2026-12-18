@@ -671,6 +671,38 @@ def test_dataset_size_follows_its_files_as_they_are_added_changed_moved_and_dele
         assert sizes() == [None, 20]
 
 
+def test_concurrent_file_additions_to_one_dataset_both_count(make, db_engine):
+    import threading
+    import time
+    from sqlalchemy import text
+
+    ada = make.person("ada")
+    dataset = make.dataset("busy", owner=ada)
+    first = Session(db_engine)
+    first.add(_file(dataset, "a.txt", 10))
+    first.flush()
+
+    def add_second_file():
+        with Session(db_engine) as session:
+            session.add(_file(dataset, "b.txt", 5))
+            session.commit()
+
+    worker = threading.Thread(target=add_second_file)
+    worker.start()
+    with db_engine.connect() as watcher:
+        deadline = time.monotonic() + 10
+        waiting = "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()"
+        while not watcher.execute(text(waiting)).scalar():
+            watcher.commit()
+            assert time.monotonic() < deadline, "the second insert never waited for the first"
+            time.sleep(0.05)
+    first.commit()
+    first.close()
+    worker.join(10)
+    with Session(db_engine) as session:
+        assert session.get(Dataset, dataset.id).size == 15
+
+
 def test_datasets_filter_and_sort_by_size(client, make, act_as, db_engine):
     ada = make.person("ada")
     small = make.dataset("small", owner=ada)
@@ -718,3 +750,19 @@ def test_sizes_command_corrects_stored_sizes_only_with_commit(make, db_engine, c
     assert sizes() == [10, None]
     assert main(["datasets", "sizes"]) == 0
     assert "0 datasets" in capsys.readouterr().err
+
+
+def test_sizes_command_needs_the_production_confirmation_to_commit(db_engine, monkeypatch):
+    from types import SimpleNamespace
+
+    import pytest
+    from sqlalchemy import text
+
+    from app.cli import datasets as datasets_cli
+
+    with db_engine.connect() as connection:
+        monkeypatch.setenv("ALEMBIC_PRODUCTION_DATABASE", connection.execute(text("SELECT current_database()")).scalar())
+    assert datasets_cli._run_sizes(SimpleNamespace(commit=False, yes_this_is_production=False)) == 0
+    with pytest.raises(RuntimeError, match="production"):
+        datasets_cli._run_sizes(SimpleNamespace(commit=True, yes_this_is_production=False))
+    assert datasets_cli._run_sizes(SimpleNamespace(commit=True, yes_this_is_production=True)) == 0

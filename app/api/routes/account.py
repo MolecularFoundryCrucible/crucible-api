@@ -38,7 +38,7 @@ from app.config import require_feature
 from app.auth.linking import sign_in_labels
 from app.auth.api_keys import find_api_key, key_status, newest_key
 from app.services.proposals import ProposalServiceUnavailable, sync_projects
-from app.services.users import assert_profile_fields_allowed, assert_username_kept_for_password, commit_user, username_problem
+from app.services.users import assert_profile_fields_allowed, assert_username_kept, commit_user, username_problem
 
 
 router = APIRouter(tags=["account"])
@@ -115,7 +115,7 @@ def update_account_profile(auth_res: Annotated[Principal, Depends(authorize_user
         update_data = user_update.model_dump(exclude_unset=True)
         assert_profile_fields_allowed(session, username=update_data.get("username"), email=update_data.get("email"), current=user.username,
                                       exclude_orcid=user.unique_id, allow_reserved=auth_res.is_platform_admin)
-        assert_username_kept_for_password(session, user, update_data)
+        assert_username_kept(update_data)
         for key, value in update_data.items():
             setattr(user, key, value)
         session.add(user)

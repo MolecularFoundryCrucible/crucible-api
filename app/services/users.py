@@ -146,12 +146,9 @@ def email_in_use(session, email: Optional[str], exclude_orcid: Optional[str] = N
     return session.exec(q).first() is not None
 
 
-def assert_username_kept_for_password(session, user, update_data: dict) -> None:
-    """A password signs in with the username, so an account with one cannot clear it."""
-    from app.tables import LocalCredential
-
-    if "username" in update_data and not update_data["username"] and session.get(LocalCredential, user.id) is not None:
-        raise HTTPException(status_code=409, detail={"code": "username_required", "message": "This account signs in with a password, so it needs a username"})
+def assert_username_kept(update_data: dict) -> None:
+    if "username" in update_data and not update_data["username"]:
+        raise HTTPException(status_code=409, detail={"code": "username_required", "message": "Every account needs a username"})
 
 
 def profile_conflict(error: IntegrityError) -> Optional[HTTPException]:
@@ -225,9 +222,7 @@ def identity_group_owner(session, group_id: int) -> Optional[User]:
 def is_username_available(session, username: str) -> bool:
     """Boolean form of assert_username_available, for generate-and-retry
     loops rather than request validation."""
-    collision_expr = func.lower(func.replace(func.replace(User.username, '_', ''), '-', ''))
-    q = select(User).where(collision_expr == _username_collision_key(username))
-    return session.exec(q).first() is None
+    return not _username_taken(session, username)
 
 
 def generate_unique_username(session, first_name: str, last_name: str) -> str:
@@ -248,7 +243,7 @@ def generate_unique_username(session, first_name: str, last_name: str) -> str:
     n = 2
     while is_restricted_username(candidate) or not is_username_available(session, candidate):
         suffix = f"_{n}"
-        candidate = f"{base[:USERNAME_MAX_LENGTH - len(suffix)]}{suffix}"
+        candidate = f"{base[:USERNAME_MAX_LENGTH - len(suffix)].rstrip('_-')}{suffix}"
         n += 1
     return candidate
 

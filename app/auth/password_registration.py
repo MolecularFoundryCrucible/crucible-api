@@ -38,17 +38,13 @@ def registration_open() -> bool:
 def checked_fields(session: Session, *, username: str, first_name: str, last_name: str, email: str) -> tuple[str, str, str, str]:
     """The cleaned username, names and email, or RegistrationRefused naming the field. A username or
     email already held gets one shared answer, so the form does not say which one exists."""
-    from app.models.users import validate_username_format
     from app.services.users import assert_profile_fields_allowed
 
     refuse_when_list_full(session)
     first, last = first_name.strip(), last_name.strip()
     if not first or not last:
         raise RegistrationRefused(RegistrationProblem("name", "Give your first and last name, so an administrator knows who is asking."))
-    try:
-        cleaned_username = validate_username_format(username.strip())
-    except ValueError as error:
-        raise RegistrationRefused(RegistrationProblem("username", str(error).capitalize())) from None
+    cleaned_username = username.strip().lower()
     try:
         cleaned_email = validate_email(email.strip(), check_deliverability=False).normalized.lower()
     except EmailNotValidError as error:
@@ -56,6 +52,8 @@ def checked_fields(session: Session, *, username: str, first_name: str, last_nam
     try:
         assert_profile_fields_allowed(session, username=cleaned_username, email=cleaned_email)
     except HTTPException as error:
+        if error.detail["code"] == "username_invalid":
+            raise RegistrationRefused(RegistrationProblem("username", error.detail["message"].capitalize())) from None
         if error.detail["code"] == "username_restricted":
             raise RegistrationRefused(RegistrationProblem("username", "This username is reserved; choose another.")) from None
         raise RegistrationRefused(RegistrationProblem("username", IN_USE, 409)) from None

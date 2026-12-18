@@ -39,7 +39,7 @@ from app.auth.registration import NotPending, StillReferenced, approve_pending_u
 from app.auth.identity import IdentityTaken, default_orcid_issuer, find_identity
 from app.auth.tokens import revoke_all_tokens
 from app.services.proposals import find_mf_user_proposals, usable_discovered_projects
-from app.services.users import assert_profile_fields_allowed, assert_username_kept_for_password, commit_user, person_by_reference, profile_conflict, provision_user, resolve_user_by_identifier
+from app.services.users import assert_profile_fields_allowed, assert_username_kept, commit_user, person_by_reference, profile_conflict, provision_user, resolve_user_by_identifier
 from app.services.resources.projects import project_fields, project_leads, resolve_project_reference
 from app.models.pagination import PaginatedResponse
 from app.services.resources.pagination import execute_resource_page, person_name_key, prepare_resource_pagination
@@ -536,7 +536,7 @@ def update_user(user_ref: UserRef, auth_res: Annotated[Principal, Depends(author
         update_data = user_update.model_dump(exclude_unset=True)
         assert_profile_fields_allowed(session, username=update_data.get("username"), email=update_data.get("email"), current=user.username,
                                       exclude_orcid=user_id, allow_reserved=auth_res.is_platform_admin)
-        assert_username_kept_for_password(session, user, update_data)
+        assert_username_kept(update_data)
         for key, value in update_data.items():
             setattr(user, key, value)
 

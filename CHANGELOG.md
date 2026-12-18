@@ -38,6 +38,8 @@
 
 ### Fixed
 
+- `PATCH /account/profile` and `PATCH /users/{user_id}` refuse to clear any account's username with 409 `username_required` instead of failing with 500.
+- A username generated after a collision no longer ends its base with a separator before the numeric suffix.
 - `PATCH /ingestion_requests/{id}` stores the `ingestion_class` a worker reports for a request made with Auto-detect again.
 
 ## [4.4.1] - 2026-12-15

@@ -70,19 +70,17 @@ def open_review(engine, token: str, secret: str | None, *, now: datetime | None 
 
 def checked_profile(session: Session, *, first_name: str, last_name: str, username: str) -> tuple[str, str, str]:
     """The cleaned names and username, or RegistrationRefused naming the field."""
-    from app.models.users import validate_username_format
     from app.services.users import assert_username_allowed
 
     first, last = first_name.strip(), last_name.strip()
     if not first or not last:
         raise RegistrationRefused(RegistrationProblem("name", "Give your first and last name."))
-    try:
-        cleaned = validate_username_format(username.strip())
-    except ValueError as error:
-        raise RegistrationRefused(RegistrationProblem("username", str(error).capitalize())) from None
+    cleaned = username.strip().lower()
     try:
         assert_username_allowed(session, cleaned)
     except HTTPException as error:
+        if error.detail["code"] == "username_invalid":
+            raise RegistrationRefused(RegistrationProblem("username", error.detail["message"].capitalize())) from None
         if error.detail["code"] == "username_restricted":
             raise RegistrationRefused(RegistrationProblem("username", "This username is reserved; choose another.")) from None
         raise RegistrationRefused(RegistrationProblem("username", USERNAME_TAKEN, 409)) from None

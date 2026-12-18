@@ -130,8 +130,8 @@ def _project_capabilities(session, principal, project):
 @router.post("/projects", response_model=ProjectRead)
 def create_project(auth_res: Annotated[Principal, Depends(authorize_user)], P: ProjectCreate):
     """
-    Create a new project. owner_ref, the project lead, must be provided and must name
-    an existing person, never a service account. Only an administrator may name
+    Create a new project. Name the project lead with owner_ref. The lead must be an
+    existing person, not a service account. Only an administrator may name
     someone else as the lead (403 otherwise), and only a project an administrator
     creates has `proposal_sync` on.
     Returns 409 if a project with the given project_id already exists.

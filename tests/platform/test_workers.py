@@ -8,6 +8,7 @@ from app.auth.permissions import PlatformRole
 from tests.files.test_storage_download_routes import DS, _file, _switch
 
 ADMIN, OTHER_ADMIN = "0000-0000-0000-00a1", "0000-0000-0000-00a2"
+OWNER, INTRUDER = "0000-0000-0000-00b1", "0000-0000-0000-00b2"
 SEEDED_DEPLOYMENT = "before-4.3.0"
 
 
@@ -54,6 +55,19 @@ def test_a_worker_id_belongs_to_the_account_that_registered_it_while_live(client
     admin(ADMIN, platform_role=PlatformRole.ADMIN, is_service_account=True)
     taken = register(client, "worker-c", ["TifIngestor"], deployment="ingest")
     assert (taken.status_code, taken.json()["detail"]["code"]) == (409, "deployment_taken")
+
+
+def test_a_deployment_and_its_workers_belong_to_the_account_that_registered_them(client, auth_as, clock):
+    auth_as(OWNER, platform_role=PlatformRole.NONE, is_service_account=True)
+    assert register(client, "worker-a", ["H5Ingestor"], deployment="ingest", scales_to_zero=True).status_code == 200
+    clock["value"] = timedelta(minutes=11)
+    auth_as(INTRUDER, platform_role=PlatformRole.NONE, is_service_account=True)
+    taken = register(client, "worker-x", ["Decoy"], deployment="ingest", scales_to_zero=True)
+    assert (taken.status_code, taken.json()["detail"]["code"]) == (409, "deployment_taken")
+    assert client.delete("/workers/worker-a").status_code == 204
+    auth_as(ADMIN, platform_role=PlatformRole.ADMIN)
+    assert [w["worker_id"] for w in client.get("/workers").json()] == ["worker-a"]
+    assert client.get("/ingestors").json() == ["H5Ingestor"]
 
 
 @pytest.mark.parametrize("role, service_account, can_register, can_list", [

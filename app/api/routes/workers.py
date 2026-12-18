@@ -19,7 +19,7 @@ def _require_service_account(principal: Principal) -> None:
         raise HTTPException(status_code=403, detail="Only service accounts register workers")
 
 
-@router.put("/workers/{worker_id}", response_model=WorkerRegistered, responses={409: {"description": "A live worker registered by another account has this id (`worker_id_taken`), the deployment belongs to another account that has a live worker in it (`deployment_taken`), or the deployment is of another kind (`deployment_kind_mismatch`): `{\"detail\": {\"code\": ..., \"message\": ...}}`"}})
+@router.put("/workers/{worker_id}", response_model=WorkerRegistered, responses={409: {"description": "A live worker registered by another account has this id (`worker_id_taken`), the deployment belongs to another account (`deployment_taken`), or the deployment is of another kind (`deployment_kind_mismatch`): `{\"detail\": {\"code\": ..., \"message\": ...}}`"}})
 def register_worker(worker_id: WorkerId, body: WorkerRegister, auth_res: Annotated[Principal, Depends(authorize_user)]):
     '''Register a worker, or renew its registration: send it at startup and every `heartbeat_seconds`. It counts as live until `expires_at`. With `deployment`, a worker that is new or declares something different replaces what the deployment declares, which stays offered while its workers are scaled to zero. Requires a service account, of any platform role for kind ingestion and with the platform admin role for kind postprocessing, whose pipeline schemas decide which records a request may name.'''
     _require_service_account(auth_res)
@@ -56,9 +56,9 @@ def remove_worker_deployment(name: WorkerId, auth_res: Annotated[Principal, Depe
 
 @router.delete("/workers/{worker_id}", status_code=204)
 def deregister_worker(worker_id: WorkerId, auth_res: Annotated[Principal, Depends(authorize_user)]):
-    '''Remove a worker's registration, as on a clean shutdown; succeeds when there is none. What its deployment declares stays. Requires a service account.'''
+    '''Remove a worker's registration, as on a clean shutdown; succeeds when there is none. What its deployment declares stays. Requires the service account that registered the worker, or one with the platform admin role; for any other the call changes nothing.'''
     _require_service_account(auth_res)
-    registry.deregister(get_engine(), worker_id)
+    registry.deregister(get_engine(), auth_res, worker_id)
     return Response(status_code=204)
 
 

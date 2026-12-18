@@ -73,8 +73,8 @@ def _declare(session: Session, principal, body: WorkerRegister, declared: list[d
     deployment = session.exec(select(WorkerDeployment).where(WorkerDeployment.name == body.deployment).with_for_update()).one_or_none()
     if deployment is not None and deployment.kind != body.kind:
         raise HTTPException(409, {"code": "deployment_kind_mismatch", "deployment": body.deployment, "message": f"Deployment {body.deployment} is of kind {deployment.kind}"})
-    if deployment is not None and changed and deployment.registered_by != principal.user_id and _running(session, deployment.name, exclude_account=principal.user_id):
-        raise HTTPException(409, {"code": "deployment_taken", "deployment": body.deployment, "message": "Another account's live worker belongs to this deployment"})
+    if deployment is not None and deployment.registered_by != principal.user_id:
+        raise HTTPException(409, {"code": "deployment_taken", "deployment": body.deployment, "message": "This deployment belongs to another account; an administrator removes it before another account registers it"})
     if deployment is None:
         deployment = WorkerDeployment(name=body.deployment, kind=body.kind, registered_by=principal.user_id, declared_at=current, last_seen_at=current)
         changed = True
@@ -90,17 +90,18 @@ def _declare(session: Session, principal, body: WorkerRegister, declared: list[d
     session.add(deployment)
 
 
-def _running(session: Session, name: str, exclude_account: str | None = None) -> int:
-    query = select(Worker).where(Worker.deployment == name, Worker.last_seen_at > live.now() - live.TTL)
-    if exclude_account is not None:
-        query = query.where(Worker.registered_by != exclude_account)
-    return len(session.exec(query).all())
+def _running(session: Session, name: str) -> int:
+    return len(session.exec(select(Worker).where(Worker.deployment == name, Worker.last_seen_at > live.now() - live.TTL)).all())
 
 
-def deregister(engine, worker_id: str) -> None:
-    """Remove one worker's registration; what its deployment declares stays."""
+def deregister(engine, principal, worker_id: str) -> None:
+    """Remove one worker's registration, if the caller registered it or is a platform administrator; what its
+    deployment declares stays."""
+    query = delete(Worker).where(Worker.worker_id == worker_id)
+    if not principal.is_platform_admin:
+        query = query.where(Worker.registered_by == principal.user_id)
     with Session(engine) as session:
-        session.execute(delete(Worker).where(Worker.worker_id == worker_id))
+        session.execute(query)
         session.commit()
 
 

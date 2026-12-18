@@ -2,8 +2,17 @@
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- If a worker deployment's pods now use a different service account than the one that registered it, move them as [Deployments](docs/workers.md#deployments) describes.
+
+### Changed
+
+- A worker deployment belongs to the account that registered it: workers of another account get 409 `deployment_taken`, also while none of its workers is live.
+
 ### Fixed
 
+- `DELETE /workers/{worker_id}` removes only a worker the calling service account registered, unless it has the platform admin role.
 - Creating a dataset or sample with a hard-deleted dataset's MFID returns 409 while any of its file versions can still be restored, instead of giving the new dataset access to them.
 
 ## [4.5.0] - 2026-12-18

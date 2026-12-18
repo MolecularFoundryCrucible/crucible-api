@@ -19,6 +19,7 @@
 - `GET /instruments/facets` for `instrument_type`, `location`, `manufacturer`, `owner` and `status`, counting each field under every `GET /instruments` filter except its own.
 - `GET /projects/facets` for `lead` and the caller's `role`.
 - `lead_ref` and `role` filters on `GET /projects`.
+- `creation_time_gte`, `creation_time_lte`, `modification_time_gte` and `modification_time_lte` on `GET /projects`, `GET /instruments` and their facet endpoints.
 - `facet_query` on `GET /datasets/facets`, `GET /samples/facets`, `GET /instruments/facets` and `GET /projects/facets`, which searches a facet's values, labels and related identifiers.
 - `kind` on each grant from `GET /resources/{mfid}/access`, naming the `{kind}` of the route that changes it.
 - `instrument_type_is_null` and `manufacturer_is_null` on `GET /instruments`, and `lead_is_null` and `role_is_null` on `GET /projects`, also on their facet endpoints.

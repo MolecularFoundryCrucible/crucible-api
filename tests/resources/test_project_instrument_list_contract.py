@@ -229,6 +229,32 @@ def _user_projects(client, user="alice", **params):
     return client.get(f"/users/{user}/projects", params=params)
 
 
+def test_project_and_instrument_time_range_filters(client, db_engine, auth_as):
+    ids = _seed(db_engine)
+    _as_alice(auth_as, ids, platform_role=PlatformRole.CONTRIBUTOR)
+
+    def slugs(path, key, **params):
+        return sorted(_slugs(client.get(path, params=params), key))
+
+    projects = {p["project_id"]: p for p in client.get("/projects").json()["items"]}
+    created, modified = projects["proj-b"]["creation_time"], projects["proj-c"]["modification_time"]
+    assert slugs("/projects", "project_id", creation_time_gte=created) == ["proj-a", "proj-b"]
+    assert slugs("/projects", "project_id", creation_time_lte=created) == ["proj-b", "proj-c"]
+    assert slugs("/projects", "project_id", modification_time_lte=modified) == ["proj-a", "proj-c"]
+    roles = client.get("/projects/facets", params={"field": "role", "creation_time_gte": created}).json()["items"]
+    assert {b["value"]: b["count"] for b in roles} == {"owner": 1, "viewer": 1}
+
+    instruments = {i["instrument_id"]: i for i in client.get("/instruments").json()["items"]}
+    middle = instruments["sem-9"]["creation_time"]
+    assert slugs("/instruments", "instrument_id", creation_time_gte=middle) == ["XRD-1", "sem-9"]
+    assert slugs("/instruments", "instrument_id", modification_time_lte=middle) == ["sem-9", "xrd-2"]
+    locations = client.get("/instruments/facets", params={"field": "location", "creation_time_lte": middle}).json()["items"]
+    assert {b["value"]: b["count"] for b in locations} == {"b2": 2}
+
+    later = instruments["XRD-1"]["creation_time"]
+    assert client.get("/instruments", params={"creation_time_gte": later, "creation_time_lte": middle}).status_code == 422
+
+
 def test_user_projects_default_order_sorts_and_role_filter(client, db_engine, auth_as):
     ids = _seed(db_engine)
     _as_alice(auth_as, ids)

@@ -71,7 +71,7 @@ def open_review(engine, token: str, secret: str | None, *, now: datetime | None 
 def checked_profile(session: Session, *, first_name: str, last_name: str, username: str) -> tuple[str, str, str]:
     """The cleaned names and username, or RegistrationRefused naming the field."""
     from app.models.users import validate_username_format
-    from app.services.users import assert_profile_fields_available, assert_self_chosen_username_allowed
+    from app.services.users import assert_username_allowed
 
     first, last = first_name.strip(), last_name.strip()
     if not first or not last:
@@ -81,12 +81,10 @@ def checked_profile(session: Session, *, first_name: str, last_name: str, userna
     except ValueError as error:
         raise RegistrationRefused(RegistrationProblem("username", str(error).capitalize())) from None
     try:
-        assert_self_chosen_username_allowed(cleaned, None)
-    except HTTPException:
-        raise RegistrationRefused(RegistrationProblem("username", "This username is reserved; choose another.")) from None
-    try:
-        assert_profile_fields_available(session, username=cleaned, email=None)
-    except HTTPException:
+        assert_username_allowed(session, cleaned)
+    except HTTPException as error:
+        if error.detail["code"] == "username_restricted":
+            raise RegistrationRefused(RegistrationProblem("username", "This username is reserved; choose another.")) from None
         raise RegistrationRefused(RegistrationProblem("username", USERNAME_TAKEN, 409)) from None
     return first, last, cleaned
 

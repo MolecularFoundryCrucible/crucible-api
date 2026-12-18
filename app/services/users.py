@@ -1,6 +1,6 @@
 import logging
 import re
-from typing import Optional, Sequence
+from typing import Literal, NamedTuple, Optional, Sequence
 
 from fastapi import HTTPException
 from sqlalchemy import func
@@ -67,25 +67,68 @@ def is_restricted_username(username: str) -> bool:
     return _username_collision_key(username) in _RESTRICTED_KEYS
 
 
-def assert_self_chosen_username_allowed(username: Optional[str], current: Optional[str]) -> None:
-    """For a username someone picks for themselves. Administrators can set a reserved one, and
-    keeping the one you already have is always allowed."""
-    if username is None or (current is not None and _username_collision_key(username) == _username_collision_key(current)):
-        return
-    if is_restricted_username(username):
-        raise HTTPException(status_code=409, detail={"code": "username_restricted", "fields": ["username"], "message": "This username is reserved; choose another"})
+class UsernameProblem(NamedTuple):
+    reason: Literal["invalid", "reserved", "taken"]
+    message: str
+
+
+def username_problem(session, username: str, *, current: Optional[str] = None, exclude_orcid: Optional[str] = None,
+                     allow_reserved: bool = False) -> Optional[UsernameProblem]:
+    """Why someone cannot pick username, or None: a malformed name, a reserved one unless allow_reserved or it is
+    current, or one another user holds."""
+    from app.models.users import validate_username_format
+
+    try:
+        username = validate_username_format(username)
+    except ValueError as error:
+        return UsernameProblem("invalid", str(error))
+    keeps_current = current is not None and _username_collision_key(username) == _username_collision_key(current)
+    if not allow_reserved and not keeps_current and is_restricted_username(username):
+        return UsernameProblem("reserved", "This username is reserved; choose another")
+    if _username_taken(session, username, exclude_orcid):
+        return UsernameProblem("taken", "Username already taken")
+    return None
+
+
+def _username_error(problem: UsernameProblem) -> HTTPException:
+    if problem.reason == "invalid":
+        return HTTPException(status_code=422, detail={"code": "username_invalid", "fields": ["username"], "message": problem.message})
+    if problem.reason == "reserved":
+        return HTTPException(status_code=409, detail={"code": "username_restricted", "fields": ["username"], "message": problem.message})
+    return fields_in_use(["username"])
+
+
+def assert_username_allowed(session, username: Optional[str], *, current: Optional[str] = None, exclude_orcid: Optional[str] = None,
+                            allow_reserved: bool = False) -> None:
+    """username_problem as a 422 username_invalid, a 409 username_restricted or a 409 already_in_use."""
+    if username and (problem := username_problem(session, username, current=current, exclude_orcid=exclude_orcid, allow_reserved=allow_reserved)):
+        raise _username_error(problem)
+
+
+def assert_profile_fields_allowed(session, *, username: Optional[str], email: Optional[str], current: Optional[str] = None,
+                                  exclude_orcid: Optional[str] = None, allow_reserved: bool = False) -> None:
+    """assert_username_allowed for a profile change, with one 409 listing every field, username and email, another user holds."""
+    problem = username_problem(session, username, current=current, exclude_orcid=exclude_orcid, allow_reserved=allow_reserved) if username else None
+    if problem and problem.reason != "taken":
+        raise _username_error(problem)
+    conflicts = (["username"] if problem else []) + (["email"] if email_in_use(session, email, exclude_orcid) else [])
+    if conflicts:
+        raise fields_in_use(conflicts)
+
+
+def _username_taken(session, username: str, exclude_orcid: Optional[str] = None) -> bool:
+    """Case- and separator-insensitive, so johndoe/john_doe/john-doe collide as one username. One query: the
+    DB does the normalization, not a full-table scan pulled into Python."""
+    collision_expr = func.lower(func.replace(func.replace(User.username, '_', ''), '-', ''))
+    q = select(User.id).where(collision_expr == _username_collision_key(username))
+    if exclude_orcid:
+        q = q.where(User.unique_id != exclude_orcid)
+    return session.exec(q).first() is not None
 
 
 def assert_username_available(session, username: str, exclude_orcid: Optional[str] = None) -> None:
-    """Raise 409 if username is already taken by a different user — case-
-    and separator-insensitive, so johndoe/john_doe/john-doe collide as one
-    username. One query: the DB does the normalization, not a full-table
-    scan pulled into Python."""
-    collision_expr = func.lower(func.replace(func.replace(User.username, '_', ''), '-', ''))
-    q = select(User).where(collision_expr == _username_collision_key(username))
-    if exclude_orcid:
-        q = q.where(User.unique_id != exclude_orcid)
-    if session.exec(q).first() is not None:
+    """Raise 409 if username is already taken by a different user."""
+    if _username_taken(session, username, exclude_orcid):
         raise fields_in_use(["username"])
 
 

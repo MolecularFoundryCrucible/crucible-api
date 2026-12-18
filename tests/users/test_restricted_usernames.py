@@ -55,6 +55,22 @@ def test_existing_holder_can_save_their_profile(client, auth_as, people):
     assert client.patch("/account/profile", json={"username": "support", "first_name": "Sam"}).status_code == 200
 
 
+def test_username_availability_applies_the_profile_rules(client, auth_as, people):
+    auth_as(ME)
+
+    def check(username):
+        response = client.get("/account/username-availability", params={"username": username})
+        assert response.status_code == 200, response.text
+        body = response.json()
+        return body["username"], body["available"], body["reason"]
+
+    assert check("Ada_Lovelace") == ("ada_lovelace", True, None)
+    assert check("a-da") == ("a-da", True, None)
+    assert check("bo-ss") == ("bo-ss", False, "taken")
+    assert check("ad-min") == ("ad-min", False, "reserved")
+    assert check("x") == ("x", False, "invalid")
+
+
 def test_generated_username_avoids_the_list(db_engine):
     with Session(db_engine) as session:
         assert generate_unique_username(session, "", "") == "user"

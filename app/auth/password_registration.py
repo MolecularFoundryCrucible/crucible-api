@@ -39,7 +39,7 @@ def checked_fields(session: Session, *, username: str, first_name: str, last_nam
     """The cleaned username, names and email, or RegistrationRefused naming the field. A username or
     email already held gets one shared answer, so the form does not say which one exists."""
     from app.models.users import validate_username_format
-    from app.services.users import assert_profile_fields_available, assert_self_chosen_username_allowed
+    from app.services.users import assert_profile_fields_allowed
 
     refuse_when_list_full(session)
     first, last = first_name.strip(), last_name.strip()
@@ -54,12 +54,10 @@ def checked_fields(session: Session, *, username: str, first_name: str, last_nam
     except EmailNotValidError as error:
         raise RegistrationRefused(RegistrationProblem("email", str(error))) from None
     try:
-        assert_self_chosen_username_allowed(cleaned_username, None)
-    except HTTPException:
-        raise RegistrationRefused(RegistrationProblem("username", "This username is reserved; choose another.")) from None
-    try:
-        assert_profile_fields_available(session, username=cleaned_username, email=cleaned_email)
-    except HTTPException:
+        assert_profile_fields_allowed(session, username=cleaned_username, email=cleaned_email)
+    except HTTPException as error:
+        if error.detail["code"] == "username_restricted":
+            raise RegistrationRefused(RegistrationProblem("username", "This username is reserved; choose another.")) from None
         raise RegistrationRefused(RegistrationProblem("username", IN_USE, 409)) from None
     return cleaned_username, first, last, cleaned_email
 

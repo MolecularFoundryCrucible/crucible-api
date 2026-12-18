@@ -52,7 +52,7 @@ def test_admin_update_and_creation_reject_taken_emails(client, auth_as, users):
 
 
 def test_concurrent_claim_is_rejected_by_the_database(client, auth_as, users, monkeypatch):
-    monkeypatch.setattr(account_routes, "assert_profile_fields_available", lambda *args, **kwargs: None)
+    monkeypatch.setattr(account_routes, "assert_profile_fields_allowed", lambda *args, **kwargs: None)
     auth_as(ME)
     response = client.patch("/account/profile", json={"email": "taken@lbl.gov"})
     assert response.status_code == 409

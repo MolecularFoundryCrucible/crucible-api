@@ -18,7 +18,7 @@ from app.models.query_params import (
     InstrumentAffiliation, InstrumentDetailQuery, InstrumentFacetField, InstrumentFacetQuery, InstrumentFilterQuery,
     InstrumentListQuery, InstrumentSearchQuery, InstrumentStatus)
 from app.services.resources.facets import list_instrument_facets
-from app.services.resources.filters import field_filter
+from app.services.resources.filters import field_filter, resource_time_predicates
 from app.models.users import UserPublicRead
 from app.models.resource_settings import InstrumentSettings, ResourceSettingsRead
 from app.services.resources.capabilities import record_capabilities
@@ -111,6 +111,7 @@ def _instrument_predicates(session, principal, params: InstrumentFilterQuery, ex
         predicates.append(Instrument.unique_id.in_(params.mfid))
     if params.active_since is not None:
         predicates.append(Instrument.last_activity_at >= params.active_since)
+    predicates += resource_time_predicates(params, Instrument.unique_id)
     if params.affiliation:
         predicates.append(_instrument_affiliation_filter(principal, params.affiliation))
     if exclude is not InstrumentFacetField.OWNER and (owners := requested_owners(params, values["owner"])):

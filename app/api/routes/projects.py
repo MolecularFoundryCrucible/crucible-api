@@ -35,7 +35,7 @@ from app.models.query_params import (
     ProjectDetailQuery, ProjectFacetField, ProjectFacetQuery, ProjectFilterQuery, ProjectListQuery, ProjectSearchQuery,
 )
 from app.services.resources.facets import list_project_facets
-from app.services.resources.filters import field_filter
+from app.services.resources.filters import field_filter, resource_time_predicates
 from app.models.projects import (
     ProjectCreate, ProjectMembershipRole, ProjectRead, ProjectUpdate, ProjectWithLead)
 from app.models.users import UserPublicRead
@@ -107,6 +107,7 @@ def _project_predicates(session, principal, params: ProjectFilterQuery, exclude:
     predicates.append(deletion_filter_for(Project))
     if params.active_since is not None:
         predicates.append(Project.last_activity_at >= params.active_since)
+    predicates += resource_time_predicates(params, Project.unique_id)
     return predicates
 
 

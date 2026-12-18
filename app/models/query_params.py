@@ -718,7 +718,26 @@ class SampleFacetQuery(ResourceFacetQuery):
         return self
 
 
-class ProjectFilterQuery(StrictQueryModel):
+class TimeRangeFilterQuery(StrictQueryModel):
+    creation_time_gte: Optional[UtcDatetime] = Field(default=None, description="Inclusive creation-time lower bound.")
+    creation_time_lte: Optional[UtcDatetime] = Field(default=None, description="Inclusive creation-time upper bound.")
+    modification_time_gte: Optional[UtcDatetime] = Field(default=None, description="Inclusive modification-time lower bound.")
+    modification_time_lte: Optional[UtcDatetime] = Field(default=None, description="Inclusive modification-time upper bound.")
+
+    @model_validator(mode="after")
+    def validate_time_ranges(self):
+        if self.creation_time_gte and self.creation_time_lte and self.creation_time_gte > self.creation_time_lte:
+            raise ValueError("creation_time_gte cannot be after creation_time_lte")
+        if self.modification_time_gte and self.modification_time_lte and self.modification_time_gte > self.modification_time_lte:
+            raise ValueError("modification_time_gte cannot be after modification_time_lte")
+        return self
+
+    def normalized_time(self, field_name: str) -> Optional[datetime]:
+        value: Optional[datetime] = getattr(self, field_name)
+        return value.astimezone(timezone.utc) if value is not None else None
+
+
+class ProjectFilterQuery(TimeRangeFilterQuery):
     project_id: Optional[str] = Field(default=None, description="Exact project slug.")
     owner_ref: Optional[list[str]] = owner_ref_field()
     lead_ref: Optional[list[str]] = Field(
@@ -891,7 +910,7 @@ class UserProjectListQuery(StrictQueryModel):
         )
 
 
-class InstrumentFilterQuery(StrictQueryModel):
+class InstrumentFilterQuery(TimeRangeFilterQuery):
     instrument_id: Optional[str] = Field(default=None, description="Exact instrument slug.")
     mfid: Optional[list[str]] = Field(
         default=None,

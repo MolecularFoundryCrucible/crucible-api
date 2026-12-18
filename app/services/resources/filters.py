@@ -2,7 +2,7 @@ from typing import Any, Protocol
 
 from sqlalchemy import and_, or_
 from sqlalchemy.sql.elements import ColumnElement
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.tables import Resource
 from app.auth.authorization import access_selector_filter, resource_affiliation_filter, project_scope_filter
@@ -20,6 +20,22 @@ class ResourceScopeParams(Protocol):
     project_mfid_is_null: bool | None
 
     def normalized_time(self, field_name: str): ...
+
+
+def resource_time_predicates(params, key_column) -> list:
+    """The creation_time_* and modification_time_* bounds on the Resource row of the record key_column identifies."""
+    predicates = []
+    for parameter, attribute, comparison in (
+        ("creation_time_gte", Resource.creation_time, lambda left, right: left >= right),
+        ("creation_time_lte", Resource.creation_time, lambda left, right: left <= right),
+        ("modification_time_gte", Resource.modification_time, lambda left, right: left >= right),
+        ("modification_time_lte", Resource.modification_time, lambda left, right: left <= right),
+    ):
+        value = params.normalized_time(parameter)
+        if value is not None:
+            column = select(attribute).where(Resource.mfid == key_column).correlate_except(Resource).scalar_subquery()
+            predicates.append(comparison(column, value))
+    return predicates
 
 
 def resource_scope_predicates(

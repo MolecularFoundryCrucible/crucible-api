@@ -30,6 +30,7 @@
 - `GET /datasets/facets` and `GET /samples/facets` count each field under every filter except the filters on that field.
 - `measurement`, `data_format`, `session_name` and `instrument_mfid` on `GET /datasets`, `sample_type` on `GET /samples`, and `instrument_type`, `location`, `manufacturer` and `status` on `GET /instruments` are repeatable with OR semantics, also on their facet endpoints.
 - A field's values and its `*_is_null=true` filter combine with OR instead of returning 422.
+- A request's own `X-Request-ID` of 1-128 letters, digits, `.`, `_`, `:` or `-` is used as its request identifier in logs and the response instead of a generated UUID.
 - Changing an instrument's status requires editor instead of admin.
 - OpenAPI types instrument `status` as the `InstrumentStatus` enum, publishes the `instrument_id` format, and lists `users` and `projects` as the `{kind}` values of `/resources/{mfid}/access/{kind}/{principal}`.
 - An unknown `{kind}` in `/resources/{mfid}/access/{kind}/{principal}` returns 422 instead of 404.

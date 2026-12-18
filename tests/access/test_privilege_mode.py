@@ -271,3 +271,10 @@ def test_openapi_publishes_privilege_mode_contract():
     assert readiness["responses"]["200"]["headers"] == {
         "X-Request-ID": {"$ref": "#/components/headers/CrucibleRequestId"}
     }
+
+
+def test_a_valid_incoming_request_id_is_kept_and_any_other_replaced(client):
+    kept = client.get("/health/ready", headers={"X-Request-ID": "hub-7f3a.b2:9_c"})
+    assert kept.headers["X-Request-ID"] == "hub-7f3a.b2:9_c"
+    for invalid in ("x" * 129, "has space", "a;b", ""):
+        uuid.UUID(client.get("/health/ready", headers={"X-Request-ID": invalid}).headers["X-Request-ID"])

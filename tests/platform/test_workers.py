@@ -22,14 +22,6 @@ def admin(auth_as):
     return auth_as
 
 
-@pytest.fixture
-def clock(monkeypatch):
-    start = live.now()
-    offset = {"value": timedelta()}
-    monkeypatch.setattr(live, "now", lambda: start + offset["value"])
-    return offset
-
-
 def test_live_workers_advertise_their_ingestors(client, admin, clock, monkeypatch):
     first = register(client, "worker-a", ["H5Ingestor", "TifIngestor"])
     assert first.status_code == 200, first.text

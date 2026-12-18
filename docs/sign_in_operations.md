@@ -19,12 +19,12 @@ Authentication is enabled when at least one client is registered, and requires a
 ## Secrets
 
 - Supply each secret through exactly one source: `NAME`, `NAME_FILE`, a file named `NAME` in the secrets directory (`/run/secrets`), or `NAME_VERSION` (a Google Secret Manager version). Two sources stop the server at startup.
-- A value is one line of printable ASCII. Client secrets and the pepper require at least 32 characters; `openssl rand -hex 32` produces 64.
+- A value is one line of printable ASCII. OAuth client secrets (`OAUTH_{KEY}_CLIENT_SECRET`) and the pepper require at least 32 characters; `openssl rand -hex 32` produces 64.
 - Secrets are read at startup. Changing one requires a restart.
 
 ## The provider list
 
-`CRUCIBLE_AUTH_PROVIDERS` is a JSON list. Every field below is required except `networks`, `required_claims`, `authorization_params`, `max_age_supported` and `session_step_up`, and an unknown field stops the server at startup. [`auth-providers.example.json`](https://github.com/MolecularFoundryCrucible/crucible-selfhost/blob/main/compose/auth-providers.example.json) is a complete example.
+`CRUCIBLE_AUTH_PROVIDERS` is a JSON list. The required fields are `key`, `display_name`, `issuer`, `client_id`, `scopes`, `token_endpoint_auth_method` and `registration`; an unknown field stops the server at startup. [`auth-providers.example.json`](https://github.com/MolecularFoundryCrucible/crucible-selfhost/blob/main/compose/auth-providers.example.json) is a complete example.
 
 | Field | Description |
 |---|---|
@@ -149,7 +149,7 @@ API keys are independent of sessions and passwords: revoke them with `DELETE /us
 
 ## Disabling authentication
 
-Remove every client from the list, then restart. New sign-ins are refused; access tokens already issued remain valid until they expire, at most 15 minutes; API keys remain valid. To block a single user, disable the account with `POST /users/{user_ref}/disable`.
+Remove every client from the list, then restart. New sign-ins and existing access tokens are refused; API keys remain valid. To block a single user, disable the account with `POST /users/{user_ref}/disable`.
 
 ## Logging and reverse proxies
 

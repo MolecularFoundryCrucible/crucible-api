@@ -2,21 +2,24 @@
 
 ## [Unreleased]
 
+## [4.5.0] - 2026-12-18
+
 ### Upgrade notes
 
 - Follow [Upgrading from 4.4 to 4.5](docs/upgrading/4.4-to-4.5.md).
+- On 4.4.0 or 4.4.1, complete the [4.4.2 upgrade](docs/upgrading/4.4.1-to-4.4.2.md) first, including the dataset size backfill.
 - Consolidate duplicate `CRUCIBLE_AUTH_PROVIDERS` entries into one registration per issuer before upgrading.
-- Move the Hub from `HUB_AUTH_ENABLED`, `HUB_AUTH_CLIENT_ID`, `HUB_AUTH_CALLBACK_URI` and `HUB_AUTH_CLIENT_SECRET` to `CRUCIBLE_AUTH_CLIENTS` and `OAUTH_HUB_CLIENT_SECRET` before upgrading.
+- For a legacy Hub registration, move the Hub from `HUB_AUTH_ENABLED`, `HUB_AUTH_CLIENT_ID`, `HUB_AUTH_CALLBACK_URI` and `HUB_AUTH_CLIENT_SECRET` to `CRUCIBLE_AUTH_CLIENTS` and `OAUTH_HUB_CLIENT_SECRET` before upgrading.
 
 ### Removed
 
-- `AUTH_CACHE_TTL` and `AUTH_CACHE_MAXSIZE`; `settings check` reports them as no longer read.
 - The legacy Hub client settings `HUB_AUTH_ENABLED`, `HUB_AUTH_CLIENT_ID`, `HUB_AUTH_CALLBACK_URI` and `HUB_AUTH_CLIENT_SECRET`; the server refuses to start while one is set.
+- `AUTH_CACHE_TTL` and `AUTH_CACHE_MAXSIZE`; `settings check` reports them as no longer read.
 
 ### Changed
 
-- A revoked or expired API key is refused on every worker on the next request, instead of after up to `AUTH_CACHE_TTL` seconds on workers that had cached it.
 - The server refuses to start when two `CRUCIBLE_AUTH_PROVIDERS` entries share an issuer.
+- A revoked or expired API key is refused on every worker on the next request, instead of after up to `AUTH_CACHE_TTL` seconds on workers that had cached it.
 - Provider discovery warnings report the HTTP status or error type instead of the underlying HTTP or parsing error message.
 
 ## [4.4.2] - 2026-12-17

@@ -86,7 +86,7 @@ An administrator's session acts with ordinary privileges unless a request carrie
 - `POST /account/apikeys` creates a named key and returns it once. Keys start with `crucible_`, expire after one year unless a shorter `expires_at` is given or `never_expires` is true (the key then works until revoked), and an account may hold up to ten active keys.
 - `GET /account/apikeys` lists keys by name and last four characters; `PATCH` renames one; `DELETE` revokes one.
 - Administrators list, create and revoke the keys of any account, person or service account, at `/users/{user_ref}/apikeys`. Creating one takes the same body and needs a recent browser sign-in; the sign-in history records the administrator as the actor. The account keeps its other keys, so a service account's key is replaced without downtime: create the new key, deploy it, then revoke the old one. A key cannot be retrieved after creation.
-- A revoked key may remain valid for up to a minute on other server processes.
+- Every worker refuses a revoked key on the next request after the revocation commits.
 
 ## Other account routes
 

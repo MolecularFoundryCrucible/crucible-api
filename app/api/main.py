@@ -1,6 +1,7 @@
 import json
 import logging
 import time
+import re
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -287,9 +288,17 @@ def _deprecated_caller_agent(request: Request) -> str:
     return " user_agent=" + json.dumps(request.headers.get("user-agent", "-")[:200])
 
 
+REQUEST_ID_PATTERN = re.compile(r"[A-Za-z0-9._:-]{1,128}")
+
+
+def _request_id(request: Request) -> str:
+    incoming = request.headers.get("x-request-id", "")
+    return incoming if REQUEST_ID_PATTERN.fullmatch(incoming) else str(uuid.uuid4())
+
+
 @app.middleware("http")
 async def log_requests(request: Request, call_next):
-    request.state.request_id = str(uuid.uuid4())
+    request.state.request_id = _request_id(request)
     started = time.perf_counter()
     try:
         response = await call_next(request)
@@ -412,8 +421,11 @@ def custom_openapi():
         },
     }
     headers["CrucibleRequestId"] = {
-        "description": "Server-generated request identifier for log correlation.",
-        "schema": {"type": "string", "format": "uuid"},
+        "description": (
+            "Request identifier for log correlation: the request's own X-Request-ID when it is 1-128 letters, "
+            "digits, periods, underscores, colons or hyphens, otherwise a server-generated UUID."
+        ),
+        "schema": {"type": "string", "maxLength": 128},
     }
     headers["PrivateCacheControl"] = {
         "description": "Private cache policy selected for the applied privilege mode.",

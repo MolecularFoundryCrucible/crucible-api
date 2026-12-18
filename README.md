@@ -1,8 +1,8 @@
 # Crucible API
 
-Crucible is the Molecular Foundry's data platform. It stores data from Foundry instruments with its metadata, links it to samples and projects, and lets you reach it from the web, from Python, or through an API.
+Crucible is the Molecular Foundry's scientific data platform. It stores data from experiments and simulations with its metadata, links it to physical samples and assigns it to projects.
 
-This repository is its API server: a FastAPI service on PostgreSQL with S3-compatible file storage.
+This repository is its API server: a FastAPI service on PostgreSQL with S3-compatible file storage. Access to the data goes through this API and can be done from the [web](https://github.com/MolecularFoundryCrucible/crucible-hub), from [Python](https://github.com/MolecularFoundryCrucible/nano-crucible), or as direct API calls.
 
 The Molecular Foundry deploys Crucible at [crucible.lbl.gov](https://crucible.lbl.gov/). The Crucible ecosystem is open source and can be self-hosted by any lab or institution.
 
@@ -12,11 +12,11 @@ The Molecular Foundry deploys Crucible at [crucible.lbl.gov](https://crucible.lb
 ## Features
 
 - **Data model**: datasets, samples, projects and instruments with persistent unique identifiers (MFIDs), free-form scientific metadata, and links between records that form a provenance graph.
-- **Access control**: role-based permissions granted through projects and access groups.
-- **Authentication**: OAuth 2.0 authorization code flow backed by OpenID Connect, and API keys for scripts and instruments.
-- **File storage**: multipart uploads and downloads through signed URLs on S3-compatible object storage, with versioned file replacement.
+- **Access control**: role-based permissions granted through projects and custom access groups.
+- **Authentication**: OAuth 2.0 authorization code flow backed by OpenID Connect, plus API keys for scripts and instruments.
+- **File storage**: multipart uploads and downloads through signed URLs on any S3-compatible object storage.
 - **Search**: filtering, sorting, and search of resources and their metadata.
-- **Operations**: Alembic migrations, an administrative CLI, and a published container image.
+- **Operations**: Alembic migrations, admin CLI, and a published container image.
 
 ## Getting started
 
@@ -58,7 +58,7 @@ Each release is listed in the [changelog](CHANGELOG.md) and published with its O
 
 ## Contributing
 
-Changes are submitted as pull requests against `main`. Add a changelog entry under `Unreleased` for any change visible to API users, operators or clients. Agentic documentation starts at [AGENTS.md](AGENTS.md) with references to [`.agents/skills/`](.agents/skills/).
+Changes are submitted as pull requests against the `main` branch. Add a changelog entry under `Unreleased` for any change visible to API users, operators or clients. Agentic documentation is in [AGENTS.md](AGENTS.md) with references to [`.agents/skills/`](.agents/skills/).
 
 ## Crucible ecosystem
 

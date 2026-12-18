@@ -46,7 +46,7 @@ A public client running on the user's computer normally uses a loopback `redirec
 - **Sign out** with `POST /oauth/revoke` and `token`. This ends the session only, not the user's other sessions or API keys.
 - **Errors** follow RFC 6749: `{"error": "...", "error_description": "..."}` with 400 or 401.
 
-Users list and end their sessions with `GET` and `DELETE /account/sessions`. Ending all sessions also cancels authorizations that were approved but not completed: an authorization code not yet exchanged, or a device authorization whose tokens have not been retrieved.
+Users list their sessions with `GET /account/sessions`, end one with `DELETE /account/sessions/{session_id}`, and end all others with `DELETE /account/sessions`, which keeps the current session. Ending all other sessions also cancels authorizations that were approved but not completed: an authorization code not yet exchanged, or a device authorization whose tokens have not been retrieved.
 
 ## Device authorization flow
 

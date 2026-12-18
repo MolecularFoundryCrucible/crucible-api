@@ -38,7 +38,7 @@
 
 ### Fixed
 
-- Catalog file sizes must be between 0 and 2^63-1 bytes; negative sizes were accepted.
+- Catalog file sizes must be between 0 and 2^53-1 bytes; negative sizes were accepted.
 - `PATCH /account/profile` and `PATCH /users/{user_id}` refuse to clear any account's username with 409 `username_required` instead of failing with 500.
 - A username generated after a collision no longer ends its base with a separator before the numeric suffix.
 - `PATCH /ingestion_requests/{id}` stores the `ingestion_class` a worker reports for a request made with Auto-detect again.

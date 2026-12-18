@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlmodel import Session, select
@@ -65,6 +65,22 @@ def test_restore_errors_carry_a_code(trash):
     unknown = client.post(f"{TRASH}/no-such-file/restore")
     assert (unknown.status_code, unknown.json()["detail"]["code"]) == (404, "not_in_trash")
     assert client.get("/datasets/no-such-dataset/deleted_files").status_code == 404
+
+
+def test_a_deleted_datasets_mfid_cannot_be_reused_while_its_files_can_be_restored(client, db_engine, make, act_as):
+    gone = "0tmnyhfztdwc1000w2kspzsnq5"
+    now = datetime.now(timezone.utc)
+    with Session(db_engine) as session:
+        session.add(FileVersion(file_mfid="0tmnyhfztdwc1000w2kspzsnq6", dataset_mfid=gone, storage_path=f"dedicated/{gone}/data.bin", size=1, sha256_hash="a" * 64,
+                                store_id="mf-storage-prod", filename="data.bin", reason="deleted", created_at=now, delete_after=now + timedelta(days=1)))
+        session.commit()
+    act_as(make.person("mallory"))
+    reused = client.post("/datasets", json={"unique_id": gone, "dataset_name": "again"})
+    assert reused.status_code == 409, reused.text
+    with Session(db_engine) as session:
+        session.exec(select(FileVersion)).one().delete_after = now
+        session.commit()
+    assert client.post("/datasets", json={"unique_id": gone, "dataset_name": "again"}).status_code == 200
 
 
 def test_a_purged_file_is_no_longer_listed(trash):

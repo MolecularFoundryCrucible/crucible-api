@@ -92,7 +92,7 @@ While the content is kept, a dataset admin can manage the dataset's deleted file
 | `POST /datasets/{dataset_mfid}/deleted_files/{file_mfid}/restore` | Recreates the file with its MFID, filename and content, and its ingestion requests with their IDs (a new ID only where the old one is taken) |
 | `DELETE /datasets/{dataset_mfid}/deleted_files/{file_mfid}` | Ends the grace period now: the file can no longer be restored and the next cleanup deletes its content |
 
-Errors carry `{"detail": {"code": ..., "message": ...}}`: 404 `not_in_trash`, and 409 `version_expired` (the grace period has ended, also after a purge), `filename_exists`, `filename_reserved` (an upload in progress uses the name), `version_missing_in_storage`, `version_size_mismatch` or `pending_deletion`. Files of a hard-deleted dataset cannot be restored through the API; during the grace period an operator can still find the objects in `file_versions`.
+Errors carry `{"detail": {"code": ..., "message": ...}}`: 404 `not_in_trash`, and 409 `version_expired` (the grace period has ended, also after a purge), `filename_exists`, `filename_reserved` (an upload in progress uses the name), `version_missing_in_storage`, `version_size_mismatch` or `pending_deletion`. Files of a hard-deleted dataset cannot be restored through the API; during the grace period an operator can still find the objects in `file_versions`. Creating a dataset or sample with a hard-deleted dataset's MFID returns 409 while any of its file versions can still be restored.
 
 A multipart upload completed after its dataset was deleted returns 409 `dataset_deleted`, and its assembled object is removed.
 

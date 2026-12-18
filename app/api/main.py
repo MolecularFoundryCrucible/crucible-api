@@ -184,6 +184,7 @@ def _audit_privileged_request(
 
 
 UNSTORABLE_ERROR_LIMIT = 20
+MAX_JSON_DEPTH = 64
 # Bodies above this are checked in the threadpool so parsing them does not stall the event loop.
 UNSTORABLE_INLINE_LIMIT = 64 * 1024
 
@@ -219,23 +220,29 @@ def _printable(key: str) -> str:
     return "".join(c if _unsupported_reason(c) is None else f"\\u{ord(c):04x}" for c in key)
 
 
-def _unstorable(value, location=("body",)):
+class _TooDeep(Exception):
+    pass
+
+
+def _unstorable(value, location=("body",), depth=1):
     if isinstance(value, _NonFiniteNumber):
         return [(location, "invalid_number", f"{value.literal} is not valid JSON; send null for a missing value")]
     if isinstance(value, str):
         reason = _unsupported_reason(value)
         return [(location, "unsupported_character", reason)] if reason else []
     found = []
+    if isinstance(value, (dict, list)) and depth > MAX_JSON_DEPTH:
+        raise _TooDeep
     if isinstance(value, dict):
         for key, item in value.items():
             child = location + (_printable(key),)
             reason = _unsupported_reason(key)
             if reason:
                 found.append((child, "unsupported_character", reason))
-            found.extend(_unstorable(item, child))
+            found.extend(_unstorable(item, child, depth + 1))
     elif isinstance(value, list):
         for index, item in enumerate(value):
-            found.extend(_unstorable(item, location + (index,)))
+            found.extend(_unstorable(item, location + (index,), depth + 1))
     return found
 
 
@@ -244,9 +251,9 @@ def _unstorable_body_response(body: bytes):
         problems = _unstorable(json.loads(body, parse_constant=_NonFiniteNumber))
     except ValueError:
         problems = []
-    except RecursionError:
+    except (RecursionError, _TooDeep):
         return JSONResponse(status_code=422, content={"detail": [
-            {"type": "json_too_deep", "loc": ["body"], "msg": "JSON nesting is too deep"}
+            {"type": "json_too_deep", "loc": ["body"], "msg": f"JSON nesting is deeper than {MAX_JSON_DEPTH} levels"}
         ]})
     if problems:
         return JSONResponse(status_code=422, content={"detail": [

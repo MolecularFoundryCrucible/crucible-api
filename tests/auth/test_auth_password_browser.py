@@ -18,6 +18,7 @@ from app import config
 from app.api.dependencies import get_engine
 from app.auth.passwords import store_password
 from app.tables import User
+from tests.hub_clients import hub_client_environment
 
 REQUIRED = os.getenv("CRUCIBLE_BROWSER_TESTS") == "1"
 RIGHT = "violet ladder under quiet rain"
@@ -42,8 +43,7 @@ def servers(db_engine, monkeypatch):
     api_port, hub_port = free_port(), free_port()
     api_url, callback = f"http://127.0.0.1:{api_port}", f"http://127.0.0.1:{hub_port}/hub/auth/callback"
     for name, value in {
-        "HUB_AUTH_ENABLED": "true", "HUB_AUTH_CLIENT_SECRET": "hub-secret-padded-to-at-least-32-chars00", "HUB_AUTH_CALLBACK_URI": callback,
-        "HUB_AUTH_PUBLIC_API_URL": api_url, "CRUCIBLE_AUTH_PASSWORD_ENABLED": "true", "CRUCIBLE_AUTH_PEPPER": "p" * 40, "CRUCIBLE_AUTH_PEPPER_ID": "one",
+        **hub_client_environment(callback), "HUB_AUTH_PUBLIC_API_URL": api_url, "CRUCIBLE_AUTH_PASSWORD_ENABLED": "true", "CRUCIBLE_AUTH_PEPPER": "p" * 40, "CRUCIBLE_AUTH_PEPPER_ID": "one",
         "CRUCIBLE_AUTH_ARGON2_MEMORY_KIB": "19456", "CRUCIBLE_AUTH_ARGON2_TIME_COST": "2",
     }.items():
         monkeypatch.setenv(name, value)

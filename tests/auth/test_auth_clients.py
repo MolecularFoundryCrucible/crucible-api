@@ -11,7 +11,6 @@ from sqlmodel import Session, select
 
 from app import config
 from app.api.routes.browser_sign_in import require_client
-from app.auth.clients import registered_clients
 from app.tables import RefreshToken, User, UserIdentity
 from app.config import ConfigurationError, OidcProvider, check_settings, get_secret, get_settings
 from app.auth import authentication
@@ -99,15 +98,19 @@ def test_removing_a_client_ends_its_sessions_at_once(two_clients, db_engine, mon
     assert refused.value.status_code == 401
 
 
-def test_the_older_hub_settings_alone_give_todays_client(monkeypatch, orcid_provider_settings):
-    orcid_provider_settings()
-    monkeypatch.setenv("HUB_AUTH_ENABLED", "true")
-    monkeypatch.setenv("HUB_AUTH_CALLBACK_URI", "http://localhost:3000/cb, https://hub.example.org/cb")
-    monkeypatch.setenv("HUB_AUTH_CLIENT_SECRET", "s" * 40)
+@pytest.mark.parametrize("name", ["HUB_AUTH_ENABLED", "HUB_AUTH_CLIENT_ID", "HUB_AUTH_CALLBACK_URI", "HUB_AUTH_CLIENT_SECRET", "HUB_AUTH_CLIENT_SECRET_FILE", "HUB_AUTH_CLIENT_SECRET_VERSION", "mounted"])
+def test_the_retired_hub_settings_stop_the_server(two_clients, monkeypatch, tmp_path, name):
+    if name == "mounted":
+        name = "HUB_AUTH_CLIENT_SECRET"
+        (tmp_path / name).write_text("retired-value")
+        monkeypatch.setenv("CRUCIBLE_SECRETS_DIR", str(tmp_path))
+    else:
+        monkeypatch.setenv(name, "retired-value")
     config.get_settings.cache_clear()
-    [client] = registered_clients()
-    assert (client.client_id, client.redirect_uris, client.secret_name) == ("crucible-hub", ("http://localhost:3000/cb", "https://hub.example.org/cb"), "HUB_AUTH_CLIENT_SECRET")
-    check_settings()
+    with pytest.raises(ConfigurationError) as refused:
+        check_settings()
+    assert name.removesuffix("_FILE").removesuffix("_VERSION") in str(refused.value) and "CRUCIBLE_AUTH_CLIENTS" in str(refused.value)
+    assert "retired-value" not in str(refused.value)
 
 
 @pytest.mark.parametrize("change", [
@@ -134,19 +137,10 @@ def test_a_client_listed_twice_is_refused(monkeypatch, field):
         get_settings()
 
 
-def test_both_ways_of_naming_the_hub_are_refused(two_clients, monkeypatch):
-    monkeypatch.setenv("HUB_AUTH_ENABLED", "true")
-    monkeypatch.setenv("HUB_AUTH_CALLBACK_URI", "https://hub.example.org/auth/callback")
-    monkeypatch.setenv("HUB_AUTH_CLIENT_SECRET", "x" * 40)
-    config.get_settings.cache_clear()
-    with pytest.raises(ConfigurationError, match="both set"):
-        check_settings()
-
-
 def test_a_clients_secret_must_be_given_and_long(two_clients, monkeypatch):
     monkeypatch.delenv("OAUTH_NOTES_CLIENT_SECRET")
     assert "OAUTH_NOTES_CLIENT_SECRET" in config.missing_required_settings()
-    for name in ("OAUTH_NOTES_CLIENT_SECRET", "HUB_AUTH_CLIENT_SECRET"):
+    for name in ("OAUTH_NOTES_CLIENT_SECRET", "OAUTH_HUB_CLIENT_SECRET"):
         monkeypatch.setenv(name, "n" * 31)
         config.get_settings.cache_clear()
         with pytest.raises(ConfigurationError, match=f"{name} must be at least 32 characters") as refused:

@@ -11,6 +11,7 @@ from app.api.dependencies import get_engine
 from app.api.routes import browser_sign_in
 from app.auth.login_transactions import SignInUnavailable, InvalidLoginRequest
 from app.auth.tokens import TokenPair, InvalidGrant
+from tests.hub_clients import hub_client_environment
 
 
 MARKER = "sensitive-test-credential"
@@ -20,10 +21,8 @@ AUTH = ("crucible-hub", "test-client-secret-padded-to-32-chars00")
 @pytest.fixture
 def client(monkeypatch, caplog, orcid_provider_settings):
     caplog.set_level(logging.WARNING, logger="httpx2")
-    monkeypatch.setenv("HUB_AUTH_ENABLED", "true")
-    monkeypatch.setenv("HUB_AUTH_CLIENT_ID", AUTH[0])
-    monkeypatch.setenv("HUB_AUTH_CLIENT_SECRET", AUTH[1])
-    monkeypatch.setenv("HUB_AUTH_CALLBACK_URI", "https://example.test/hub/auth/callback")
+    for name, value in hub_client_environment("https://example.test/hub/auth/callback", client_id=AUTH[0], secret=AUTH[1]).items():
+        monkeypatch.setenv(name, value)
     orcid_provider_settings()
     monkeypatch.setitem(main.app.dependency_overrides, get_engine, lambda: object())
     with TestClient(main.app) as client:

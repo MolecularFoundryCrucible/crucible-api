@@ -19,6 +19,7 @@ from app.api.routes import browser_sign_in as routes
 from app.api.routes import oauth as oauth_routes
 from app.config import get_settings
 from app.tables import User, UserIdentity
+from tests.hub_clients import hub_client_environment
 
 API_URL = "http://localhost:7777"
 HUB_CALLBACK = "http://localhost:3000/hub/auth/callback"
@@ -117,10 +118,8 @@ def seen(monkeypatch):
 
 @pytest.fixture
 def api(db_engine, monkeypatch, seen):
-    monkeypatch.setenv("HUB_AUTH_ENABLED", "true")
-    monkeypatch.setenv("HUB_AUTH_CLIENT_ID", "crucible-hub")
-    monkeypatch.setenv("HUB_AUTH_CLIENT_SECRET", "hub-secret-padded-to-at-least-32-chars00")
-    monkeypatch.setenv("HUB_AUTH_CALLBACK_URI", HUB_CALLBACK)
+    for name, value in hub_client_environment(HUB_CALLBACK, secret="hub-secret-padded-to-at-least-32-chars00").items():
+        monkeypatch.setenv(name, value)
     monkeypatch.setenv("HUB_AUTH_PUBLIC_API_URL", API_URL)
     for key in ("DEX", "SECOND", "AUTHENTIK"):
         monkeypatch.setenv(f"OIDC_{key}_CLIENT_SECRET", CLIENT_SECRET)

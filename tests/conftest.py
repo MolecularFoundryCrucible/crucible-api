@@ -144,11 +144,10 @@ def orcid_provider_settings(monkeypatch):
 def hub_client_registered(monkeypatch):
     """Register the Hub as the one sign-in client, so its sessions are accepted."""
     from app import config
-    from tests.hub_clients import HUB_TEST_CALLBACK
+    from tests.hub_clients import hub_client_environment
 
-    monkeypatch.setenv("HUB_AUTH_ENABLED", "true")
-    monkeypatch.setenv("HUB_AUTH_CALLBACK_URI", HUB_TEST_CALLBACK)
-    monkeypatch.setenv("HUB_AUTH_CLIENT_SECRET", "test-hub-secret-that-is-long-enough-0123")
+    for name, value in hub_client_environment().items():
+        monkeypatch.setenv(name, value)
     config.get_settings.cache_clear()
 
 

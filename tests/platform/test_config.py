@@ -3,6 +3,7 @@ from pydantic import SecretStr
 
 from app import config
 from app.config import ConfigurationError, check_settings, get_settings, missing_required_settings, optional_env, secrets_in_use
+from tests.hub_clients import hub_client_environment
 
 BASE = ("DB_SERVER", "DB_USERNAME", "DB_DATABASE", "PGDB_PW", "CRUCIBLE_SECRET_KEY")
 FEATURE_SETTINGS = (
@@ -142,9 +143,9 @@ def test_whitespace_only_setting_counts_as_missing(empty):
 
 
 def test_blank_secrets_file_keeps_the_default(empty, tmp_path):
-    (tmp_path / "HUB_AUTH_CLIENT_ID").write_text("  \n")
+    (tmp_path / "ORCID_ISSUER").write_text("  \n")
     empty.setenv("CRUCIBLE_SECRETS_DIR", str(tmp_path))
-    assert get_settings().hub.client_id == "crucible-hub"
+    assert get_settings().api.orcid_issuer == "https://orcid.org"
 
 
 def test_names_differing_only_in_case_are_refused(empty):
@@ -163,11 +164,11 @@ def test_lowercase_version_reference_is_found(empty, monkeypatch):
 
 
 def test_provider_secret_reference_must_be_valid_when_given(empty, orcid_provider_settings):
-    for name in ("DB_SERVER", "DB_USERNAME", "DB_DATABASE", "PGDB_PW", "CRUCIBLE_SECRET_KEY", "HUB_AUTH_CLIENT_SECRET"):
+    for name in ("DB_SERVER", "DB_USERNAME", "DB_DATABASE", "PGDB_PW", "CRUCIBLE_SECRET_KEY"):
         empty.setenv(name, "x")
     orcid_provider_settings()
-    empty.setenv("HUB_AUTH_ENABLED", "true")
-    empty.setenv("HUB_AUTH_CALLBACK_URI", "https://example.test/hub/auth/callback")
+    for name, value in hub_client_environment().items():
+        empty.setenv(name, value)
     assert missing_required_settings() == []
     empty.delenv("OIDC_ORCID_CLIENT_SECRET")
     empty.setenv("OIDC_ORCID_CLIENT_SECRET_VERSION", "not-a-version")
@@ -336,7 +337,7 @@ HUB_VERSION = "projects/1/secrets/hub-client/versions/1"
 
 @pytest.fixture
 def startup(empty):
-    for name in ("HUB_AUTH_ENABLED", "HUB_AUTH_CALLBACK_URI", "HUB_AUTH_CLIENT_SECRET", "ORCID_CLIENT_SECRET",
+    for name in ("CRUCIBLE_AUTH_CLIENTS", "OAUTH_HUB_CLIENT_SECRET", "ORCID_CLIENT_SECRET",
                  "OIDC_ORCID_CLIENT_SECRET", "CRUCIBLE_CURSOR_SIGNING_KEY", "CRUCIBLE_CURSOR_SIGNING_KEYS"):
         for suffix in ("", "_VERSION", "_FILE"):
             empty.delenv(f"{name}{suffix}", raising=False)
@@ -412,14 +413,14 @@ def test_read_secrets_refuses_an_empty_secret(startup, empty):
 
 
 def test_read_secrets_checks_hub_secrets_with_the_same_reader(startup, empty):
-    for name, value in (("HUB_AUTH_ENABLED", "true"), ("HUB_AUTH_CALLBACK_URI", "https://lab/cb"),
-                        ("HUB_AUTH_CLIENT_SECRET_VERSION", HUB_VERSION), ("ORCID_CLIENT_SECRET", "orcid")):
+    for name, value in (("CRUCIBLE_AUTH_CLIENTS", hub_client_environment()["CRUCIBLE_AUTH_CLIENTS"]),
+                        ("OAUTH_HUB_CLIENT_SECRET_VERSION", HUB_VERSION), ("ORCID_CLIENT_SECRET", "orcid")):
         empty.setenv(name, value)
     config.read_secrets()
     assert sorted(startup) == sorted([HUB_VERSION, KEY_VERSION])
     empty.setattr(config, "get_gcs_secret", lambda version: "two\nlines")
     config._fetched_secrets.pop(HUB_VERSION)
-    with pytest.raises(ConfigurationError, match="HUB_AUTH_CLIENT_SECRET must be one line of printable ASCII"):
+    with pytest.raises(ConfigurationError, match="OAUTH_HUB_CLIENT_SECRET must be one line of printable ASCII"):
         config.read_secrets()
 
 

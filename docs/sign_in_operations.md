@@ -74,7 +74,7 @@ An older list may still carry `"legacy_callback": false`, which is accepted and 
 
 - Removing a client from the list ends its sessions immediately.
 - A public client may also use the device authorization grant, for hosts without a browser.
-- The legacy `HUB_AUTH_*` settings still register the Hub alone when no client list is given. Setting both stops the server. They will be removed.
+- `HUB_AUTH_ENABLED`, `HUB_AUTH_CLIENT_ID`, `HUB_AUTH_CALLBACK_URI` and `HUB_AUTH_CLIENT_SECRET` are no longer read; the server refuses to start while one is set. List the Hub in `CRUCIBLE_AUTH_CLIENTS` instead ([Upgrading from 4.4 to 4.5](upgrading/4.4-to-4.5.md)).
 
 ## Passwords
 
@@ -149,7 +149,7 @@ API keys are independent of sessions and passwords: revoke them with `DELETE /us
 
 ## Disabling authentication
 
-Remove every client from the list (and unset `HUB_AUTH_ENABLED`), then restart. New sign-ins are refused; access tokens already issued remain valid until they expire, at most 15 minutes; API keys remain valid. To block a single user, disable the account with `POST /users/{user_ref}/disable`.
+Remove every client from the list, then restart. New sign-ins are refused; access tokens already issued remain valid until they expire, at most 15 minutes; API keys remain valid. To block a single user, disable the account with `POST /users/{user_ref}/disable`.
 
 ## Logging and reverse proxies
 

@@ -4,7 +4,13 @@
 
 ### Upgrade notes
 
+- Follow [Upgrading from 4.4 to 4.5](docs/upgrading/4.4-to-4.5.md).
 - Consolidate duplicate `CRUCIBLE_AUTH_PROVIDERS` entries into one registration per issuer before upgrading.
+- Move the Hub from `HUB_AUTH_ENABLED`, `HUB_AUTH_CLIENT_ID`, `HUB_AUTH_CALLBACK_URI` and `HUB_AUTH_CLIENT_SECRET` to `CRUCIBLE_AUTH_CLIENTS` and `OAUTH_HUB_CLIENT_SECRET` before upgrading.
+
+### Removed
+
+- The legacy Hub client settings `HUB_AUTH_ENABLED`, `HUB_AUTH_CLIENT_ID`, `HUB_AUTH_CALLBACK_URI` and `HUB_AUTH_CLIENT_SECRET`; the server refuses to start while one is set.
 
 ### Changed
 

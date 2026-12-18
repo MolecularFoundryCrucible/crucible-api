@@ -13,6 +13,7 @@ from app.tables import AuthEvent, LoginTransaction, TokenFamily, User, UserIdent
 from app.auth.authentication import authenticate_user
 from app.auth.tokens import issue_tokens
 from tests.auth.test_auth_providers import LAB_ENTRY, ORCID_ENTRY, remote, set_providers  # noqa: F401
+from tests.hub_clients import hub_client_environment
 
 ORCID_ISSUER = "https://orcid.org"
 LAB_ISSUER = "https://login.example.org/realms/lab"
@@ -31,8 +32,7 @@ CHALLENGE = base64.urlsafe_b64encode(hashlib.sha256(VERIFIER.encode()).digest())
 def world(remote, client, db_engine, monkeypatch):  # noqa: F811
     import app.api.routes.browser_sign_in as hub_routes
 
-    for name, value in {"HUB_AUTH_CALLBACK_URI": f"{SIGN_IN_CALLBACK},{LINK_CALLBACK}", "HUB_AUTH_PUBLIC_API_URL": "http://localhost:7777",
-                        "HUB_AUTH_ENABLED": "true", "HUB_AUTH_CLIENT_SECRET": HUB[1], "HUB_AUTH_CLIENT_ID": HUB[0]}.items():
+    for name, value in {**hub_client_environment(SIGN_IN_CALLBACK, LINK_CALLBACK, client_id=HUB[0], secret=HUB[1]), "HUB_AUTH_PUBLIC_API_URL": "http://localhost:7777"}.items():
         monkeypatch.setenv(name, value)
     from app.config import get_settings
     get_settings.cache_clear()
@@ -322,8 +322,6 @@ def test_unlink_ends_other_sessions_keeps_this_one_and_voids_live_links(world):
 
 def test_a_link_belongs_to_the_client_whose_session_started_it(world, monkeypatch):
     _, client, engine = world
-    for name in ("HUB_AUTH_ENABLED", "HUB_AUTH_CLIENT_ID", "HUB_AUTH_CALLBACK_URI", "HUB_AUTH_CLIENT_SECRET"):
-        monkeypatch.delenv(name)
     clients = [{"key": key, "client_id": client_id, "display_name": key, "type": "confidential", "redirect_uris": [SIGN_IN_CALLBACK, LINK_CALLBACK]} for key, client_id in (("hub", HUB[0]), ("other", "other-app"))]
     monkeypatch.setenv("CRUCIBLE_AUTH_CLIENTS", json.dumps(clients))
     monkeypatch.setenv("OAUTH_HUB_CLIENT_SECRET", "h" * 40)

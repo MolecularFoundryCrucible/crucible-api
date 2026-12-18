@@ -65,6 +65,17 @@ def test_invalid_json_is_refused_without_repeating_it(monkeypatch):
     assert "leaked-value" not in str(caught.value)
 
 
+def test_two_providers_with_one_issuer_are_refused(monkeypatch):
+    set_providers(monkeypatch, LAB_ENTRY, {**LAB_ENTRY, "key": "labstaff", "client_id": "crucible-staff"})
+    with pytest.raises(ConfigurationError) as caught:
+        get_settings()
+    message = str(caught.value)
+    assert "CRUCIBLE_AUTH_PROVIDERS" in message and "lab, labstaff" in message
+    assert LAB_ENTRY["issuer"] not in message
+    set_providers(monkeypatch, LAB_ENTRY, {**LAB_ENTRY, "key": "labstaff", "issuer": LAB_ENTRY["issuer"] + "/"})
+    assert len(get_settings().auth.providers) == 2
+
+
 @pytest.mark.parametrize("change", [
     {"key": "Has-Capitals"},
     {"key": "orcid_browser"},

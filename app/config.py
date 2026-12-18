@@ -421,6 +421,11 @@ class AuthSettings(SettingsGroup):
             raise ValueError("lists the same key twice")
         if sum(provider.is_orcid for provider in value) > 1:
             raise ValueError("lists more than one ORCID provider")
+        by_issuer = {}
+        for provider in value:
+            by_issuer.setdefault(provider.issuer, []).append(provider.key)
+        if shared := next((keys for keys in by_issuer.values() if len(keys) > 1), None):
+            raise ValueError(f"gives providers {', '.join(shared)} the same issuer; logins are stored per issuer, so each issuer may appear in one entry only")
         return value
 
     @field_validator("previous_pepper_ids", "trusted_networks", mode="before")

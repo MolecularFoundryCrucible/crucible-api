@@ -57,6 +57,18 @@ class TestProjectTransfer:
             proj = session.exec(select(Project).where(Project.project_id == "proj_x")).one()
             assert proj.lead_user_id == new_owner.id
 
+    def test_naming_the_new_owner_by_email_still_works_but_is_deprecated(self, client, db_engine, make, act_as):
+        old_owner, new_owner, proj = self._setup(make)
+        with Session(db_engine) as session:
+            session.get(User, new_owner.id).email = "newlead@example.com"
+            session.commit()
+        act_as(old_owner)
+        by_email = client.post(f"/resources/{proj.unique_id}/transfer_ownership", json={"new_owner_ref": "newlead@example.com"})
+        assert by_email.status_code == 200 and by_email.json()["new_owner"]["unique_id"] == "0000-0002"
+        assert by_email.headers["Deprecation"] == "@1797552000"
+        by_username = client.post(f"/resources/{proj.unique_id}/transfer_ownership", json={"new_owner_ref": "newlead"})
+        assert by_username.status_code == 200 and "Deprecation" not in by_username.headers
+
     def test_non_owner_cannot_transfer(self, client, make, act_as):
         admin = make.person("padmin")
         _, _, proj = self._setup(make, members=[(admin, Role.ADMIN)])

@@ -53,7 +53,7 @@ class SampleCreate(SQLModel):
     owner_ref: Optional[str] = Field(
         default=None,
         exclude=True,
-        description="Owner: unique_id, linked ORCID, username or email. Defaults to the authenticated identity.",
+        description="Owner: unique_id, linked ORCID or username; email still resolves but is deprecated. Defaults to the authenticated identity.",
     )
     owner: Optional[str] = Field(
         default=None,

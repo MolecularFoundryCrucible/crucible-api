@@ -46,7 +46,7 @@ class ActiveDeletionRequestRead(SQLModel):
 
 class TransferOwnershipRequest(SQLModel):
     """Body for POST /resources/{mfid}/transfer_ownership: the new owner as one reference in any form."""
-    new_owner_ref: Optional[str] = Field(default=None, description="The new owner: unique_id, linked ORCID, username or email.")
+    new_owner_ref: Optional[str] = Field(default=None, description="The new owner: unique_id, linked ORCID or username; email still resolves but is deprecated.")
     new_owner: Optional[str] = Field(default=None, deprecated=True, description="Deprecated: use new_owner_ref.")
 
     @model_validator(mode="after")

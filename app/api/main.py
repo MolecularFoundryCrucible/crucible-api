@@ -22,6 +22,7 @@ from app.api.body_limit import BodySizeLimit
 from app.config import check_settings, read_secrets
 from app.utils.cursor_utils import check_signing_keys
 from app.api.dependencies import get_api_root_path
+from app.services import users as users_service
 from app.auth.authentication import PRIVILEGE_MODE_HEADER
 from app.auth.permissions import PrivilegeMode, PrivilegeModeSource
 from app.api.routes import (account, api_keys, auth, identities, files, deleted_files, datasets, storage, resources,
@@ -287,6 +288,21 @@ def _caller(request: Request) -> tuple[str, str]:
     if actor is None:
         return "-", "-"
     return actor.user_id, actor.credential
+
+
+@app.middleware("http")
+async def deprecate_email_references(request: Request, call_next):
+    used = set()
+    token = users_service.email_references.set(used)
+    try:
+        response = await call_next(request)
+    finally:
+        users_service.email_references.reset(token)
+    if used:
+        response.headers.setdefault("Deprecation", users_service.EMAIL_REFERENCE_DEPRECATION)
+        route = getattr(request.scope.get("route"), "path", "-")
+        logger.warning("user_reference_by_email_deprecated method=%s route=%s user_agent=%s", request.method, route, json.dumps(request.headers.get("user-agent", "-")[:200]))
+    return response
 
 
 def _deprecated_caller_agent(request: Request) -> str:

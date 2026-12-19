@@ -65,7 +65,7 @@ class ProjectCreate(SQLModel):
     owner_ref: Optional[str] = Field(
         default=None,
         exclude=True,
-        description="Owner: unique_id, linked ORCID, username or email. Only an administrator may name someone other than the caller.",
+        description="Owner: unique_id, linked ORCID or username; email still resolves but is deprecated. Only an administrator may name someone other than the caller.",
     )
     project_lead: Optional[str] = Field(default=None, deprecated=True, description="Deprecated: use owner_ref.")
     project_lead_orcid: Optional[str] = Field(default=None, deprecated=True, description="Deprecated: use owner_ref.")

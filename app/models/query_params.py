@@ -81,8 +81,8 @@ INSTRUMENT_AFFILIATION_DESCRIPTION = (
     " and member those where the caller is a member at any role."
 )
 MEMBER_REF_DESCRIPTION = (
-    "Projects where every listed user is a member. Accepts an ORCID, service-account MFID, "
-    "username, or email. Repeated values use AND semantics, like accessible_to_user. "
+    "Projects where every listed user is a member. Accepts an ORCID, service-account MFID "
+    "or username; email still resolves but is deprecated. Repeated values use AND semantics, like accessible_to_user. "
     "Platform contributors and administrators may select another user; other callers only themselves."
 )
 SORT_DIRECTION_DESCRIPTION = (
@@ -215,7 +215,7 @@ MFID_FILTER_MAX = 100
 OWNER_REF_MAX = 10
 OWNER_REF_DESCRIPTION = (
     f"Owner, repeatable, at most {OWNER_REF_MAX} values, OR semantics. Each value is a unique_id, "
-    "linked ORCID, username or email, resolved by its form; an unknown person matches nothing."
+    "linked ORCID or username, resolved by its form (email still resolves but is deprecated); an unknown person matches nothing."
 )
 DEPRECATED_OWNER_ID_DESCRIPTION = "Deprecated: use owner_ref, which is repeatable and accepts the same forms."
 
@@ -746,7 +746,7 @@ class ProjectFilterQuery(TimeRangeFilterQuery):
         max_length=OWNER_REF_MAX,
         description=(
             f"Project lead, repeatable, at most {OWNER_REF_MAX} values, OR semantics. Each value is a unique_id, "
-            "linked ORCID, username or email, resolved by its form; an unknown person matches nothing."
+            "linked ORCID or username, resolved by its form (email still resolves but is deprecated); an unknown person matches nothing."
         ),
     )
     mfid: Optional[list[str]] = Field(default=None, min_length=1, max_length=MFID_FILTER_MAX, description=MFID_FILTER_DESCRIPTION)

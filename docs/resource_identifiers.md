@@ -60,7 +60,7 @@ Projects and instruments are named by a pair of optional fields. Either may be s
 | `GET /datasets`, `GET /samples`, their facet and search routes | `project_id`, `project_mfid` |
 | `GET /datasets`, `GET /datasets/facets` | `instrument_id`, `instrument_mfid` |
 
-User references in bodies (`owner_ref`, `new_owner_ref`) and the owner filter `owner_ref` accept a `unique_id`, linked ORCID, username or email. The access selectors `accessible_to_user` and `accessible_to_project` accept any form of their entity.
+User references in bodies (`owner_ref`, `new_owner_ref`) and the owner filter `owner_ref` accept a `unique_id`, linked ORCID, username or email. A user reference by email, here or in a path, is deprecated because profile emails are unverified: it still resolves, and the response carries a `Deprecation` header. The access selectors `accessible_to_user` and `accessible_to_project` accept any form of their entity.
 
 Responses that reference a project or instrument include both the slug and the MFID, for example `project_id` and `project_mfid`, or a nested reference with `unique_id` and the slug.
 

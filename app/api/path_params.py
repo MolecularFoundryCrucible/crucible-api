@@ -9,7 +9,7 @@ InstrumentRef = Annotated[str, Path(
     description="Instrument MFID or instrument_id slug (case-insensitive).",
 )]
 UserRef = Annotated[str, Path(
-    description="User ORCID, service-account MFID, or username. Email still resolves but is deprecated in paths.",
+    description="User ORCID, service-account MFID, or username. Email still resolves but is deprecated: profile emails are unverified.",
 )]
 ServiceAccountRef = Annotated[str, Path(
     description="Service-account MFID or username.",

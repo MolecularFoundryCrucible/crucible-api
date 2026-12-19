@@ -1,5 +1,6 @@
 import logging
 import re
+from contextvars import ContextVar
 from typing import Literal, NamedTuple, Optional, Sequence
 
 from fastapi import HTTPException
@@ -16,6 +17,17 @@ from app.models.users import USERNAME_MAX_LENGTH
 logger = logging.getLogger(__name__)
 # urllib3 logs request URLs at DEBUG, and the proposal service takes its API key in the query string.
 logging.getLogger("urllib3.connectionpool").setLevel(logging.WARNING)
+
+EMAIL_REFERENCE_DEPRECATION = "@1797552000"
+# Profile emails are unverified, so naming a user by email is deprecated; the request middleware reads this.
+email_references: ContextVar[Optional[set]] = ContextVar("email_references", default=None)
+
+
+def _by_email(session, email: str, include_pending: bool = False) -> Optional[User]:
+    used = email_references.get()
+    if used is not None:
+        used.add(True)
+    return _visible(session.exec(select(User).where(func.lower(User.email) == email.lower())).one_or_none(), include_pending)
 
 
 
@@ -270,7 +282,7 @@ def person_by_reference(session, value: str, *, include_pending: bool = False) -
     if user is not None:
         return user
     if "@" in value:
-        return _visible(session.exec(select(User).where(func.lower(User.email) == value.lower())).one_or_none(), include_pending)
+        return _by_email(session, value, include_pending)
     return _visible(session.exec(select(User).where(User.username == value.lower())).one_or_none(), include_pending)
 
 
@@ -323,7 +335,7 @@ def resolve_user(session, orcid: Optional[str] = None, email: Optional[str] = No
     if orcid:
         user = user_by_id_or_orcid(session, orcid)
     elif email:
-        user = _visible(session.exec(select(User).where(func.lower(User.email) == email.lower())).one_or_none(), False)
+        user = _by_email(session, email)
     elif username:
         user = _visible(session.exec(select(User).where(User.username == username.lower())).one_or_none(), False)
     else:

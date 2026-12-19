@@ -638,6 +638,17 @@ def test_dataset_and_sample_column_sorts_order_by_label_with_nulls_last(client, 
     assert order("/samples", "owner") == [s1.unique_id, *sorted([s2.unique_id, s3.unique_id])]
     assert client.get("/samples", params={"sort": "measurement"}).status_code == 422
 
+def test_a_name_at_the_length_cap_still_pages_and_a_longer_one_is_refused(client, make, act_as):
+    act_as(make.person("ada"))
+    names = ["a" + "\U0001F600" * 299, "b" + "\U0001F600" * 299]
+    created = [client.post("/datasets", json={"dataset_name": name}).json()["unique_id"] for name in names]
+    first = client.get("/datasets", params={"sort": "name", "limit": 1})
+    second = client.get("/datasets", params={"sort": "name", "limit": 1, "cursor": first.json()["next_cursor"]})
+    assert second.status_code == 200, second.text
+    assert sorted(_ids(first) + _ids(second)) == sorted(created)
+    assert client.post("/datasets", json={"dataset_name": "c" * 301}).status_code == 422
+
+
 def _file(dataset, name, size):
     return AssociatedFile(store_id="mf-storage-prod", dataset_id=dataset.id, filename=name, size=size, sha256_hash="a" * 64,
                           storage_path=f"mf-storage-prod/{dataset.unique_id}/{name}")

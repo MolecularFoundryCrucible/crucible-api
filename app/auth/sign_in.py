@@ -8,6 +8,7 @@ from app.config import ORCID_ISSUERS
 from app.utils.general import is_orcid
 from app.tables import User
 from app.auth.permissions import AccessGroupType, Role
+from app.models.fields import PERSON_NAME_MAX
 from app.services.users import provision_user, sql_add_user_to_access_group
 
 NOT_LINKED = "not_linked"
@@ -70,16 +71,16 @@ def resolve_sign_in(session: Session, issuer: str, subject: str, given_name: str
     registered = user is None
     try:
         if user is None:
-            user = provision_user(session, first_name=given_name or "", last_name=family_name or "", email=None, username=username)
+            user = provision_user(session, first_name=(given_name or "")[:PERSON_NAME_MAX], last_name=(family_name or "")[:PERSON_NAME_MAX], email=None, username=username)
             if registration == "approval":
                 user.pending_at = now
         identity = ensure_identity(session, user, issuer, subject)
     except IdentityTaken:
         raise (FirstSignInLost if registered else SignInRefused(IDENTITY_TAKEN)) from None
     if not user.first_name and given_name:
-        user.first_name = given_name
+        user.first_name = given_name[:PERSON_NAME_MAX]
     if not user.last_name and family_name:
-        user.last_name = family_name
+        user.last_name = family_name[:PERSON_NAME_MAX]
     sql_add_user_to_access_group(user.unique_id, user.unique_id, session, role=Role.OWNER, group_type=AccessGroupType.IDENTITY)
     identity.verified_at = identity.verified_at or now
     identity.last_used_at = now

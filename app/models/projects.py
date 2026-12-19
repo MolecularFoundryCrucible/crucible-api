@@ -4,7 +4,7 @@ from typing import List, Literal, Optional
 from pydantic import MISSING, ConfigDict, Field, field_validator, model_validator
 from sqlmodel import SQLModel
 from app.models.access_groups import AccessGroupMemberRead
-from app.models.fields import NonBlankStr
+from app.models.fields import NonBlankStr, SortableText
 from app.models.resource import ActiveDeletionRequestRead, ResourceCapabilities
 from app.models.timestamps import UtcDatetime
 from app.models.users import UserPublicRead
@@ -72,7 +72,7 @@ class ProjectCreate(SQLModel):
     project_lead_email: Optional[str] = Field(default=None, deprecated=True, description="Deprecated: use owner_ref.")
     project_lead_username: Optional[str] = Field(default=None, deprecated=True, description="Deprecated: use owner_ref.")
     status: Optional[str] = None
-    title: Optional[str] = None
+    title: Optional[SortableText] = None
 
     @model_validator(mode="after")
     def fold_owner_ref(self):
@@ -148,7 +148,7 @@ class ProjectUpdate(SQLModel):
     project_id: str | MISSING = MISSING
     organization: NonBlankStr | MISSING = MISSING
     status: Optional[str] = None
-    title: Optional[str] = None
+    title: Optional[SortableText] = None
     proposal_sync: bool | MISSING = Field(default=MISSING, description="Administrators only. Whether people named on a proposal with this project's `project_id` are added to it.")
 
     @field_validator("project_id")

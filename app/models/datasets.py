@@ -4,7 +4,7 @@ from pydantic import MISSING, ConfigDict, Field, computed_field, field_validator
 from sqlmodel import SQLModel
 from app.utils.general import fold_owner_ref, refuse_instrument_name, refuse_public_change
 from app.utils.general import blank_to_none, is_valid_mfid
-from app.models.fields import NonEmptyStr
+from app.models.fields import NonEmptyStr, SortableText
 from app.models.links import LinkedResource
 from app.models.instrument import InstrumentReferenceRead
 from app.models.access import AccessPermission
@@ -34,7 +34,7 @@ class DatasetCreate(SQLModel):
         if v is not None and not is_valid_mfid(v):
             raise ValueError("unique_id must be a valid mfid: 26-character lowercase Crockford's Base32")
         return v
-    dataset_name: Optional[str] = None
+    dataset_name: Optional[SortableText] = None
     project_id: Optional[str] = Field(
         default=None,
         description="Project slug. May be combined with a matching project_mfid.",
@@ -51,10 +51,10 @@ class DatasetCreate(SQLModel):
         default=None,
         description="Canonical registered instrument MFID. May be combined with a matching instrument_id.",
     )
-    data_format: Optional[str] = None
-    measurement: Optional[str] = None
+    data_format: Optional[SortableText] = None
+    measurement: Optional[SortableText] = None
     data_type: Optional[str] = None
-    session_name: Optional[str] = None
+    session_name: Optional[SortableText] = None
     timestamp: Optional[str] = None
     public: bool = False
     owner_orcid: Optional[str] = Field(
@@ -121,16 +121,16 @@ class DatasetUpdate(SQLModel):
     '''
     model_config = ConfigDict(extra="forbid")
 
-    dataset_name: Optional[str] = None
+    dataset_name: Optional[SortableText] = None
     instrument_id: Optional[str] = Field(
         default=None,
         deprecated=True,
         description="Deprecated for dataset updates. Only the current value is accepted. Use PUT /datasets/{dataset_mfid}/instrument.",
     )
-    data_format: Optional[str] = None
-    measurement: Optional[str] = None
+    data_format: Optional[SortableText] = None
+    measurement: Optional[SortableText] = None
     data_type: Optional[str] = None
-    session_name: Optional[str] = None
+    session_name: Optional[SortableText] = None
     timestamp: Optional[str] = None
 
     @model_validator(mode="before")

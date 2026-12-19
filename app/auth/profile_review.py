@@ -15,6 +15,7 @@ from app.auth.login_transactions import forget_review, review_row
 from app.auth.password_registration import RegistrationProblem, RegistrationRefused, refuse_when_list_full
 from app.auth.sign_in import resolve_sign_in
 from app.config import OidcProvider
+from app.models.fields import PERSON_NAME_MAX
 from app.tables import LoginCode, LoginTransaction
 
 USERNAME_TAKEN = "This username is already in use."
@@ -50,8 +51,8 @@ def begin_review(engine, transaction: LoginTransaction, provider: OidcProvider, 
         row.review_token_hash = sha256_hex(token)
         row.browser_secret_hash = sha256_hex(secret)
         row.review_subject = subject
-        row.review_given_name = (given_name or "")[:255]
-        row.review_family_name = (family_name or "")[:255]
+        row.review_given_name = (given_name or "")[:PERSON_NAME_MAX]
+        row.review_family_name = (family_name or "")[:PERSON_NAME_MAX]
         row.review_label = label
         row.review_auth_time = auth_time
         session.add(row)
@@ -64,7 +65,7 @@ def open_review(engine, token: str, secret: str | None, *, now: datetime | None 
 
     with Session(engine) as session:
         row = review_row(session, token, secret, now_or(now), lock=False)
-        given, family = row.review_given_name or "", row.review_family_name or ""
+        given, family = (row.review_given_name or "")[:PERSON_NAME_MAX], (row.review_family_name or "")[:PERSON_NAME_MAX]
         return Review(row.provider_key or "", row.callback_uri, row.review_label, given, family, generate_unique_username(session, given, family))
 
 

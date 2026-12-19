@@ -7,7 +7,7 @@ from app.utils.general import blank_to_none, is_valid_mfid
 from app.models.access import AccessPermission
 from app.models.resource import RECORD_ROLE_DESCRIPTION, ActiveDeletionRequestRead
 from app.models.datasets import DatasetResponse
-from app.models.fields import NonBlankStr
+from app.models.fields import NonBlankSortableText, SortableText
 from app.models.links import LinkedResource
 from app.models.projects import ProjectReferenceRead, ProjectRelation
 from app.models.resource import ResourceCapabilities
@@ -32,8 +32,8 @@ class SampleCreate(SQLModel):
         if v is not None and not is_valid_mfid(v):
             raise ValueError("unique_id must be a valid mfid: 26-character lowercase Crockford's Base32")
         return v
-    sample_name: str
-    sample_type: Optional[str] = None
+    sample_name: SortableText
+    sample_type: Optional[SortableText] = None
     project_id: Optional[str] = Field(
         default=None,
         description="Project slug. May be combined with a matching project_mfid.",
@@ -94,8 +94,8 @@ class SampleUpdate(SQLModel):
     '''
     model_config = ConfigDict(extra="forbid")
 
-    sample_name: NonBlankStr | MISSING = MISSING
-    sample_type: Optional[str] = None
+    sample_name: NonBlankSortableText | MISSING = MISSING
+    sample_type: Optional[SortableText] = None
     description: Optional[str] = None
     timestamp: Optional[str] = None
 

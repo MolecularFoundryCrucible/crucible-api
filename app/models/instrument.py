@@ -6,6 +6,7 @@ from sqlmodel import SQLModel
 from app.utils.general import blank_to_none, fold_owner_ref
 from app.models.access import AccessPermission
 from app.models.access_groups import AccessGroupMemberRead
+from app.models.fields import SortableText
 from app.models.resource import ActiveDeletionRequestRead, ResourceCapabilities
 from app.models.timestamps import UtcDatetime
 from app.models.users import UserPublicRead
@@ -36,7 +37,7 @@ class InstrumentCreate(SQLModel):
     model_config = ConfigDict(extra="forbid")
 
     instrument_id: InstrumentId
-    instrument_name: str
+    instrument_name: SortableText
     owner_ref: Optional[str] = Field(
         default=None,
         exclude=True,
@@ -52,13 +53,13 @@ class InstrumentCreate(SQLModel):
         deprecated=True,
         description="Deprecated canonical owner identity (human ORCID or service-account MFID). Use owner_ref.",
     )
-    location: str
+    location: SortableText
     other_id: Optional[str] = None
     other_id_source: Optional[str] = None
-    manufacturer: Optional[str] = None
+    manufacturer: Optional[SortableText] = None
     model: Optional[str] = None
     description: Optional[str] = None
-    instrument_type: Optional[str] = None
+    instrument_type: Optional[SortableText] = None
 
     @field_validator("owner", "owner_orcid", "owner_ref", mode="before")
     @classmethod
@@ -75,14 +76,14 @@ class InstrumentUpdate(SQLModel):
     model_config = ConfigDict(extra="forbid")
 
     instrument_id: InstrumentId = None
-    instrument_name: str = None
-    location: str = None
+    instrument_name: SortableText = None
+    location: SortableText = None
     other_id: Optional[str] = None
     other_id_source: Optional[str] = None
-    manufacturer: Optional[str] = None
+    manufacturer: Optional[SortableText] = None
     model: Optional[str] = None
     description: Optional[str] = None
-    instrument_type: Optional[str] = None
+    instrument_type: Optional[SortableText] = None
 
 
 class InstrumentRead(SQLModel):

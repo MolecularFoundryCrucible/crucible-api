@@ -4,7 +4,7 @@ from pydantic import MISSING, AliasChoices, ConfigDict, Field, field_validator
 from sqlmodel import SQLModel
 from app.utils.general import is_orcid, is_valid_mfid
 from app.auth.permissions import PlatformRole, PrivilegeMode
-from app.models.fields import NonBlankStr
+from app.models.fields import Email, NonBlankPersonName, PersonName
 from app.models.timestamps import UtcDatetime
 
 # A separator (- or _) must always be followed by an alphanumeric run, which
@@ -31,14 +31,14 @@ class UserCreate(SQLModel):
     '''Input schema for creating a user.'''
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
-    first_name: str
-    last_name: str
+    first_name: PersonName
+    last_name: PersonName
     orcid: Optional[str] = Field(
         default=None,
         validation_alias=AliasChoices("orcid", "unique_id"),
         description="The person's ORCID, linked as their ORCID login. The server assigns every new user an MFID as `unique_id`; `unique_id` is accepted here as an older name for this field.",
     )
-    email: Optional[str] = None
+    email: Optional[Email] = None
     username: str
 
     @field_validator("username", mode="before")
@@ -154,9 +154,9 @@ class AccountProfileUpdate(SQLModel):
     '''Self-service profile update. Does not allow changing is_service_account.'''
     model_config = ConfigDict(extra="forbid")
 
-    first_name: NonBlankStr | MISSING = MISSING
-    last_name: NonBlankStr | MISSING = MISSING
-    email: Optional[str] = None
+    first_name: NonBlankPersonName | MISSING = MISSING
+    last_name: NonBlankPersonName | MISSING = MISSING
+    email: Optional[Email] = None
     username: Optional[str] = None
 
     @field_validator("username", mode="before")
@@ -178,9 +178,9 @@ class UserUpdate(SQLModel):
     '''Admin partial update schema for mutable user profile fields.'''
     model_config = ConfigDict(extra="forbid")
 
-    first_name: NonBlankStr | MISSING = MISSING
-    last_name: NonBlankStr | MISSING = MISSING
-    email: Optional[str] = None
+    first_name: NonBlankPersonName | MISSING = MISSING
+    last_name: NonBlankPersonName | MISSING = MISSING
+    email: Optional[Email] = None
     username: Optional[str] = None
 
     @field_validator("username", mode="before")

@@ -93,15 +93,15 @@ def patch_ingestion_request(
 ):
     '''Records an ingestion's outcome: `status`, `time_completed`, `ingestion_githash` and, for a
     request made with Auto-detect, the `ingestion_class` that ran. Other fields in the body are
-    ignored; the dataset, the file and a named ingestor cannot change. Requires edit access to the
-    parent dataset.'''
-    if ing_req.id and ing_req.id != request_id:
+    ignored; the dataset, the file and a named ingestor cannot change. A non-null body `id` must match
+    the path (400 otherwise). Requires edit access to the parent dataset.'''
+    if ing_req.id is not None and ing_req.id != request_id:
         raise HTTPException(status_code=400, detail="Request body ID does not match URL")
 
     with Session(get_engine()) as session:
         ir = _get_ir_with_access(session, request_id, auth_res, Permission.EDIT)
 
-        fields = ing_req.model_dump(exclude_unset=True)
+        fields = ing_req.model_dump(exclude_unset=True, exclude={"id"})
         # Reparenting would move the request under a dataset the caller was never
         # authorized against, so the link is fixed at creation.
         for field in ("dataset_mfid", "file_mfid"):

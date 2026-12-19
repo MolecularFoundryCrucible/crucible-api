@@ -208,6 +208,8 @@ def test_patch_records_the_outcome_and_ignores_other_fields(client, db_engine, a
     assert (body["status"], body["time_completed"], body["ingestion_githash"]) == ("completed", "2026-11-09T10:00:00.000000Z", "abc123")
     assert (body["file_to_upload"], body["time_created"]) == ("bucket/data.tif", None)
     assert client.patch(f"/ingestion_requests/{request_id}", json={"dataset_mfid": "elsewhere"}).status_code == 400
+    assert client.patch(f"/ingestion_requests/{request_id}", json={"id": 0}).status_code == 400
+    assert client.patch(f"/ingestion_requests/{request_id}", json={"id": None, "status": "complete"}).status_code == 200
     assert client.patch(f"/ingestion_requests/{request_id}", json={"status": "x" * 65}).status_code == 422
     assert client.patch(f"/ingestion_requests/{request_id}", json={"ingestion_class": "../../evil"}).status_code == 422
 

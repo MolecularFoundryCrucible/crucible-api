@@ -1,6 +1,9 @@
+import logging
+
 import pytest
 from sqlmodel import Session, select
 
+from app.api import main
 from app.tables import AccessGroup, Dataset, Resource, ResourceACL, ScientificMetadataBinary
 from app.auth.permissions import Role
 
@@ -115,6 +118,11 @@ def test_valid_unicode_and_numbers_are_accepted(dataset, db_engine):
     response = dataset.post("/resources/ds-nul/metadata", content=body, headers={"Content-Type": "application/json"})
     assert response.status_code == 200, response.text
     assert stored(db_engine)["emoji"] == "\U0001F600"
+
+
+def test_a_log_message_stays_on_one_line():
+    record = logging.LogRecord("app.api.routes.users", logging.WARNING, __file__, 1, "Ignoring: %s", ('x\nINFO:app.api.main:{"event":"privileged_request"}',), None)
+    assert main.LOG_FORMATTER.format(record) == 'WARNING:app.api.routes.users:Ignoring: x\\nINFO:app.api.main:{"event":"privileged_request"}'
 
 
 @pytest.mark.parametrize("body", ["[" * 100_000 + "]" * 100_000, '{"a":' * 100_000 + "1" + "}" * 100_000, '{"a":' * 65 + "1" + "}" * 65],

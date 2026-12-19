@@ -31,10 +31,16 @@ from app.api.routes import (account, api_keys, auth, identities, files, deleted_
                             ingestion_requests, join_requests, pipelines, service_accounts,
                             resource_graph, browser_sign_in, oauth, device, passwords, sessions, print as print_routes)
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(levelname)s:%(name)s:%(message)s",
-)
+
+class OneLineFormatter(logging.Formatter):
+    def formatMessage(self, record):
+        return super().formatMessage(record).replace("\r", "\\r").replace("\n", "\\n")
+
+
+LOG_FORMATTER = OneLineFormatter("%(levelname)s:%(name)s:%(message)s")
+_log_handler = logging.StreamHandler()
+_log_handler.setFormatter(LOG_FORMATTER)
+logging.basicConfig(level=logging.INFO, handlers=[_log_handler])
 logger = logging.getLogger(__name__)
 # Uvicorn's raw query strings include OAuth callback codes; log_requests records safe request metadata.
 logging.getLogger("uvicorn.access").disabled = True

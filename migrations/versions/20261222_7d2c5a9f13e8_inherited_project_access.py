@@ -25,5 +25,5 @@ def upgrade() -> None:
     if count:
         raise RuntimeError(
             f"{count} datasets or samples do not grant their own project 'admin', so removing the grants would change who can reach them. "
-            f"Nothing was removed. Review them as docs/upgrading/4.5-to-4.6.md describes, then run the migrations again:\n{UNEXPECTED};")
+            f"This migration removed no grants. Review them as docs/upgrading/4.5-to-4.6.md describes, then run the migrations again:\n{UNEXPECTED};")
     op.execute(f"DELETE FROM public.resourceacl acl USING {RECORDS} record WHERE acl.mfid = record.unique_id AND acl.accessgroup_id = record.group_id")

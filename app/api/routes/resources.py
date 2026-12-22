@@ -41,6 +41,7 @@ from app.models.response_schemas import DetailResponse
 from app.services.resources.access import access_grant_read, access_grant_reads, with_grant_capabilities
 from app.services.resources.details import ResourceDetailOptions, load_resource_detail
 from app.auth.authentication import authorize_user
+from app.auth.catalog import REQUEST_DELETION
 from app.auth.authorization import caller_row, fetch_acl_rows, permission_filter, project_member_filter, require_grant, require_permission, resource_affiliation_filter
 from app.auth.permissions import (
     PUBLIC_GROUP_NAME,
@@ -496,7 +497,7 @@ def create_deletion_request(
     '''
     Request deletion of a resource. Requires contributor access for datasets and
     samples, admin for projects and instruments. Pending requests hide the
-    resource from ordinary discovery until rejected.
+    resource from ordinary discovery until rejected or withdrawn.
     Returns 409 if an active deletion request already exists for this resource,
     or if a project or instrument still has assigned datasets or samples.
     '''
@@ -515,8 +516,7 @@ def create_deletion_request(
             )
 
         acl_rows = fetch_acl_rows(session, resource_id)
-        needed = Permission.DELETE if resource.resource_type in ("project", "instrument") else Permission.CREATE
-        require_permission(session, auth_res, resource_id, needed, acl_rows=acl_rows)
+        require_permission(session, auth_res, resource_id, REQUEST_DELETION[resource.resource_type], acl_rows=acl_rows)
 
         existing = session.exec(
             select(DeletionRequest)
@@ -611,9 +611,8 @@ def create_deletion_request(
             requester=UserPublicRead.model_validate(requester) if requester else None,
             reviewer=None,
             capabilities=DeletionRequestCapabilities(
-                can_review=has_permission(
-                    auth_res, acl_rows, Permission.DELETE
-                )
+                can_review=has_permission(auth_res, acl_rows, Permission.DELETE),
+                can_withdraw=True,
             ),
             preview=preview,
         )

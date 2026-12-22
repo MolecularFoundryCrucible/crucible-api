@@ -7,6 +7,10 @@
 - If a worker deployment's pods now use a different service account than the one that registered it, move them as [Deployments](docs/workers.md#deployments) describes.
 - To delegate membership management in a project without an admin or owner, promote a member to `admin`.
 
+### Added
+
+- `POST /deletion_requests/{request_id}/withdraw` withdraws the caller's own pending deletion request, whose status becomes `withdrawn`; `capabilities.can_withdraw` says whether the caller may.
+
 ### Changed
 
 - Adding, changing and removing other project members and reviewing join requests require `admin` in the project, instead of `editor`.
@@ -26,6 +30,7 @@
 
 ### Fixed
 
+- Reviewing a deletion request and deleting the same record directly can no longer deadlock.
 - `can_request_deletion` is true for admins of an empty project or instrument.
 - `can_remove` is true on a project's public access entry for callers who can remove it.
 - `GET /users/{user_ref}/datasets/{dataset_mfid}` reports a platform contributor's own grant when it is higher than `contributor`.

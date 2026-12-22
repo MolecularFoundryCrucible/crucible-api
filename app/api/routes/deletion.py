@@ -141,6 +141,7 @@ def _to_read(
     requester: Optional[User],
     reviewer: Optional[User],
     can_review: bool = False,
+    can_withdraw: bool = False,
     preview: Optional[DeletionPreviewRead] = None,
 ) -> DeletionRequestRead:
     return DeletionRequestRead(
@@ -151,9 +152,13 @@ def _to_read(
         project_mfid=project_mfid,
         requester=UserPublicRead.model_validate(requester) if requester else None,
         reviewer=UserPublicRead.model_validate(reviewer) if reviewer else None,
-        capabilities=DeletionRequestCapabilities(can_review=can_review),
+        capabilities=DeletionRequestCapabilities(can_review=can_review, can_withdraw=can_withdraw),
         preview=preview,
     )
+
+
+def _may_withdraw(principal: Principal, req: DeletionRequest) -> bool:
+    return req.status == DeletionRequestStatus.PENDING.value and principal.has_user_id(req.requester_user_id)
 
 
 def _audit_to_read(
@@ -165,15 +170,6 @@ def _audit_to_read(
         **{**audit.model_dump(), "requester_id": _shown_id(requester, audit.requester_id), "reviewer_id": _shown_id(reviewer, audit.reviewer_id)},
         requester=UserPublicRead.model_validate(requester) if requester else None,
         reviewer=UserPublicRead.model_validate(reviewer) if reviewer else None,
-    )
-
-
-def _review_authority_filter(principal: Principal):
-    return permission_filter(
-        principal,
-        DeletionRequest,
-        Permission.DELETE,
-        resource_id_column=DeletionRequest.resource_id,
     )
 
 
@@ -199,7 +195,8 @@ def _deletion_sort_expressions(
                 (DeletionRequest.status == DeletionRequestStatus.PENDING.value, 0),
                 (DeletionRequest.status == DeletionRequestStatus.APPROVED.value, 1),
                 (DeletionRequest.status == DeletionRequestStatus.REJECTED.value, 2),
-                else_=3,
+                (DeletionRequest.status == DeletionRequestStatus.WITHDRAWN.value, 3),
+                else_=4,
             ),
         )
     return (DeletionRequest.request_time,)
@@ -224,7 +221,7 @@ def _decode_deletion_cursor_position(
     if any(value is not None and not isinstance(value, (str, int)) for value in position):
         raise CursorError("Invalid cursor sort position")
     if sort is DeletionRequestSort.STATUS:
-        if not isinstance(position[0], int) or not 0 <= position[0] <= 3:
+        if not isinstance(position[0], int) or not 0 <= position[0] <= 4:
             raise CursorError("Invalid cursor sort position")
     elif any(value is not None and not isinstance(value, str) for value in position):
         raise CursorError("Invalid cursor sort position")
@@ -268,7 +265,7 @@ def list_deletion_requests(
                 "Field used to order deletion requests. String fields are ordered "
                 "case-insensitively, nulls are last, and request ID is the final "
                 "tie-breaker. requester_name orders by last name, first name, "
-                "username, and unique ID. Status order is pending, approved, rejected."
+                "username, and unique ID. Status order is pending, approved, rejected, withdrawn."
             )
         ),
     ] = DeletionRequestSort.REQUEST_TIME,
@@ -322,7 +319,7 @@ def list_deletion_requests(
             except (CursorError, ValueError) as exc:
                 raise HTTPException(status_code=422, detail="Invalid cursor") from exc
 
-        review_authority = _review_authority_filter(auth_res)
+        review_authority = permission_filter(auth_res, DeletionRequest, Permission.DELETE, DeletionRequest.resource_id)
         can_review = and_(
             DeletionRequest.status == DeletionRequestStatus.PENDING.value,
             review_authority,
@@ -429,6 +426,7 @@ def list_deletion_requests(
                     requester,
                     reviewer,
                     row_can_review,
+                    _may_withdraw(auth_res, req),
                 )
             )
         next_cursor = None
@@ -453,6 +451,58 @@ def list_deletion_requests(
         )
 
 
+def _locked_request(session: Session, request_id: int) -> tuple[DeletionRequest, Optional[Resource]]:
+    """The request and its record, locked record first: creating a request and deleting directly take
+    the same order, so none of them can deadlock."""
+    mfid = session.exec(select(DeletionRequest.resource_id).where(DeletionRequest.id == request_id)).first()
+    resource = session.exec(select(Resource).where(Resource.mfid == mfid).with_for_update()).one_or_none()
+    req = session.exec(select(DeletionRequest).where(DeletionRequest.id == request_id).with_for_update()).one_or_none()
+    if req is None:
+        raise HTTPException(status_code=404, detail="Deletion request not found.")
+    return req, resource
+
+
+def _read_request(session: Session, principal: Principal, request_id: int) -> DeletionRequestRead:
+    requester_user = aliased(User)
+    reviewer_user = aliased(User)
+    row = session.exec(
+        select(DeletionRequest, requester_user, reviewer_user)
+        .outerjoin(requester_user, requester_user.id == DeletionRequest.requester_user_id)
+        .outerjoin(reviewer_user, reviewer_user.id == DeletionRequest.reviewer_user_id)
+        .where(DeletionRequest.id == request_id)
+    ).one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Deletion request not found.")
+    req, requester, reviewer = row
+    acl_rows = fetch_acl_rows(session, req.resource_id)
+    resource = session.exec(
+        select(Resource).where(Resource.mfid == req.resource_id)
+    ).one_or_none()
+    resource_type = resource.resource_type if resource else None
+    if not may_read_deletion_request(principal, req.requester_user_id, acl_rows):
+        raise HTTPException(status_code=403, detail="Access denied")
+    project_id, project_mfid = _resolve_project_refs(
+        req.resource_id,
+        resource_type,
+        session,
+    )
+    preview = None
+    if resource_type in ("project", "instrument"):
+        summary = deletion_summary(session, resource_type, req.resource_id)
+        preview = _deletion_summary_read(req.resource_id, resource_type, False, summary)
+    return _to_read(
+        req,
+        resource_type,
+        project_id,
+        project_mfid,
+        requester,
+        reviewer,
+        req.status == DeletionRequestStatus.PENDING.value and has_permission(principal, acl_rows, Permission.DELETE),
+        _may_withdraw(principal, req),
+        preview=preview,
+    )
+
+
 @router.get("/deletion_requests/{request_id}", response_model=DeletionRequestRead)
 def get_deletion_request(
     auth_res: Annotated[Principal, Depends(authorize_user)],
@@ -460,46 +510,7 @@ def get_deletion_request(
 ):
     """Return a request to its submitter or a caller with deletion-review authority."""
     with Session(get_engine()) as session:
-        requester_user = aliased(User)
-        reviewer_user = aliased(User)
-        row = session.exec(
-            select(DeletionRequest, requester_user, reviewer_user)
-            .outerjoin(requester_user, requester_user.id == DeletionRequest.requester_user_id)
-            .outerjoin(reviewer_user, reviewer_user.id == DeletionRequest.reviewer_user_id)
-            .where(DeletionRequest.id == request_id)
-        ).one_or_none()
-        if row is None:
-            raise HTTPException(status_code=404, detail="Deletion request not found.")
-        req, requester, reviewer = row
-        acl_rows = fetch_acl_rows(session, req.resource_id)
-        has_review_authority = has_permission(
-            auth_res, acl_rows, Permission.DELETE
-        )
-        if not may_read_deletion_request(auth_res, req.requester_user_id, acl_rows):
-            raise HTTPException(status_code=403, detail="Access denied")
-        resource = session.exec(
-            select(Resource).where(Resource.mfid == req.resource_id)
-        ).one_or_none()
-        resource_type = resource.resource_type if resource else None
-        project_id, project_mfid = _resolve_project_refs(
-            req.resource_id,
-            resource_type,
-            session,
-        )
-        preview = None
-        if resource_type in ("project", "instrument"):
-            summary = deletion_summary(session, resource_type, req.resource_id)
-            preview = _deletion_summary_read(req.resource_id, resource_type, False, summary)
-        return _to_read(
-            req,
-            resource_type,
-            project_id,
-            project_mfid,
-            requester,
-            reviewer,
-            req.status == DeletionRequestStatus.PENDING.value and has_review_authority,
-            preview=preview,
-        )
+        return _read_request(session, auth_res, request_id)
 
 
 @router.patch("/deletion_requests/{request_id}", response_model=DeletionRequestRead)
@@ -510,7 +521,7 @@ def review_deletion_request(
     reviewer_notes: Optional[str] = None,
     background_tasks: BackgroundTasks = None,
 ):
-    """Review a pending request with effective Admin or Owner access.
+    """Approve or reject a pending request. Requires admin on the record.
 
     Non-administrator service accounts cannot review deletion requests.
     """
@@ -523,20 +534,11 @@ def review_deletion_request(
         )
 
     with Session(get_engine()) as session:
-        req = session.exec(
-            select(DeletionRequest)
-            .where(DeletionRequest.id == request_id)
-            .with_for_update()
-        ).one_or_none()
-        if req is None:
-            raise HTTPException(status_code=404, detail="Deletion request not found.")
-        resource = session.exec(
-            select(Resource).where(Resource.mfid == req.resource_id).with_for_update()
-        ).one_or_none()
-        if req.status == DeletionRequestStatus.REJECTED.value:
+        req, resource = _locked_request(session, request_id)
+        if req.status in (DeletionRequestStatus.REJECTED.value, DeletionRequestStatus.WITHDRAWN.value):
             raise HTTPException(
                 status_code=409,
-                detail="Request has already been rejected and cannot be reviewed again.",
+                detail=f"Request has already been {req.status} and cannot be reviewed again.",
             )
         if (
             req.status == DeletionRequestStatus.APPROVED.value
@@ -553,8 +555,6 @@ def review_deletion_request(
                 detail=f"Deletion is not supported for resource type '{resource_type}'.",
             )
 
-        # Approving a deletion is the deletion decision, so it sits at the same
-        # bar as performing one: admin on the resource, or platform admin.
         require_permission(session, auth_res, req.resource_id, Permission.DELETE)
 
         # Computed inside the transaction so data assigned after the request
@@ -625,7 +625,7 @@ def review_deletion_request(
             reviewer_id=reviewer.unique_id,
             reviewer=UserPublicRead.model_validate(reviewer),
             reviewer_notes=req.reviewer_notes,
-            capabilities=DeletionRequestCapabilities(can_review=False),
+            capabilities=DeletionRequestCapabilities(can_review=False, can_withdraw=False),
             preview=preview,
         )
 
@@ -668,6 +668,28 @@ def review_deletion_request(
             session.commit()
 
         return snapshot
+
+
+@router.post("/deletion_requests/{request_id}/withdraw", response_model=DeletionRequestRead,
+             responses={403: {"description": "Only the requester can withdraw"}, 409: {"description": "`deletion_request_closed`"}})
+def withdraw_deletion_request(request_id: int, auth_res: Annotated[Principal, Depends(authorize_user)]):
+    """Withdraw your own pending deletion request. The record returns to lists and searches."""
+    with Session(get_engine()) as session:
+        req, _ = _locked_request(session, request_id)
+        if not auth_res.has_user_id(req.requester_user_id):
+            raise HTTPException(status_code=403, detail={
+                "code": "withdraw_not_allowed", "message": "Only the requester can withdraw a deletion request"})
+        if req.status != DeletionRequestStatus.PENDING.value:
+            raise HTTPException(status_code=409, detail={
+                "code": "deletion_request_closed", "message": f"Deletion request is already {req.status}", "status": req.status})
+        req.status = DeletionRequestStatus.WITHDRAWN.value
+        req.review_time = get_utc_datetime()
+        session.add(req)
+        touch_resource_modification_time(session, req.resource_id)
+        session.flush()
+        withdrawn = _read_request(session, auth_res, request_id)
+        session.commit()
+        return withdrawn
 
 
 # ---------------------------------------------------------------------------

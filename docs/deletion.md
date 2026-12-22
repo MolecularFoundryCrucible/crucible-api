@@ -9,6 +9,7 @@ POST   /resources/{mfid}/delete?reason=...
 GET    /deletion_requests
 GET    /deletion_requests/{request_id}
 PATCH  /deletion_requests/{request_id}?status=approved|rejected[&reviewer_notes=...]
+POST   /deletion_requests/{request_id}/withdraw
 DELETE /resources/{mfid}?force=true[&confirm=true]
 GET    /deletion_audit
 GET    /deletion_audit/{audit_id}
@@ -21,13 +22,14 @@ Deletion applies to datasets, samples, projects and instruments; any other resou
 | Action | Requirement |
 |---|---|
 | Request deletion of a dataset or sample | `contributor` on the record |
-| Request deletion of a project or instrument | `admin` on the record (`Permission.DELETE`) |
-| Approve or reject a request | `admin` on the record (`Permission.DELETE`) |
-| Delete directly | `owner` on the record (`Permission.HARD_DELETE`) |
+| Request deletion of a project or instrument | `admin` on the record |
+| Approve or reject a request | `admin` on the record |
+| Withdraw a request | The requester |
+| Delete directly | `owner` on the record |
 | Read `GET /deletion_audit` with `scope=all` | Platform administrator |
 | Read `GET /deletion_audit` with `scope=submitted` | Any human user for their own requests |
 
-Resource administrators can approve requests but cannot delete directly. A record without an owner can be deleted directly only by a platform administrator. Service accounts without platform-administrator authority cannot review requests, and no service account can read the deletion audit.
+`REQUEST_DELETION` in `app/auth/catalog.py` declares what requesting takes for each record type. Admins can approve requests, their own included, but cannot delete directly. Platform administrators may do everything on every record. A record without an owner can be deleted directly only by a platform administrator. Service accounts without platform-administrator authority cannot review requests, and no service account can read the deletion audit.
 
 ## Deletion requests
 
@@ -40,7 +42,9 @@ Resource administrators can approve requests but cannot delete directly. A recor
 
 Requests for projects and instruments, and their review responses, carry a `preview` object (see [Direct deletion](#direct-deletion)).
 
-Approval deletes the record and writes the audit row in one transaction. For a project or instrument, the row is locked and the emptiness check repeated inside that transaction, so a dataset or sample assigned after the request still blocks approval with 409. Rejection is always allowed and returns the record to normal reads. Reviewing a rejected request, or approving an approved one, returns 409.
+Approval deletes the record and writes the audit row in one transaction. For a project or instrument, the row is locked and the emptiness check repeated inside that transaction, so a dataset or sample assigned after the request still blocks approval with 409. Rejection is always allowed and returns the record to normal reads. Reviewing a rejected or withdrawn request returns 409. An approved request is deleted with its record, so it returns 404; the [audit](#audit-and-identifier-reuse) keeps its details.
+
+The requester can withdraw a `pending` request, also after losing access to the record. Its status becomes `withdrawn`, `review_time` records when, and the record returns to normal reads. Anyone else gets 403 `withdraw_not_allowed`, and a rejected or already withdrawn request returns 409 `deletion_request_closed`. `capabilities.can_review` and `capabilities.can_withdraw` say what the caller may do with a request.
 
 ## Direct deletion
 
@@ -67,7 +71,7 @@ For a project or instrument:
 
 The `deletion_request` in a record's detail names the requester, reason, reviewer and notes only to the requester and those who can review the request; other callers get null for them.
 
-Creating or rejecting a request advances the record's `modification_time`.
+Creating, rejecting or withdrawing a request advances the record's `modification_time`.
 
 ## What is deleted
 

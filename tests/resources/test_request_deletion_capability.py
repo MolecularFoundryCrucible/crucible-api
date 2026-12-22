@@ -1,4 +1,8 @@
+import threading
+import time
+
 import pytest
+from sqlalchemy import text
 from sqlmodel import Session
 
 from app.tables import Dataset, Resource, ResourceACL
@@ -47,3 +51,40 @@ def test_only_the_requester_and_reviewers_see_who_asked_and_why(act, films_datas
     request = act(caller).get(f"/datasets/{films_dataset}").json()["deletion_request"]
     assert request["status"] == "pending"
     assert (request["requester_id"], request["reason"]) == ((CONTRIBUTOR, "duplicate") if sees_who_and_why else (None, None))
+
+
+def test_the_requester_withdraws_a_pending_request(act, films_dataset):  # noqa: F811
+    request = act(CONTRIBUTOR).post(f"/resources/{films_dataset}/delete").json()
+    assert request["capabilities"]["can_withdraw"] is True
+    url = f"/deletion_requests/{request['id']}"
+    refused = act(OWNER).post(f"{url}/withdraw")
+    assert (refused.status_code, refused.json()["detail"]["code"]) == (403, "withdraw_not_allowed")
+
+    withdrawn = act(CONTRIBUTOR).post(f"{url}/withdraw")
+    assert withdrawn.status_code == 200, withdrawn.text
+    assert (withdrawn.json()["status"], withdrawn.json()["capabilities"]) == ("withdrawn", {"can_review": False, "can_withdraw": False})
+    assert films_dataset in [d["unique_id"] for d in act(OWNER).get("/datasets").json()["items"]]
+    assert act(CONTRIBUTOR).post(f"{url}/withdraw").json()["detail"]["code"] == "deletion_request_closed"
+    assert act(OWNER).patch(url, params={"status": "approved"}).status_code == 409
+    assert act(CONTRIBUTOR).post(f"/resources/{films_dataset}/delete").status_code == 200
+
+
+@pytest.mark.parametrize("method, path, params", [("post", "/withdraw", {}), ("patch", "", {"status": "rejected"})])
+def test_closing_a_request_locks_the_record_before_the_request(act, films_dataset, db_engine, method, path, params):  # noqa: F811
+    client = act(OWNER)
+    request_id = client.post(f"/resources/{films_dataset}/delete").json()["id"]
+    responses = []
+    closing = threading.Thread(target=lambda: responses.append(client.request(method, f"/deletion_requests/{request_id}{path}", params=params)))
+    with db_engine.connect() as deleting, db_engine.connect() as monitor:
+        deleting.execute(text("SELECT 1 FROM idtype WHERE mfid = :mfid FOR UPDATE"), {"mfid": films_dataset})
+        closing.start()
+        waiting = text("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
+        deadline = time.monotonic() + 10
+        while not monitor.execute(waiting).scalar() and time.monotonic() < deadline:
+            monitor.rollback()
+            time.sleep(0.02)
+        assert monitor.execute(waiting).scalar() == 1
+        deleting.execute(text("SELECT 1 FROM deletionrequest WHERE id = :id FOR UPDATE NOWAIT"), {"id": request_id})
+        deleting.rollback()
+        closing.join(10)
+    assert [r.status_code for r in responses] == [200]

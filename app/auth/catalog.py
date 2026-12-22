@@ -56,6 +56,16 @@ THRESHOLDS: Mapping[Permission, Role] = MappingProxyType({
 })
 
 
+# What requesting a record's deletion takes. A pending request hides the record from everyone's lists,
+# so for a project or instrument it takes more than contributing.
+REQUEST_DELETION: Mapping[str, Permission] = MappingProxyType({
+    "dataset": Permission.CREATE,
+    "sample": Permission.CREATE,
+    "project": Permission.DELETE,
+    "instrument": Permission.DELETE,
+})
+
+
 class PlatformPermission(str, Enum):
     """An action that no single record decides."""
     CREATE_PROJECT = "create_project"

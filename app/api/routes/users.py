@@ -18,11 +18,11 @@ from app.tables import (
     AccessGroup, Dataset, Project, Resource, ScientificMetadataBinary, User, UserAccessGroupLink,
 )
 from app.auth.authentication import authorize_user
-from app.auth.authorization import caller_row, fetch_acl_rows, require_human_admin_safeguard, require_recent_authentication, require_platform_admin, require_self_or_platform_admin, resolve_access_principal
+from app.auth.authorization import caller_row, fetch_acl_rows, is_last_active_admin, is_platform_admin, require_access_reader, require_human_admin_safeguard, require_recent_authentication, require_platform_permission, require_self_or_permission, resolve_access_principal
 from app.utils.cursor_utils import (
     CursorError, cursor_primary_value, filter_fingerprint, new_cursor, validate_cursor,
 )
-from app.auth.permissions import AccessGroupType, Permission, effective_role, has_global_permission, PlatformRole, Principal, Role
+from app.auth.permissions import AccessGroupType, Permission, access_role, has_global_permission, PlatformPermission, PlatformRole, Principal, Role
 from app.utils.search_utils import (
     MAX_SEARCH_QUERY_LENGTH,
     NAME_SEARCHES,
@@ -71,14 +71,13 @@ USER_LIST_DECLARED_PARAMS = {
 
 
 def _user_capabilities(caller: Principal, user: User) -> UserCapabilities:
-    caller_is_admin = caller.is_platform_admin
     is_self = caller.is_user(user)
     return UserCapabilities(
-        can_view_private=is_self or caller_is_admin,
-        can_edit_profile=is_self or caller_is_admin,
-        can_manage_api_key=caller_is_admin,
+        can_view_private=is_self or caller.may(PlatformPermission.READ_USER),
+        can_edit_profile=is_self or caller.may(PlatformPermission.UPDATE_USER),
+        can_manage_api_key=caller.may(PlatformPermission.UPDATE_USER_SIGN_IN),
         can_change_platform_role=(
-            caller_is_admin
+            caller.may(PlatformPermission.UPDATE_PLATFORM_ROLE)
             and not caller.is_service_account
             and not bool(user.is_service_account)
             and not is_self
@@ -167,18 +166,18 @@ def list_users(auth_res: Annotated[Principal, Depends(authorize_user)], request:
         response.headers["Deprecation"] = USER_COLLECTION_DEPRECATION
         logger.warning("Ignoring undeclared GET /users query parameters: %s", ", ".join(ignored))
 
-    is_admin = auth_res.is_platform_admin
-    if params.platform_role and not is_admin:
+    sees_private_fields = auth_res.may(PlatformPermission.READ_USER)
+    if params.platform_role and not sees_private_fields:
         raise HTTPException(
             status_code=403,
             detail="Only platform administrators may filter users by platform_role",
         )
-    if not is_admin and (UserSearchField.EMAIL in (params.search_fields or []) or params.sort is UserSort.EMAIL):
+    if not sees_private_fields and (UserSearchField.EMAIL in (params.search_fields or []) or params.sort is UserSort.EMAIL):
         raise HTTPException(
             status_code=403,
             detail="Only platform administrators may filter or sort users by email",
         )
-    if not is_admin and (params.sort is UserSort.LAST_ACTIVE or params.active_since or params.inactive_since or params.never_active is not None):
+    if not sees_private_fields and (params.sort is UserSort.LAST_ACTIVE or params.active_since or params.inactive_since or params.never_active is not None):
         raise HTTPException(
             status_code=403,
             detail="Only platform administrators may filter or sort users by activity",
@@ -205,7 +204,7 @@ def list_users(auth_res: Annotated[Principal, Depends(authorize_user)], request:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     if params.pending:
-        require_platform_admin(auth_res)
+        require_platform_permission(auth_res, PlatformPermission.READ_USER)
     search_cmd = select(User).where(User.pending_at != None if params.pending else User.pending_at == None)  # noqa: E711
     if params.unique_id is not None:
         search_cmd = search_cmd.where(or_(
@@ -231,7 +230,7 @@ def list_users(auth_res: Annotated[Principal, Depends(authorize_user)], request:
     if params.q is not None:
         fields = params.search_fields or [
             field for field in UserSearchField
-            if is_admin or field is not UserSearchField.EMAIL
+            if sees_private_fields or field is not UserSearchField.EMAIL
         ]
         search_cmd = search_cmd.where(or_(*(
             _USER_SEARCH_COLUMNS[field].icontains(params.q, autoescape=True) for field in dict.fromkeys(fields)
@@ -252,7 +251,7 @@ def list_users(auth_res: Annotated[Principal, Depends(authorize_user)], request:
             [role.value for role in params.platform_role]
         ))
 
-    if not exact_lookup and not is_admin:
+    if not exact_lookup and not sees_private_fields:
         ag_ids = [ag.id for ag in auth_res.groups]
         search_cmd = search_cmd.where(
             User.id.in_(
@@ -296,12 +295,12 @@ def list_users(auth_res: Annotated[Principal, Depends(authorize_user)], request:
         rows = rows[:params.limit]
 
         key_status_by_user = {}
-        if is_admin:
+        if auth_res.may(PlatformPermission.READ_USER_SIGN_IN):
             key_status_by_user = {user_id: key_status(key) for user_id, key in newest_keys(session, [user.id for user in rows]).items()}
-        labels = sign_in_labels(session, [user.id for user in rows]) if is_admin and params.pending else {}
+        labels = sign_in_labels(session, [user.id for user in rows]) if sees_private_fields and params.pending else {}
         items = [
             _user_read(auth_res, user, key_status=key_status_by_user.get(user.id), with_capabilities=True, sign_in=labels.get(user.id))
-            if is_admin or auth_res.is_user(user)
+            if sees_private_fields or auth_res.is_user(user)
             else _user_public_read(auth_res, user, with_capabilities=True)
             for user in rows
         ]
@@ -392,7 +391,7 @@ def search_users(
     '''
     with Session(get_engine()) as session:
         query = select(User).where(User.pending_at == None)  # noqa: E711
-        if not auth_res.is_platform_admin:
+        if not auth_res.may(PlatformPermission.READ_USER):
             query = query.where(User.disabled_at == None)  # noqa: E711
         if is_service_account is not None:
             query = query.where(User.is_service_account == is_service_account)
@@ -421,19 +420,19 @@ def _canonical_user_id(user_ref: str) -> str:
 def read_user(user_ref: UserRef, response: Response,
               auth_res: Annotated[Principal, Depends(authorize_user)]):
     with Session(get_engine()) as session:
-        is_admin = auth_res.is_platform_admin
-        user = person_by_reference(session, user_ref, include_pending=True) if is_admin else None
+        sees_private_fields = auth_res.may(PlatformPermission.READ_USER)
+        user = person_by_reference(session, user_ref, include_pending=True) if sees_private_fields else None
         user = user or resolve_user_by_identifier(session, user_ref)
         if user_ref != user.unique_id:
             response.headers["Content-Location"] = f"/users/{user.unique_id}"
-        if auth_res.is_user(user) or is_admin:
+        if auth_res.is_user(user) or sees_private_fields:
             key_status = _admin_key_status(session, auth_res, user)
             return _user_read(auth_res, user, key_status=key_status, with_capabilities=True, sign_in=sign_in_labels(session, [user.id]).get(user.id))
         return _user_public_read(auth_res, user, with_capabilities=True)
 
 
 def _admin_key_status(session, caller: Principal, user: User) -> Optional[ServiceAccountKeyStatus]:
-    if not caller.is_platform_admin:
+    if not caller.may(PlatformPermission.READ_USER_SIGN_IN):
         return None
     return key_status(newest_key(session, user.id))
 
@@ -441,7 +440,7 @@ def _admin_key_status(session, caller: Principal, user: User) -> Optional[Servic
 @router.post("/users", response_model=UserRead, responses={409: {"description": "Identifier, username, or email already in use; username and email conflicts use `{\"detail\": {\"code\": \"already_in_use\", \"fields\": [...], \"message\": ...}}`"}})
 def create_user(auth_res: Annotated[Principal, Depends(authorize_user)], user_info: UserCreate,
                 project_ids: Optional[List[str]] = Body(default=None)):
-    require_platform_admin(auth_res)
+    require_platform_permission(auth_res, PlatformPermission.CREATE_USER)
 
     missing_fields = []
     if not user_info.first_name or not user_info.first_name.strip():
@@ -527,7 +526,7 @@ def update_user(user_ref: UserRef, auth_res: Annotated[Principal, Depends(author
     user_id = _canonical_user_id(user_ref)
     with Session(get_engine()) as session:
         user = session.exec(select(User).where(User.unique_id == user_id)).one_or_none()
-        require_self_or_platform_admin(auth_res, user)
+        require_self_or_permission(auth_res, user, PlatformPermission.UPDATE_USER)
 
         if user is None:
             raise HTTPException(status_code=404, detail="User not found")
@@ -535,7 +534,7 @@ def update_user(user_ref: UserRef, auth_res: Annotated[Principal, Depends(author
             require_human_admin_safeguard(auth_res, user)
         update_data = user_update.model_dump(exclude_unset=True)
         assert_profile_fields_allowed(session, username=update_data.get("username"), email=update_data.get("email"), current=user.username,
-                                      exclude_orcid=user_id, allow_reserved=auth_res.is_platform_admin)
+                                      exclude_orcid=user_id, allow_reserved=auth_res.may(PlatformPermission.USE_RESERVED_NAME))
         assert_username_kept(update_data)
         for key, value in update_data.items():
             setattr(user, key, value)
@@ -553,7 +552,7 @@ def update_user_platform_role(
     auth_res: Annotated[Principal, Depends(authorize_user)],
 ):
     '''Change a human user's platform role. Human platform administrators only.'''
-    require_platform_admin(auth_res)
+    require_platform_permission(auth_res, PlatformPermission.UPDATE_PLATFORM_ROLE)
     if auth_res.is_service_account:
         raise HTTPException(
             status_code=403,
@@ -572,23 +571,8 @@ def update_user_platform_role(
             raise HTTPException(status_code=403, detail="Callers cannot change their own platform role")
         require_human_admin_safeguard(auth_res, user, makes_admin=body.platform_role == PlatformRole.ADMIN.value)
 
-        if user.platform_role == PlatformRole.ADMIN.value and body.platform_role != "admin":
-            # Lock every human admin row, not just the target, so two concurrent
-            # demotions cannot each count the other as the remaining admin.
-            human_admin_ids = session.exec(
-                select(User.id)
-                .where(
-                    User.platform_role == PlatformRole.ADMIN.value,
-                    User.is_service_account == False,
-                )
-                .order_by(User.id)
-                .with_for_update()
-            ).all()
-            if user.id in human_admin_ids and len(human_admin_ids) <= 1:
-                raise HTTPException(
-                    status_code=409,
-                    detail="Cannot demote the last human platform administrator",
-                )
+        if is_platform_admin(user) and body.platform_role != PlatformRole.ADMIN.value and is_last_active_admin(session, user):
+            raise HTTPException(status_code=409, detail="Cannot demote the last human platform administrator")
 
         user.platform_role = body.platform_role
         session.add(user)
@@ -600,7 +584,7 @@ def update_user_platform_role(
 
 
 def _account_to_switch(session: Session, user_ref: str, auth_res: Principal) -> User:
-    require_platform_admin(auth_res)
+    require_platform_permission(auth_res, PlatformPermission.UPDATE_USER)
     if auth_res.is_service_account:
         raise HTTPException(status_code=403, detail="Service accounts cannot switch accounts off or on")
     user = resolve_user_by_identifier(session, user_ref)
@@ -612,7 +596,7 @@ def _account_to_switch(session: Session, user_ref: str, auth_res: Principal) -> 
 
 
 def _pending_account(session: Session, user_ref: str, auth_res: Principal) -> User:
-    require_platform_admin(auth_res)
+    require_platform_permission(auth_res, PlatformPermission.APPROVE_USER)
     require_recent_authentication(auth_res)
     user = person_by_reference(session, user_ref, include_pending=True)
     if user is None:
@@ -659,13 +643,8 @@ def disable_user(user_ref: UserRef, auth_res: Annotated[Principal, Depends(autho
     with Session(get_engine()) as session:
         user = _account_to_switch(session, user_ref, auth_res)
         if user.disabled_at is None:
-            if user.platform_role == PlatformRole.ADMIN.value and not user.is_service_account:
-                # Lock every human admin row, so two administrators disabling each other cannot both succeed.
-                active_admins = session.exec(
-                    select(User.id).where(User.platform_role == PlatformRole.ADMIN.value, User.is_service_account == False, User.disabled_at == None).order_by(User.id).with_for_update()  # noqa: E711, E712
-                ).all()
-                if len([admin_id for admin_id in active_admins if admin_id != user.id]) == 0:
-                    raise HTTPException(status_code=409, detail="Cannot disable the last active human platform administrator")
+            if is_platform_admin(user) and not user.is_service_account and is_last_active_admin(session, user):
+                raise HTTPException(status_code=409, detail="Cannot disable the last active human platform administrator")
             user.disabled_at = datetime.now(timezone.utc)
             session.add(user)
             revoke_all_tokens(session, user.id)
@@ -697,7 +676,7 @@ def delete_user_apikey(
 ):
     '''Revoke every API key held by the user. Platform administrators only; another human administrator's keys need a recent browser sign-in. 204 on success.'''
     user_id = _canonical_user_id(user_ref)
-    require_platform_admin(auth_res)
+    require_platform_permission(auth_res, PlatformPermission.UPDATE_USER_SIGN_IN)
 
     with Session(get_engine()) as session:
         user = session.exec(select(User).where(User.unique_id == user_id)).one_or_none()
@@ -720,14 +699,12 @@ def read_user_access_to_dataset(dataset_mfid: DatasetMfid, user_ref: UserRef, au
         if dataset is None:
             raise HTTPException(status_code=404, detail="Dataset not found")
 
-        if access_principal.is_platform_admin:
+        if has_global_permission(access_principal, Permission.TRANSFER):
             access = EffectiveAccess.PLATFORM_ADMIN
         elif has_global_permission(access_principal, Permission.READ):
             access = EffectiveAccess.CONTRIBUTOR
         else:
-            role = effective_role(access_principal, fetch_acl_rows(session, dataset_mfid))
-            if access_principal.is_service_account and role is not None:
-                role = min(role, Role.CONTRIBUTOR)
+            role = access_role(access_principal, fetch_acl_rows(session, dataset_mfid))
             access = EffectiveAccess(role.db_value) if role is not None else EffectiveAccess.NONE
 
         return EffectiveResourceAccessRead(
@@ -742,7 +719,7 @@ def list_user_access_groups(auth_res: Annotated[Principal, Depends(authorize_use
     user_id = _canonical_user_id(user_ref)
     with Session(get_engine()) as session:
         user = session.exec(select(User).where(User.unique_id == user_id)).one_or_none()
-        require_self_or_platform_admin(auth_res, user)
+        require_self_or_permission(auth_res, user, PlatformPermission.READ_USER)
 
         if user is None:
             raise HTTPException(status_code=404, detail="User not found")
@@ -777,8 +754,7 @@ def read_projects_for_user(
     user_id = _canonical_user_id(user_ref)
     with Session(get_engine()) as session:
         user = session.exec(select(User).where(User.unique_id == user_id)).one_or_none()
-        if not auth_res.is_user(user) and not has_global_permission(auth_res, Permission.READ):
-            raise HTTPException(status_code=403, detail="Not authorized")
+        require_access_reader(auth_res, user)
 
         if user is None:
             raise HTTPException(status_code=404, detail="User not found")

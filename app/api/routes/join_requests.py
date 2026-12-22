@@ -25,7 +25,7 @@ from app.models.users import UserPublicRead
 from app.auth.authentication import authorize_user
 from app.auth.authorization import caller_row, is_caller, permission_filter, require_grant
 from app.utils.cursor_utils import CursorError, cursor_primary_value, filter_fingerprint, new_cursor, validate_cursor
-from app.auth.permissions import AccessGroupType, Permission, Principal, Role
+from app.auth.permissions import AccessGroupType, Permission, Principal, Role, has_global_permission
 from app.utils.sql_utils import keyset_after, keyset_order
 from app.services.resources.projects import is_project_member, resolve_project_reference, sql_add_user_to_project
 from app.models.timestamps import UtcDatetime
@@ -74,7 +74,7 @@ class JoinRequestFilters:
             "reviewed_after": iso(self.reviewed_after),
             "reviewed_before": iso(self.reviewed_before),
             "q": self.q,
-            "platform_admin": principal.is_platform_admin,
+            "platform_admin": has_global_permission(principal, Permission.MANAGE_ACL),
         })
 
 
@@ -96,8 +96,6 @@ def join_request_filters(
 
 
 def _review_authority(principal: Principal):
-    if principal.is_service_account and not principal.is_platform_admin:
-        return false()
     return permission_filter(principal, AccessGroup, Permission.MANAGE_ACL, resource_id_column=AccessGroup.group_name)
 
 
@@ -117,8 +115,6 @@ def _conditions(session, principal: Principal, filters: JoinRequestFilters, auth
         conditions = [mine]
     elif filters.scope is JoinRequestScope.REVIEWABLE:
         conditions = [authority]
-    elif principal.is_platform_admin:
-        conditions = []
     else:
         conditions = [or_(mine, authority)]
     if filters.status:
@@ -188,7 +184,7 @@ def _visible_row(session, principal: Principal, request_id: int):
     if row is None:
         raise _error(404, "join_request_not_found", "Join request not found")
     req, _, _, _, _, may_review = row
-    if not (principal.is_platform_admin or may_review or principal.has_user_id(req.requester_user_id)):
+    if not (may_review or principal.has_user_id(req.requester_user_id)):
         raise _error(404, "join_request_not_found", "Join request not found")
     return row
 
@@ -402,7 +398,7 @@ def review_join_request(request_id: int, body: JoinRequestReview, auth_res: Anno
     with Session(get_engine()) as session:
         session.exec(select(AccessGroupJoinRequest.id).where(AccessGroupJoinRequest.id == request_id).with_for_update()).first()
         req, project_mfid, project, requester, _, may_review = _visible_row(session, auth_res, request_id)
-        if not (auth_res.is_platform_admin or may_review):
+        if not may_review:
             raise _error(403, "review_not_allowed", "Only project admins and owners can review join requests")
         if req.status != PENDING:
             raise _error(409, "join_request_closed", f"Join request is already {req.status}", status=req.status)
@@ -413,7 +409,7 @@ def review_join_request(request_id: int, body: JoinRequestReview, auth_res: Anno
             if session.exec(select(DeletionRequest.id).where(DeletionRequest.resource_id == project.unique_id, DeletionRequest.status.in_(["pending", "approved"]))).first():
                 raise _error(409, "project_not_accepting_requests", f"Project '{project.project_id}' is pending deletion")
             role = Role.from_db((body.role or JoinRequestRole.CONTRIBUTOR).value)
-            require_grant(session, auth_res, project.unique_id, role)
+            require_grant(session, auth_res, project.unique_id, role, current=None)
         req.status = body.status
         req.review_time = get_utc_datetime()
         reviewer = caller_row(session, auth_res)

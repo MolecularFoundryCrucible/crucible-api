@@ -1,7 +1,6 @@
 import hashlib
 import json
 import logging
-from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -20,7 +19,7 @@ from app.services.files.store_choice import choose_store
 from app.services.files.downloads import multipart_prefix
 from app.auth.authentication import load_principal
 from app.auth.authorization import caller_row, is_caller, require_permission
-from app.auth.permissions import Permission, PlatformRole
+from app.auth.permissions import Permission
 from app.services.resources.pending_deletion import assert_not_pending_deletion, get_active_deletion_request
 from app.services.resources.queries import file_named
 from app.services.resources.rows import touch_resource_modification_time
@@ -56,9 +55,7 @@ def save(session, upload):
 
 def demoted(session, principal):
     current = load_principal(session, principal.internal_user_id)
-    if current.is_platform_admin and not principal.is_platform_admin:
-        current = replace(current, platform_role=PlatformRole.NONE)
-    return current
+    return current if principal.has_elevated_role else current.in_normal_mode()
 
 
 def authorize(session, principal, dsid):
@@ -197,7 +194,6 @@ def reserve(engine, principal, dsid, body, key, config, warnings=None):
                 return previous
         existing_name = file_named(session, dataset.id, body.filename)
         if existing_name is not None and body.sha256_hash and existing_name.sha256_hash == body.sha256_hash and existing_name.size == body.size and existing_name.sha256_verified_at is not None:
-            require_permission(session, demoted(session, principal), dsid, Permission.READ)
             return MultipartStatus(state="completed", existing_file=AssociatedFileRead.model_validate(existing_name, update={"dataset_mfid": dsid}))
         if existing_name is not None:
             raise HTTPException(409, {"code": "filename_exists", "file_mfid": existing_name.mfid, "etag": file_etag(existing_name.storage_path, existing_name.storage_version, existing_name.sha256_hash, existing_name.size), "message": "Filename already exists"})
@@ -259,9 +255,7 @@ def reserve_replace(engine, principal, file_mfid, body, key, if_match, config):
         file = session.exec(select(AssociatedFile).where(AssociatedFile.mfid == file_mfid).with_for_update().execution_options(populate_existing=True)).one_or_none()
         if file is None:
             raise HTTPException(404, "File not found")
-        current = demoted(session, principal)
-        require_permission(session, current, dsid, Permission.READ)
-        require_permission(session, current, dsid, Permission.EDIT)
+        require_permission(session, demoted(session, principal), dsid, Permission.EDIT)
         assert_not_pending_deletion(session, dsid)
         if not file.is_stored:
             raise HTTPException(400, "Only stored files can be replaced; edit catalog-only records with PATCH /files/{file_id}")

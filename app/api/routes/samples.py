@@ -28,10 +28,9 @@ from app.models.samples import SampleCreate, SampleResponse, SampleUpdate
 from app.auth.authentication import authorize_user
 from app.auth.authorization import permission_filter, project_scope_filter, require_permission, resource_affiliation_filter
 from app.services.resources.links import reject_lineage_cycle, reject_self_link, require_link_create_permissions
-from app.auth.permissions import Principal, Permission, Role, has_global_permission
+from app.auth.permissions import Principal, Permission, PlatformPermission, has_project_permission
 from app.services.resources.projects import (
     project_not_found,
-    project_standing_by_mfid,
     resolve_project_filter_mfid,
     resolve_project_identifiers,
     resolve_project_mfids_to_references,
@@ -242,17 +241,14 @@ def create_sample(auth_res: Annotated[Principal, Depends(authorize_user)], S: Sa
         ):
             raise project_not_found(requested_project_id, requested_project_mfid)
 
-        if not has_global_permission(auth_res, Permission.CREATE):
-            if not auth_res.is_user(owner_user):
-                raise HTTPException(
-                    status_code=403,
-                    detail="Only platform contributors and administrators may create a sample on behalf of another user")
-            if project is not None:
-                standing = project_standing_by_mfid(auth_res.internal_user_id, project.unique_id, session)
-                if standing is None or standing < Role.CONTRIBUTOR:
-                    raise HTTPException(
-                        status_code=403,
-                        detail=f"Caller '{user_unique_id}' must be contributor or above in project '{project.project_id}' to create there")
+        if not auth_res.is_user(owner_user) and not auth_res.may(PlatformPermission.CREATE_RECORD_FOR_OTHERS):
+            raise HTTPException(
+                status_code=403,
+                detail="Only platform contributors and administrators may create a sample on behalf of another user")
+        if project is not None and not has_project_permission(auth_res, project.unique_id, Permission.CREATE):
+            raise HTTPException(
+                status_code=403,
+                detail=f"Caller '{user_unique_id}' must be contributor or above in project '{project.project_id}' to create there")
 
         sample_details.pop('owner', None)
         sample_details['owner_user_id'] = owner_user.id
@@ -550,7 +546,7 @@ def _sample_base_query(principal):
     ordering and pagination. Joins Project directly so callers get the
     live-resolved project_id alongside each row, rather than a second
     resolve query after the fact."""
-    auth_filter = permission_filter(principal, Sample)
+    auth_filter = permission_filter(principal, Sample, Permission.READ)
     deletion_filter = deletion_filter_for(Sample)
     return (
         select(Sample, Resource.creation_time, Resource.modification_time, public_grant_exists(Sample.unique_id),

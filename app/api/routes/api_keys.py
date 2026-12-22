@@ -12,9 +12,9 @@ from app.models.api_keys import ApiKeyCreate, ApiKeyCreated, ApiKeyListItem, Api
 from app.tables import ApiKey
 from app.models.pagination import PaginatedResponse
 from app.auth.authentication import authorize_user
-from app.auth.authorization import caller_row, require_human_admin_safeguard, require_platform_admin, require_recent_session
+from app.auth.authorization import caller_row, require_human_admin_safeguard, require_platform_permission, require_recent_session
 from app.utils.cursor_utils import CursorError, cursor_primary_value, filter_fingerprint, new_cursor, validate_cursor
-from app.auth.permissions import Principal
+from app.auth.permissions import PlatformPermission, Principal
 from app.services.users import resolve_user_by_identifier
 
 router = APIRouter(tags=["account"])
@@ -92,7 +92,7 @@ def create_user_apikey(user_ref: UserRef, body: ApiKeyCreate, response: Response
     """Create an API key for a person or a service account, which keeps its other keys, so a key can be
     replaced without downtime. The key is shown only in this response. Platform administrators only,
     with a recent browser sign-in; the sign-in history records the administrator."""
-    require_platform_admin(auth_res)
+    require_platform_permission(auth_res, PlatformPermission.UPDATE_USER_SIGN_IN)
     require_recent_session(auth_res, "Creating an API key needs a browser sign-in, not an API key")
     with Session(get_engine()) as session:
         user = resolve_user_by_identifier(session, user_ref)
@@ -138,7 +138,7 @@ def rename_account_apikey(key_id: int, body: ApiKeyRename, auth_res: Annotated[P
 @router.get("/users/{user_ref}/apikeys", response_model=PaginatedResponse[ApiKeyListItem], responses={422: {"description": "Invalid cursor"}})
 def list_user_apikeys(user_ref: UserRef, auth_res: Annotated[Principal, Depends(authorize_user)], state: State = _STATE, limit: PageLimit = 50, cursor: PageCursor = None):
     """A person's API keys, never the keys themselves. Platform administrators only."""
-    require_platform_admin(auth_res)
+    require_platform_permission(auth_res, PlatformPermission.READ_USER_SIGN_IN)
     with Session(get_engine()) as session:
         return _keys(session, auth_res, resolve_user_by_identifier(session, user_ref).id, state, limit, cursor)
 
@@ -146,7 +146,7 @@ def list_user_apikeys(user_ref: UserRef, auth_res: Annotated[Principal, Depends(
 @router.delete("/users/{user_ref}/apikeys/{key_id}", status_code=204, responses={404: {"description": "Not one of this person's keys"}})
 def revoke_user_apikey(user_ref: UserRef, key_id: int, auth_res: Annotated[Principal, Depends(authorize_user)]):
     """Revoke one of a person's API keys. Platform administrators only; another human administrator's keys need a recent browser sign-in."""
-    require_platform_admin(auth_res)
+    require_platform_permission(auth_res, PlatformPermission.UPDATE_USER_SIGN_IN)
     with Session(get_engine()) as session:
         user = resolve_user_by_identifier(session, user_ref)
         require_human_admin_safeguard(auth_res, user)

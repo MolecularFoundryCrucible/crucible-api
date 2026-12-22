@@ -27,10 +27,10 @@ from app.auth.authentication import authorize_user, security
 from app.auth.authorization import caller_row, permission_filter
 from app.auth.permissions import (
     Permission,
+    PlatformPermission,
     PlatformRole,
     Principal,
     SESSION,
-    has_global_permission,
     resolve_authorization_context,
 )
 from app.api.errors import feature_disabled_response
@@ -67,13 +67,13 @@ def get_account_info(auth_res: Annotated[Principal, Depends(authorize_user)]):
 
 def _account_capabilities(principal: Principal) -> AccountCapabilities:
     return AccountCapabilities(
-        can_manage_service_accounts=principal.is_platform_admin,
-        can_manage_users=principal.is_platform_admin,
-        can_create_project=True,
-        can_register_instrument=True,
+        can_manage_service_accounts=principal.may(PlatformPermission.CREATE_SERVICE_ACCOUNT),
+        can_manage_users=principal.may(PlatformPermission.UPDATE_USER),
+        can_create_project=principal.may(PlatformPermission.CREATE_PROJECT),
+        can_register_instrument=principal.may(PlatformPermission.CREATE_INSTRUMENT),
         can_create_sample=True,
         can_create_dataset=True,
-        can_create_for_others=has_global_permission(principal, Permission.CREATE),
+        can_create_for_others=principal.may(PlatformPermission.CREATE_RECORD_FOR_OTHERS),
     )
 
 
@@ -114,7 +114,7 @@ def update_account_profile(auth_res: Annotated[Principal, Depends(authorize_user
             raise HTTPException(status_code=404, detail="User not found")
         update_data = user_update.model_dump(exclude_unset=True)
         assert_profile_fields_allowed(session, username=update_data.get("username"), email=update_data.get("email"), current=user.username,
-                                      exclude_orcid=user.unique_id, allow_reserved=auth_res.is_platform_admin)
+                                      exclude_orcid=user.unique_id, allow_reserved=auth_res.may(PlatformPermission.USE_RESERVED_NAME))
         assert_username_kept(update_data)
         for key, value in update_data.items():
             setattr(user, key, value)
@@ -132,7 +132,7 @@ def check_username_availability(auth_res: Annotated[Principal, Depends(authorize
         user = caller_row(session, auth_res)
         if user is None:
             raise HTTPException(status_code=404, detail="User not found")
-        problem = username_problem(session, username, current=user.username, exclude_orcid=user.unique_id, allow_reserved=auth_res.is_platform_admin)
+        problem = username_problem(session, username, current=user.username, exclude_orcid=user.unique_id, allow_reserved=auth_res.may(PlatformPermission.USE_RESERVED_NAME))
         return UsernameAvailability(
             username=username.lower(),
             available=problem is None,

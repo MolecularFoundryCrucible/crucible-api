@@ -12,10 +12,10 @@ from app.config import ConfigurationError, get_settings
 from app.models.identities import IdentityRead, LinkStart, LinkStartRead
 from app.api.path_params import UserRef
 from app.auth.authentication import authorize_user
-from app.auth.authorization import caller_row, require_human_admin_safeguard, require_platform_admin, require_recent_session, require_self_or_platform_admin
+from app.auth.authorization import caller_row, require_human_admin_safeguard, require_platform_permission, require_recent_session, require_self_or_permission
 from app.services.users import person_by_reference, resolve_user_by_identifier
 from app.auth.login_transactions import SignInUnavailable, InvalidLoginRequest, load_login_config
-from app.auth.permissions import Principal
+from app.auth.permissions import PlatformPermission, Principal
 
 router = APIRouter(tags=["account"])
 
@@ -83,7 +83,7 @@ ADMIN_SESSION_ONLY = "Changing how someone signs in needs a browser sign-in, not
 
 
 def _admin_target(session: Session, user_ref: str, auth_res: Principal):
-    require_platform_admin(auth_res)
+    require_platform_permission(auth_res, PlatformPermission.UPDATE_USER_SIGN_IN)
     require_recent_session(auth_res, ADMIN_SESSION_ONLY)
     user = resolve_user_by_identifier(session, user_ref)
     if user.is_service_account:
@@ -96,9 +96,9 @@ def _admin_target(session: Session, user_ref: str, auth_res: Principal):
 def list_user_identities(user_ref: UserRef, auth_res: Annotated[Principal, Depends(authorize_user)]):
     """A person's logins: your own, or anyone's for platform administrators."""
     with Session(get_engine()) as session:
-        user = person_by_reference(session, user_ref, include_pending=True) if auth_res.is_platform_admin else None
+        user = person_by_reference(session, user_ref, include_pending=True) if auth_res.may(PlatformPermission.READ_USER_SIGN_IN) else None
         user = user or resolve_user_by_identifier(session, user_ref)
-        require_self_or_platform_admin(auth_res, user)
+        require_self_or_permission(auth_res, user, PlatformPermission.READ_USER_SIGN_IN)
         return [identity_read(identity) for identity in sign_in_methods(session, user)]
 
 

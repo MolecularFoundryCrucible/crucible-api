@@ -499,7 +499,7 @@ class TestPendingState:
                 select(Project).where(Project.unique_id == project_mfid)).one()
             project_id = project.project_id
 
-        auth_as("pending-contrib-1", groups=[])
+        auth_as("pending-contrib-1", groups=[(project_mfid, _group_id_session(db_engine, project_mfid), Role.CONTRIBUTOR)])
         resp = client.post("/datasets", json={"dataset_name": "d", "project_id": project_id})
         assert resp.status_code == 409, resp.text
 
@@ -539,7 +539,7 @@ class TestPendingState:
         resp = client.patch(f"/deletion_requests/{request_id}", params={"status": "rejected"})
         assert resp.status_code == 200, resp.text
 
-        auth_as("pending-contrib-1", groups=[])
+        auth_as("pending-contrib-1", groups=[(project_mfid, _group_id_session(db_engine, project_mfid), Role.CONTRIBUTOR)])
         resp = client.post("/datasets", json={"dataset_name": "d", "project_id": project_id})
         assert resp.status_code == 200, resp.text
 

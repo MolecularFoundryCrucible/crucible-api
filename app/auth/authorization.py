@@ -9,8 +9,8 @@ from sqlmodel import select
 
 from app.auth.authentication import load_principal
 from app.auth.permissions import (
-    PUBLIC_GROUP_NAME, SESSION, THRESHOLDS, AccessGroupType, Permission, PlatformRole,
-    Principal, Role, can_grant, effective_role, has_global_permission, has_permission)
+    PUBLIC_GROUP_NAME, SESSION, THRESHOLDS, AccessGroupType, Permission, PlatformPermission, PlatformRole,
+    Principal, Role, access_role, can_grant, has_global_permission, has_permission, has_project_permission, may_view_access)
 from app.models.resource import ResourceCapabilities
 from app.tables import User
 
@@ -25,12 +25,6 @@ def fetch_acl_rows(session, mfid: str):
     return [(gid, Role.from_db(r)) for gid, r in rows if r is not None]
 
 
-def _has_resource_permission(principal: Principal, acl_rows, permission: Permission) -> bool:
-    if has_global_permission(principal, permission):
-        return True
-    return has_permission(principal, acl_rows, permission)
-
-
 def resource_capabilities(session, principal: Principal, mfid: str, *,
                           manage_access_floor: Role = THRESHOLDS[Permission.MANAGE_ACL],
                           allow_peer_grants: bool = True,
@@ -43,32 +37,22 @@ def resource_capabilities(session, principal: Principal, mfid: str, *,
                           grant_roles: Sequence[Role] = (Role.ADMIN, Role.EDITOR, Role.CONTRIBUTOR, Role.VIEWER)) -> ResourceCapabilities:
     if acl_rows is None:
         acl_rows = fetch_acl_rows(session, mfid)
-    actor_role = effective_role(principal, acl_rows)
-
-    max_grant_role = None
-    if principal.is_platform_admin:
-        max_grant_role = grant_roles[0].db_value
-    elif not principal.is_service_account:
-        for target in grant_roles:
-            if can_grant(
-                actor_role,
-                target,
-                floor=manage_access_floor,
-                allow_peer=allow_peer_grants,
-            ):
-                max_grant_role = target.db_value
-                break
+    actor = access_role(principal, acl_rows)
+    max_grant_role = next((
+        target.db_value for target in grant_roles
+        if can_grant(actor, target, floor=manage_access_floor, allow_peer=allow_peer_grants)
+    ), None)
 
     may_delete = (
-        _has_resource_permission(principal, acl_rows, Permission.HARD_DELETE)
+        has_permission(principal, acl_rows, Permission.HARD_DELETE)
         and (can_delete() if callable(can_delete) else can_delete)
     )
 
     if request_deletion_with is None:
         may_request_deletion = may_delete
     else:
-        may_request_deletion = _has_resource_permission(principal, acl_rows, request_deletion_with)
-    may_delete_files = holds_files and _has_resource_permission(principal, acl_rows, Permission.DELETE)
+        may_request_deletion = has_permission(principal, acl_rows, request_deletion_with)
+    may_delete_files = holds_files and has_permission(principal, acl_rows, Permission.DELETE)
     if may_request_deletion or may_delete_files:
         if deletion_requested is None:
             from app.services.resources.pending_deletion import get_active_deletion_request
@@ -76,19 +60,17 @@ def resource_capabilities(session, principal: Principal, mfid: str, *,
         may_request_deletion = may_request_deletion and not deletion_requested
         may_delete_files = may_delete_files and not deletion_requested
 
-    from app.services.resources.access import record_role
-
     return ResourceCapabilities(
-        can_edit=_has_resource_permission(
+        can_edit=has_permission(
             principal, acl_rows, Permission.EDIT),
         can_manage_access=max_grant_role is not None,
-        can_view_access=principal.is_platform_admin or record_role(principal, acl_rows) is not None,
+        can_view_access=may_view_access(principal, acl_rows),
         can_change_status=(
             status_permission is not None
-            and _has_resource_permission(
+            and has_permission(
                 principal, acl_rows, status_permission)
         ),
-        can_transfer=_has_resource_permission(
+        can_transfer=has_permission(
             principal, acl_rows, Permission.TRANSFER),
         can_delete=may_delete,
         can_delete_files=may_delete_files,
@@ -99,80 +81,51 @@ def resource_capabilities(session, principal: Principal, mfid: str, *,
 
 def require_permission(session, principal: Principal, mfid: str,
                        permission: Permission,
-                       acl_rows: Optional[Sequence[tuple[int, Role]]] = None) -> Optional[Role]:
-    """Raise 403 unless `principal` may perform `permission` on `mfid`.
-
-    Returns the effective ACL role, so a caller needing to branch further does
-    not recompute it. None means access came from a platform role rather than
-    an ACL entry.
-
-    """
+                       acl_rows: Optional[Sequence[tuple[int, Role]]] = None) -> None:
+    """Raise 403 unless `principal` may perform `permission` on `mfid`."""
     if acl_rows is None:
         acl_rows = fetch_acl_rows(session, mfid)
-    if not _has_resource_permission(principal, acl_rows, permission):
+    if not has_permission(principal, acl_rows, permission):
         raise HTTPException(status_code=403, detail="Access denied")
-    if principal.is_platform_admin:
-        return None
-    return effective_role(principal, acl_rows)
 
 
 GRANTABLE_ROLES = (Role.VIEWER, Role.CONTRIBUTOR, Role.EDITOR, Role.ADMIN)
 
 
-def entry_capabilities(principal: Principal, actor: Optional[Role], current: Optional[Role], *,
-                       floor: Role, is_self: bool = False, fixed: bool = False,
+def entry_capabilities(actor: Optional[Role], current: Optional[Role], *,
+                       is_self: bool = False, fixed: bool = False,
                        roles: Sequence[Role] = GRANTABLE_ROLES) -> dict:
-    """The capabilities object for one member or grant, decided by the same rule as require_grant."""
+    """The capabilities object for one member or grant, decided by the same rule as require_grant.
+    `actor` is the caller's access_role on the record."""
 
     if fixed or current is Role.OWNER:
         return {"can_remove": False, "can_change_role": False, "assignable_roles": []}
-    if principal.is_platform_admin:
-        assignable = list(roles)
-        may_remove = True
-    elif principal.is_service_account:
-        assignable, may_remove = [], False
-    else:
-        assignable = [role for role in roles if can_grant(actor, role, current, floor=floor)]
-        may_remove = can_grant(actor, current or Role.VIEWER, current, floor=floor)
+    assignable = [role for role in roles if can_grant(actor, role, current)]
     return {
-        "can_remove": may_remove or is_self,
+        "can_remove": is_self or can_grant(actor, current or Role.VIEWER, current),
         "can_change_role": any(role != current for role in assignable),
         "assignable_roles": [role.db_value for role in assignable],
     }
 
 
-def require_grant(session, principal: Principal, mfid: str, target: Role,
-                  current: Optional[Role] = None, floor: Role = Role.ADMIN,
-                  allow_peer: bool = True) -> None:
+def require_grant(session, principal: Principal, mfid: str, target: Role, *, current: Optional[Role],
+                  floor: Role = Role.ADMIN, allow_peer: bool = True) -> None:
     """Raise 403 unless `principal` may set a grant on `mfid` to `target`.
 
-    The cap binds on both ends. `floor` controls the minimum role that may
-    manage grants, while `allow_peer` controls whether equal roles are within
-    that authority.
+    The cap binds on both ends: `current` is the role the entry holds now, None for a new one.
+    `floor` controls the minimum role that may manage grants, while `allow_peer` controls whether
+    equal roles are within that authority.
     """
 
-    if principal.is_platform_admin:
-        return
-    if principal.is_service_account:
-        raise HTTPException(status_code=403, detail="Access denied")
-
-    actor = effective_role(principal, fetch_acl_rows(session, mfid))
-    if not can_grant(
-        actor,
-        target,
-        current,
-        floor=floor,
-        allow_peer=allow_peer,
-    ):
+    actor = access_role(principal, fetch_acl_rows(session, mfid))
+    if not can_grant(actor, target, current, floor=floor, allow_peer=allow_peer):
         raise HTTPException(
             status_code=403,
             detail=(f"You hold {actor.name.lower() if actor else 'no role'} here "
                     f"and cannot grant {target.name.lower()}"))
 
 
-def permission_filter(principal: Principal, resource_model,
-                      permission: Permission = Permission.READ,
-                      resource_id_column=None):
+def permission_filter(principal: Principal, resource_model, permission: Permission, resource_id_column=None):
     """SQL filter restricting a list query to resources the caller may reach.
 
     Relies on min(a,b) >= r being equivalent to a >= r and b >= r: the standing
@@ -240,8 +193,7 @@ def member_affiliation_filter(principal: Principal, resource_model):
     """Resources the caller reaches through one of their own grants, not only because they are public
     or through instrument membership."""
     group_ids = [m.id for m in principal.groups
-                 if m.group_name != PUBLIC_GROUP_NAME and m.group_type != AccessGroupType.INSTRUMENT_MEMBER.value
-                 and m.role >= Role.VIEWER]
+                 if m.group_name != PUBLIC_GROUP_NAME and m.group_type != AccessGroupType.INSTRUMENT_MEMBER.value]
     return _group_grant_filter(group_ids, resource_model)
 
 
@@ -293,7 +245,7 @@ def project_member_filter(user_id: str, project_model, roles: Optional[Iterable[
         UserAccessGroupLink.user_id == User.id,
         User.unique_id == user_id,
     ]
-    if roles:
+    if roles is not None:
         conditions.append(UserAccessGroupLink.role.in_([Role.from_db(r).db_value for r in roles]))
     return (
         exists()
@@ -307,29 +259,26 @@ def project_owner_affiliation_filter(principal: Principal, project_model):
     return project_member_filter(principal.user_id, project_model, roles=(Role.OWNER,))
 
 
-def access_group_permission_filter(accessgroup_id: int, resource_model,
-                                   permission: Permission = Permission.READ):
-    from sqlalchemy import exists
-    from app.tables import ResourceACL
+def _project_access_filter(session, caller: Principal, project, resource_model):
+    """Records shared with `project`, for a caller who may see what the project has access to."""
+    from app.tables import AccessGroup
 
-    threshold = THRESHOLDS[permission]
-    allowed = [role.db_value for role in Role if role >= threshold]
-    return (
-        exists()
-        .where(
-            ResourceACL.mfid == resource_model.unique_id,
-            ResourceACL.accessgroup_id == accessgroup_id,
-            ResourceACL.permission.in_(allowed),
+    if not has_project_permission(caller, project.unique_id, Permission.READ):
+        raise HTTPException(status_code=403, detail="Not authorized to inspect project access")
+    group_id = session.exec(
+        select(AccessGroup.id).where(
+            AccessGroup.group_name == project.unique_id,
+            AccessGroup.group_type == AccessGroupType.PROJECT.value,
         )
-        .select_from(ResourceACL)
-        .correlate(resource_model)
-    )
+    ).one_or_none()
+    if group_id is None:
+        raise HTTPException(status_code=409, detail=f"Project '{project.project_id}' has no project access group")
+    return _group_grant_filter([group_id], resource_model)
 
 
 def project_scope_filter(session, caller: Principal, resource_model,
                          project_mfid: str, project_scope: str):
-    from app.tables import AccessGroup, Project
-    from app.auth.permissions import AccessGroupType
+    from app.tables import Project
 
     if project_scope == "assigned":
         return resource_model.project_mfid == project_mfid
@@ -339,25 +288,8 @@ def project_scope_filter(session, caller: Principal, resource_model,
     ).one_or_none()
     if project is None:
         raise HTTPException(status_code=404, detail=f"Project '{project_mfid}' not found")
-    if (
-        not has_global_permission(caller, Permission.READ)
-        and caller.role_in(project.unique_id) is None
-    ):
-        raise HTTPException(status_code=403, detail="Not authorized to inspect project access")
 
-    group = session.exec(
-        select(AccessGroup).where(
-            AccessGroup.group_name == project.unique_id,
-            AccessGroup.group_type == AccessGroupType.PROJECT.value,
-        )
-    ).one_or_none()
-    if group is None:
-        raise HTTPException(
-            status_code=409,
-            detail=f"Project '{project.project_id}' has no project access group",
-        )
-
-    project_access = access_group_permission_filter(group.id, resource_model)
+    project_access = _project_access_filter(session, caller, project, resource_model)
     if project_scope == "shared":
         return and_(
             project_access,
@@ -366,9 +298,9 @@ def project_scope_filter(session, caller: Principal, resource_model,
     return project_access
 
 
-def require_platform_admin(principal: Principal) -> None:
-    """Raise 403 unless the caller has platform-wide administrator authority."""
-    if principal.is_platform_admin:
+def require_platform_permission(principal: Principal, permission: PlatformPermission) -> None:
+    """Raise 403 unless the caller's platform role allows `permission`."""
+    if principal.may(permission):
         return
     raise HTTPException(status_code=403, detail="Not authorized")
 
@@ -392,12 +324,29 @@ def require_recent_authentication(principal: Principal) -> None:
     )
 
 
+def is_platform_admin(user) -> bool:
+    """Whether `user`, a User row, holds the administrator role, in whatever mode they act."""
+    return user.platform_role == PlatformRole.ADMIN.value
+
+
+def is_last_active_admin(session, user) -> bool:
+    """Whether no active human administrator other than `user` remains. Locks every one of their rows,
+    so two administrators removing each other cannot both succeed."""
+    active_admins = session.exec(
+        select(User.id)
+        .where(User.platform_role == PlatformRole.ADMIN.value, User.is_service_account == False, User.disabled_at == None)  # noqa: E711, E712
+        .order_by(User.id)
+        .with_for_update()
+    ).all()
+    return not any(admin_id != user.id for admin_id in active_admins)
+
+
 def require_human_admin_safeguard(principal: Principal, target, *, makes_admin: bool = False) -> None:
     """Changes to a human administrator, or that make someone one, need a person at a browser: an
     API key is refused, even the administrator's own, and a session needs a recent sign-in."""
     if target is None or target.is_service_account:
         return
-    if target.platform_role != PlatformRole.ADMIN.value and not makes_admin:
+    if not is_platform_admin(target) and not makes_admin:
         return
     require_recent_session(principal, "Changing a human administrator needs a browser sign-in, not an API key")
 
@@ -416,16 +365,23 @@ def require_credential_change(principal: Principal, *, target) -> None:
     if principal.is_user(target):
         require_recent_session(principal, "Changing how you sign in needs a browser session with a recent sign-in, not an API key")
         return
-    require_platform_admin(principal)
+    require_platform_permission(principal, PlatformPermission.UPDATE_USER_SIGN_IN)
     require_recent_authentication(principal)
     require_human_admin_safeguard(principal, target)
 
 
-def require_self_or_platform_admin(principal: Principal, user) -> None:
-    """Raise 403 unless the caller is `user`, a User row or None, or a platform admin."""
+def require_self_or_permission(principal: Principal, user, permission: PlatformPermission) -> None:
+    """Raise 403 unless the caller is `user`, a User row or None, or their platform role allows `permission`."""
     if principal.is_user(user):
         return
-    require_platform_admin(principal)
+    require_platform_permission(principal, permission)
+
+
+def require_access_reader(caller: Principal, user) -> None:
+    """Raise 403 unless the caller may list what `user`, a User row or None, has access to: themselves,
+    anyone who reads every record, or who may read accounts."""
+    if not has_global_permission(caller, Permission.READ):
+        require_self_or_permission(caller, user, PlatformPermission.READ_USER)
 
 
 def caller_row(session, principal: Principal, *, for_update: bool = False):
@@ -467,11 +423,10 @@ def resolve_access_principal(
     from app.services.users import resolve_user_by_identifier
 
     user = resolve_user_by_identifier(session, user_ref)
-    if not (
-        allow_global_contributor
-        and has_global_permission(caller, Permission.READ)
-    ):
-        require_self_or_platform_admin(caller, user)
+    if allow_global_contributor:
+        require_access_reader(caller, user)
+    else:
+        require_self_or_permission(caller, user, PlatformPermission.READ_USER)
     if caller.is_user(user):
         return caller
     return load_principal(session, user.id)
@@ -481,8 +436,6 @@ def access_selector_filter(session, caller: Principal, resource_model,
                            user_refs: Optional[Sequence[str]] = None,
                            project_refs: Optional[Sequence[str]] = None,
                            max_selectors: int = 10):
-    from app.tables import AccessGroup
-    from app.auth.permissions import AccessGroupType
     from app.services.resources.projects import resolve_project_reference
 
     requested_users = list(user_refs or ())
@@ -493,7 +446,7 @@ def access_selector_filter(session, caller: Principal, resource_model,
             detail=f"At most {max_selectors} access selectors may be provided",
         )
 
-    filters = [permission_filter(caller, resource_model)]
+    filters = [permission_filter(caller, resource_model, Permission.READ)]
     seen = set()
 
     for user_ref in requested_users:
@@ -507,32 +460,16 @@ def access_selector_filter(session, caller: Principal, resource_model,
         if key in seen:
             continue
         seen.add(key)
-        filters.append(permission_filter(principal, resource_model))
+        filters.append(permission_filter(principal, resource_model, Permission.READ))
 
     for project_ref in requested_projects:
         project = resolve_project_reference(project_ref, session)
         if project is None:
             raise HTTPException(status_code=404, detail=f"Project '{project_ref}' not found")
-        if (
-            not has_global_permission(caller, Permission.READ)
-            and caller.role_in(project.unique_id) is None
-        ):
-            raise HTTPException(status_code=403, detail="Not authorized to inspect project access")
         key = ("project", project.unique_id)
         if key in seen:
             continue
         seen.add(key)
-        group = session.exec(
-            select(AccessGroup).where(
-                AccessGroup.group_name == project.unique_id,
-                AccessGroup.group_type == AccessGroupType.PROJECT.value,
-            )
-        ).one_or_none()
-        if group is None:
-            raise HTTPException(
-                status_code=409,
-                detail=f"Project '{project.project_id}' has no project access group",
-            )
-        filters.append(access_group_permission_filter(group.id, resource_model))
+        filters.append(_project_access_filter(session, caller, project, resource_model))
 
     return and_(*filters)

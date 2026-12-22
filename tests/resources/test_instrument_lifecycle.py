@@ -417,8 +417,9 @@ class TestProjectMfidOnDataset:
             session.refresh(ag)
             session.add(UserAccessGroupLink(user_id=user.id, accessgroup_id=ag.id, role="contributor"))
             session.commit()
+            membership = (proj.unique_id, ag.id, Role.CONTRIBUTOR)
 
-        auth_as("0000-0015", groups=[])
+        auth_as("0000-0015", groups=[membership])
         resp = client.post("/datasets", json={"dataset_name": "d10", "project_id": "proj_mfid_1"})
         assert resp.status_code == 200, resp.text
         assert resp.json()["project_id"] == "proj_mfid_1"
@@ -452,8 +453,9 @@ class TestProjectMfidOnDataset:
                 role="contributor",
             ))
             session.commit()
+            membership = (project_mfid, group.id, Role.CONTRIBUTOR)
 
-        auth_as("0000-0015b", groups=[])
+        auth_as("0000-0015b", groups=[membership])
         resp = client.post("/datasets", json={
             "dataset_name": "d10-mf-only",
             "project_mfid": project_mfid,

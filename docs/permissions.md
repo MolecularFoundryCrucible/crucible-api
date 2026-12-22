@@ -2,7 +2,7 @@
 
 Every dataset, sample, project and instrument is a record with an MFID. A record carries a list of grants, each stating that an access group holds a role on that record. Users and service accounts are members of access groups, with a role in each group. A caller's access to a record derives only from the caller's groups: for each group that holds a grant, the caller receives the lower of the caller's role in the group and the group's role on the record, and the highest result across all groups is the effective role. There are no deny rules, so adding a grant never reduces any caller's access.
 
-The pure model is in `app/auth/permissions.py` (`Role`, `Permission`, `Principal`, `effective_role`, `can_grant`). Resolving the caller is in `app/auth/authentication.py` (`authorize_user`, `load_principal`); the database layer of the checks is in `app/auth/authorization.py` (`require_permission`, `require_grant`, `permission_filter`).
+Every role and what it allows is declared in `app/auth/catalog.py`. The pure model is in `app/auth/permissions.py` (`Principal`, `access_role`, `can_grant`). Resolving the caller is in `app/auth/authentication.py` (`authorize_user`, `load_principal`); the database layer of the checks is in `app/auth/authorization.py` (`require_permission`, `require_grant`, `permission_filter`).
 
 ## Roles
 
@@ -48,7 +48,22 @@ effective role = MAX over your groups that hold a grant on the record of
 
 `require_permission` applies this rule to one record and returns 403 when the role is insufficient. `permission_filter` applies the same rule to list queries: it selects the caller's groups whose role reaches the threshold and matches a grant at or above the threshold for one of them.
 
-Two mechanisms are outside the formula: platform roles and the service-account ceiling, both described below.
+Two mechanisms are outside the formula: platform roles and the service-account ceiling, both described below. `access_role` adds them, and every decision on a record uses its result:
+
+```
+access role = the higher of  effective role (at most contributor for a service account)
+                             the role the caller's platform role gives on every record
+```
+
+| Question | Function |
+|---|---|
+| May the caller do this to this record? | `require_permission`, or `has_permission` for a yes or no |
+| Which records may the caller do this to? | `permission_filter` in the query |
+| May the caller do this in this project, from membership? | `has_project_permission` |
+| May the caller give this role? | `require_grant`, or `entry_capabilities` for a response |
+| May the caller see who has access? | `may_view_access` |
+| What role does the caller hold, for display? | `record_role`: real grants only, without public access or a platform role |
+| May the caller do this to every record? | `has_global_permission`, only where no single record is involved |
 
 ## Grants on record creation
 
@@ -88,7 +103,7 @@ Any authenticated caller can read a project's basic details. Scientific metadata
 
 ### The project lead
 
-The lead is the member holding `owner` in the project group. Authorization reads that membership (`is_project_owner`). `Project.lead_user_id` is a display copy written only at creation and by ownership transfer; `PATCH /projects/{project_ref}` rejects lead fields. A group has at most one `owner` (unique index `one_owner_per_group`), so co-leads hold `admin`. A record has at most one `owner` grant (`one_owner_acl_per_resource`).
+The lead is the member holding `owner` in the project group. Authorization reads that membership. `Project.lead_user_id` is a display copy written only at creation and by ownership transfer; `PATCH /projects/{project_ref}` rejects lead fields. A group has at most one `owner` (unique index `one_owner_per_group`), so co-leads hold `admin`. A record has at most one `owner` grant (`one_owner_acl_per_resource`).
 
 ### Project identity: MFID and `project_id`
 
@@ -101,9 +116,21 @@ A project has two identifiers. The MFID (`unique_id`) is immutable and is used f
 - A service account without platform role `admin` is capped at `contributor` on every record, regardless of its grants or group roles. It cannot edit, delete, manage grants, transfer ownership, or hold a project role above `contributor`. Like any account, it can register an instrument.
 - Granting a service account administrator rights (`PATCH /service_accounts/{service_account_ref}`) requires a human administrator in a recently authenticated browser session, never an API key. The change is recorded in the sign-in history as `role_changed`.
 
+## Platform roles
+
+`User.platform_role` is a property of the account, not a group, and is never written as grants. `PLATFORM_ROLES` in `app/auth/catalog.py` gives what each role allows:
+
+| Platform role | Role on every record | Also allows |
+|---|---|---|
+| `none` | none | Create projects and register instruments |
+| `contributor` | `contributor` | The same, and create datasets and samples owned by someone else |
+| `support` | none | The same as `none`, and see workers and their deployments |
+| `admin` | `owner` | Everything, in elevated mode |
+
+Routes ask for a `PlatformPermission` with `require_platform_permission` or `Principal.may` and never test the caller's role by name, so changing what a role allows is one edit in the catalog. A role on every record is not membership: it does not count toward the `role` field, member lists or affiliation filters.
+
 ## Platform administrators and elevated mode
 
-- `User.platform_role` is `none`, `contributor`, `support` or `admin`. It is a property of the user, not a group, and is never written as grants. `admin` passes every check; `contributor` passes `read` and `create` checks everywhere; `support` is reserved and grants nothing.
 - The `Crucible-Privilege-Mode` header determines whether an administrator's bypass applies to a request. With `normal` the administrator is treated as an ordinary caller with only their own groups. `elevated` is accepted only from a human administrator; any other caller receives 403.
 - Without the header, an administrator's API key acts elevated and a browser session acts normal.
 - Details, response headers and audit logging are described in [explicit privilege mode](explicit_privilege_mode.md).
@@ -149,7 +176,7 @@ A move or transfer revokes nothing other than the one grant it replaces. Explici
 
 - Groups are named by MFID, never by user-entered text. A slug or display name used as a group name could collide with `public`, a user's identifier or another group and silently merge them. For the same reason, `project_id` and `instrument_name` can be renamed freely.
 - An identity group is resolved through its single `owner` membership (`identity_group_of`), not by its name.
-- A platform administrator is not a member of any group by default. The bypass is never an effective role: `require_permission` returns no role for it, the `role` field in responses stays empty, and in normal mode the administrator sees only what their own groups grant. Membership of a group named `admin` grants nothing.
+- A platform administrator is not a member of any group by default. The bypass is never an effective role: the `role` field in responses stays empty, and in normal mode the administrator sees only what their own groups grant. Membership of a group named `admin` grants nothing.
 - Owners editing their own records is a consequence of the maximum in the formula, not a special case. An ownership shortcut would diverge from it.
 - A record that exists but that the caller cannot read returns 403 on direct reads of datasets and samples. Lists, searches, links and graphs omit it without an error, and a few nested lookups (thumbnails, linking by MFID) return 404 "not found or access denied".
 - The project's grant on its records is `admin`, so project admins can share project data outside the project and delete files.

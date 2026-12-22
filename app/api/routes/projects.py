@@ -15,9 +15,9 @@ from app.services.resources.settings import settings_response, update_settings
 from app.services.resources.pagination import (
     ResourcePaginationSpec, execute_resource_page, person_sort, prepare_resource_pagination)
 from app.auth.authentication import authorize_user, load_principal
-from app.auth.authorization import caller_row, access_selector_filter, project_member_filter, project_owner_affiliation_filter, require_grant, require_permission, resolve_access_principal
+from app.auth.authorization import caller_row, access_selector_filter, is_platform_admin, project_member_filter, project_owner_affiliation_filter, require_grant, require_permission, require_platform_permission, resolve_access_principal
 from app.auth.permissions import (
-    AccessGroupType, Permission, PlatformRole, Principal, Role, has_global_permission)
+    AccessGroupType, Permission, PlatformPermission, Principal, Role, has_global_permission, has_project_permission)
 from app.utils.search_utils import NAME_SEARCHES, name_search
 from app.services.resources.rows import record_resource, touch_resource_modification_time
 from app.services.resources.pending_deletion import deletion_filter_for
@@ -81,7 +81,7 @@ def _project_predicates(session, principal, params: ProjectFilterQuery, exclude:
     if params.mfid is not None:
         predicates.append(Project.unique_id.in_(params.mfid))
     if params.member_ref:
-        roles = [Role.from_db(r.value) for r in params.member_role or ()]
+        roles = [Role.from_db(r.value) for r in params.member_role or ()] or None
         for member_id in _resolve_member_selectors(session, principal, params.member_ref):
             predicates.append(project_member_filter(member_id, Project, roles=roles))
     if params.affiliation:
@@ -114,7 +114,7 @@ def _project_predicates(session, principal, params: ProjectFilterQuery, exclude:
 def _validate_service_account_project_role(user: User, role: Role) -> None:
     if (
         user.is_service_account
-        and user.platform_role != PlatformRole.ADMIN.value
+        and not is_platform_admin(user)
         and role > Role.CONTRIBUTOR
     ):
         raise HTTPException(
@@ -136,6 +136,7 @@ def create_project(auth_res: Annotated[Principal, Depends(authorize_user)], P: P
     creates has `proposal_sync` on.
     Returns 409 if a project with the given project_id already exists.
     """
+    require_platform_permission(auth_res, PlatformPermission.CREATE_PROJECT)
     named_lead_fields = [P.project_lead, P.project_lead_orcid, P.project_lead_email, P.project_lead_username]
     if not any(named_lead_fields):
         raise HTTPException(status_code=400, detail="owner_ref must be provided.")
@@ -147,7 +148,7 @@ def create_project(auth_res: Annotated[Principal, Depends(authorize_user)], P: P
         if existing is not None:
             raise HTTPException(status_code=409, detail=f"Project '{P.project_id}' already exists. Use PATCH to update it.")
 
-        if not auth_res.is_platform_admin and project_id_is_reserved(P.project_id):
+        if not auth_res.may(PlatformPermission.USE_RESERVED_NAME) and project_id_is_reserved(P.project_id):
             raise HTTPException(status_code=403, detail=RESERVED_PROJECT_ID)
 
         # The project does not exist, so any access group already holding this
@@ -160,7 +161,7 @@ def create_project(auth_res: Annotated[Principal, Depends(authorize_user)], P: P
             project_lead = resolve_user(session, orcid=P.project_lead_orcid, email=P.project_lead_email, username=P.project_lead_username)
         if project_lead.is_service_account:
             raise HTTPException(status_code=422, detail="A service account cannot lead a project")
-        if not auth_res.is_platform_admin and not auth_res.is_user(project_lead):
+        if not auth_res.may(PlatformPermission.CREATE_PROJECT_FOR_OTHERS) and not auth_res.is_user(project_lead):
             raise HTTPException(status_code=403, detail={"code": "lead_must_be_caller", "message": "Only an administrator can create a project led by someone else"})
 
         prop = Project(
@@ -170,7 +171,7 @@ def create_project(auth_res: Annotated[Principal, Depends(authorize_user)], P: P
             title=P.title,
             lead_user_id=project_lead.id,
             project_lead_email=project_lead.email,
-            proposal_sync=auth_res.is_platform_admin,
+            proposal_sync=auth_res.may(PlatformPermission.UPDATE_PROPOSAL_SYNC),
         )
         session.add(prop)
 
@@ -188,7 +189,7 @@ def create_project(auth_res: Annotated[Principal, Depends(authorize_user)], P: P
         session.commit()
         session.refresh(prop)
         capability_principal = (
-            auth_res if auth_res.is_platform_admin
+            auth_res if has_global_permission(auth_res, Permission.TRANSFER)
             else load_principal(session, auth_res.internal_user_id)
         )
         return ProjectRead(
@@ -280,7 +281,7 @@ def list_projects(
         items = []
         for proj, resource in rows:
             caller_role = auth_res.role_in(proj.unique_id)
-            may_see_private_fields = has_global_permission(auth_res, Permission.READ) or caller_role is not None
+            may_see_private_fields = has_project_permission(auth_res, proj.unique_id, Permission.READ)
             lead_user = leads.get(proj.lead_user_id)
             lead = UserPublicRead.model_validate(lead_user) if lead_user else None
             members = _get_project_users(proj, session, auth_res) if include_members and may_see_private_fields else None
@@ -419,11 +420,11 @@ def update_project(project_ref: ProjectRef, auth_res: Annotated[Principal, Depen
         require_permission(session, auth_res, project.unique_id, Permission.EDIT)
 
         update_data = project_update.model_dump(exclude_unset=True)
-        if "proposal_sync" in update_data and not auth_res.is_platform_admin:
+        if "proposal_sync" in update_data and not auth_res.may(PlatformPermission.UPDATE_PROPOSAL_SYNC):
             raise HTTPException(status_code=403, detail="Only an administrator can change proposal_sync")
 
         if update_data.get("project_id") and update_data["project_id"] != project.project_id:
-            if not auth_res.is_platform_admin:
+            if not auth_res.may(PlatformPermission.USE_RESERVED_NAME):
                 if project_id_is_reserved(update_data["project_id"]) or project_id_is_reserved(project.project_id):
                     raise HTTPException(status_code=403, detail=RESERVED_PROJECT_ID)
                 update_data["proposal_sync"] = False
@@ -537,12 +538,7 @@ def add_users_to_project(
                     ),
                 )
 
-        require_grant(
-            session,
-            auth_res,
-            proj.unique_id,
-            internal_role,
-        )
+        require_grant(session, auth_res, proj.unique_id, internal_role, current=None)
 
         sql_add_user_to_project(user, proj.project_id, session, role=internal_role, actor=caller_row(session, auth_res))
         session.commit()
@@ -600,13 +596,7 @@ def set_project_user_role(
             raise HTTPException(
                 status_code=409,
                 detail="Cannot change the owner's standing this way; use POST /resources/{mfid}/transfer_ownership")
-        require_grant(
-            session,
-            auth_res,
-            proj.unique_id,
-            internal_role,
-            current=current,
-        )
+        require_grant(session, auth_res, proj.unique_id, internal_role, current=current)
 
         link.role = internal_role.db_value
         session.add(link)

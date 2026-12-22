@@ -69,10 +69,9 @@ from app.services.thumbnails import InvalidThumbnailImage, ThumbnailTooLarge, no
 from app.auth.authentication import authorize_user
 from app.auth.authorization import permission_filter, project_scope_filter, require_permission, resource_affiliation_filter
 from app.auth.permissions import (
-    AccessGroupType, Permission, Principal, Role, has_global_permission)
+    AccessGroupType, Permission, PlatformPermission, Principal, Role, has_project_permission)
 from app.services.resources.projects import (
     project_not_found,
-    project_standing_by_mfid,
     resolve_project_filter_mfid,
     resolve_project_identifiers,
     resolve_project_mfids_to_references,
@@ -161,17 +160,14 @@ def create_dataset(auth_res: Annotated[Principal, Depends(authorize_user)],
         if project is None and (requested_project_id is not None or requested_project_mfid is not None):
             raise project_not_found(requested_project_id, requested_project_mfid)
 
-        if not has_global_permission(auth_res, Permission.CREATE):
-            if not auth_res.is_user(owner_user):
-                raise HTTPException(
-                    status_code=403,
-                    detail="Only platform contributors and administrators may create a dataset on behalf of another user")
-            if project is not None:
-                standing = project_standing_by_mfid(auth_res.internal_user_id, project.unique_id, session)
-                if standing is None or standing < Role.CONTRIBUTOR:
-                    raise HTTPException(
-                        status_code=403,
-                        detail=f"Caller '{user_unique_id}' must be contributor or above in project '{project.project_id}' to create there")
+        if not auth_res.is_user(owner_user) and not auth_res.may(PlatformPermission.CREATE_RECORD_FOR_OTHERS):
+            raise HTTPException(
+                status_code=403,
+                detail="Only platform contributors and administrators may create a dataset on behalf of another user")
+        if project is not None and not has_project_permission(auth_res, project.unique_id, Permission.CREATE):
+            raise HTTPException(
+                status_code=403,
+                detail=f"Caller '{user_unique_id}' must be contributor or above in project '{project.project_id}' to create there")
 
         if project is not None:
             assert_parent_accepts_assignment(session, project.unique_id)
@@ -688,7 +684,7 @@ def _dataset_base_query(principal):
     """Auth-scoped, deletion-filtered base query for datasets. Caller adds
     ordering and pagination. Joins Project/Instrument directly so callers get
     live project and instrument references alongside each row."""
-    auth_filter = permission_filter(principal, Dataset)
+    auth_filter = permission_filter(principal, Dataset, Permission.READ)
     deletion_filter = deletion_filter_for(Dataset)
     return (
         select(Dataset, Resource.creation_time, Resource.modification_time, public_grant_exists(Dataset.unique_id),
@@ -902,7 +898,7 @@ def list_parent_datasets(child_dataset_id: ChildDatasetMfid, auth_res: Annotated
             raise HTTPException(status_code=404, detail="Child dataset not found")
         require_permission(session, auth_res, child_dataset_id, Permission.READ)
 
-        auth_filter = permission_filter(auth_res, Dataset)
+        auth_filter = permission_filter(auth_res, Dataset, Permission.READ)
 
         deletion_filter = deletion_filter_for(Dataset)
         query = (
@@ -937,7 +933,7 @@ def list_child_datasets(parent_dataset_id: ParentDatasetMfid, auth_res: Annotate
             raise HTTPException(status_code=404, detail="Parent dataset not found")
         require_permission(session, auth_res, parent_dataset_id, Permission.READ)
 
-        auth_filter = permission_filter(auth_res, Dataset)
+        auth_filter = permission_filter(auth_res, Dataset, Permission.READ)
 
         deletion_filter = deletion_filter_for(Dataset)
         query = (

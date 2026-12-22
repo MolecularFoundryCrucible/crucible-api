@@ -31,6 +31,7 @@
 
 ### Fixed
 
+- Reviewing a deletion request and deleting the same record directly can no longer deadlock.
 - `can_request_deletion` is true for admins of an empty project or instrument.
 - `can_remove` is true on a project's public access entry for callers who can remove it.
 - `GET /users/{user_ref}/datasets/{dataset_mfid}` reports a platform contributor's own grant when it is higher than `contributor`.

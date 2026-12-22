@@ -43,9 +43,9 @@ Deletion applies to datasets, samples, projects and instruments; any other resou
 
 Requests for projects and instruments, and their review responses, carry a `preview` object (see [Direct deletion](#direct-deletion)).
 
-Approval deletes the record and writes the audit row in one transaction. For a project or instrument, the row is locked and the emptiness check repeated inside that transaction, so a dataset or sample assigned after the request still blocks approval with 409. Rejection is always allowed and returns the record to normal reads. Reviewing a rejected or withdrawn request, or approving an approved one, returns 409.
+Approval deletes the record and writes the audit row in one transaction. For a project or instrument, the row is locked and the emptiness check repeated inside that transaction, so a dataset or sample assigned after the request still blocks approval with 409. Rejection is always allowed and returns the record to normal reads. Reviewing a rejected or withdrawn request returns 409. An approved request is deleted with its record, so it returns 404; the [audit](#audit-and-identifier-reuse) keeps its details.
 
-The requester can withdraw a `pending` request, also after losing access to the record. Its status becomes `withdrawn`, `review_time` records when, and the record returns to normal reads. Anyone else gets 403 `withdraw_not_allowed`, and a request that is no longer pending returns 409 `deletion_request_closed`. `capabilities.can_review` and `capabilities.can_withdraw` say what the caller may do with a request.
+The requester can withdraw a `pending` request, also after losing access to the record. Its status becomes `withdrawn`, `review_time` records when, and the record returns to normal reads. Anyone else gets 403 `withdraw_not_allowed`, and a rejected or already withdrawn request returns 409 `deletion_request_closed`. `capabilities.can_review` and `capabilities.can_withdraw` say what the caller may do with a request.
 
 ## Direct deletion
 

@@ -123,14 +123,14 @@ def test_can_view_access_capability_follows_the_same_rule(db_engine, make, world
     from dataclasses import replace
 
     from app.auth.authentication import load_principal
-    from app.auth.authorization import resource_capabilities
+    from app.services.resources.capabilities import record_capabilities
 
     _publish(db_engine)
     make.grant("ds_1", to=world.grantee)
     stranger = make.person("stranger")
     with Session(db_engine) as session:
         def view(user, **fields):
-            return resource_capabilities(session, replace(load_principal(session, user.id), **fields), "ds_1").can_view_access
+            return record_capabilities(session, replace(load_principal(session, user.id), **fields), "dataset", "ds_1").can_view_access
         assert view(stranger) is False
         assert view(world.grantee) is True
         assert view(stranger, platform_role=PlatformRole.CONTRIBUTOR) is False

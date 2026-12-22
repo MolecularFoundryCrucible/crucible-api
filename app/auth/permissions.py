@@ -114,11 +114,6 @@ class Principal:
         """
         return [m.id for m in self.groups if m.role >= role]
 
-    def real_group_names(self) -> list[str]:
-        """Group names excluding the virtual public group, which is injected into
-        every principal and is not a real membership."""
-        return [m.group_name for m in self.groups if m.group_name != PUBLIC_GROUP_NAME]
-
 
 @dataclass(frozen=True)
 class AuthorizationContext:
@@ -246,30 +241,10 @@ def may_view_access(principal: Principal, acl_rows: Iterable[tuple[int, Role]]) 
     return has_global_permission(principal, Permission.MANAGE_ACL) or record_role(principal, acl_rows) is not None
 
 
-def can_grant(
-    actor_role: Optional[Role],
-    target_role: Role,
-    current_role: Optional[Role] = None,
-    floor: Role = Role.ADMIN,
-    allow_peer: bool = True,
-) -> bool:
-    """Whether `actor_role` may set an entry to `target_role`, replacing
-    `current_role`.
-
-    The cap binds on both ends: an admin can neither mint an owner nor
-    overwrite one. Set `allow_peer` to false for strict hierarchies where a
-    role may manage only roles below itself.
-
-    `floor` is the minimum role that may manage at all.
-    """
-    if actor_role is None:
+def can_grant(actor_role: Optional[Role], target_role: Role, current_role: Optional[Role] = None) -> bool:
+    """Whether `actor_role` may set an entry to `target_role`, replacing `current_role`. Needs the
+    role that manages access, and neither role may be above the actor's own: an admin can neither
+    mint an owner nor overwrite one."""
+    if not _allows(actor_role, Permission.MANAGE_ACL):
         return False
-    if actor_role < floor:
-        return False
-    if target_role > actor_role or (not allow_peer and target_role == actor_role):
-        return False
-    if current_role is not None and (
-        current_role > actor_role or (not allow_peer and current_role == actor_role)
-    ):
-        return False
-    return True
+    return target_role <= actor_role and (current_role is None or current_role <= actor_role)

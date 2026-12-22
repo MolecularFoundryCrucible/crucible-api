@@ -2,13 +2,13 @@ import re
 from typing import Optional
 
 from fastapi import HTTPException
-from sqlalchemy import and_, func
+from sqlalchemy import func
 from sqlmodel import select
 from app.config import get_settings
 from app.tables import AccessGroup, Project, User, UserAccessGroupLink
 from app.models.projects import ProjectReferenceRead
 from app.utils.general import is_valid_mfid
-from app.auth.permissions import AccessGroupType, Role
+from app.auth.permissions import AccessGroupType
 from app.services.resources.rows import touch_resource_modification_time
 from app.services.users import sql_add_user_to_access_group
 
@@ -168,23 +168,6 @@ def sql_add_user_to_project(user: User, proj_id: str, session, role=None, actor:
     touch_resource_modification_time(session, group_name)
 
 
-def is_project_group(group_name: str, session) -> bool:
-    """Whether this group name is an existing project's own access group —
-    named after the project's MFID (Project.unique_id), not its project_id.
-
-    Used to keep the generic /users/{orcid}/access_groups/{group_name} routes
-    from being a side door around /projects/{proj_id}/users/{orcid}, which
-    knows the project's own authorization bar (admin+, capped at your own
-    role) — the generic route only checks platform-admin.
-    """
-    return session.exec(
-        select(AccessGroup).where(
-            AccessGroup.group_name == group_name,
-            AccessGroup.group_type == AccessGroupType.PROJECT.value,
-        )
-    ).first() is not None
-
-
 def is_project_member(user_id: int, proj_id: str, session) -> bool:
     """Whether the user has any standing in the project's own access group."""
     group_name = resolve_project_id_to_mfid(proj_id, session)
@@ -199,53 +182,6 @@ def is_project_member(user_id: int, proj_id: str, session) -> bool:
             UserAccessGroupLink.user_id == user_id,
         )
     ).first() is not None
-
-
-def is_project_owner(user_id: int, proj_id: str, session) -> bool:
-    """Whether the user holds `owner` standing in proj_id's own access group —
-    the real definition of "project lead" (see docs/permissions.md,
-    "The project lead"). `Project.lead_user_id` is a
-    denormalized display pointer kept in sync by transfer_ownership; this is
-    what authorization actually reads.
-
-    Confirms proj_id names a real project first — owner standing in an
-    arbitrarily-named access group (e.g. the caller's own ORCID group, where
-    everyone is always owner) would otherwise trivially pass for a
-    non-project name.
-    """
-    group_name = resolve_project_id_to_mfid(proj_id, session)
-    if group_name is None:
-        return False
-    return session.exec(
-        select(UserAccessGroupLink)
-        .join(AccessGroup, AccessGroup.id == UserAccessGroupLink.accessgroup_id)
-        .where(
-            AccessGroup.group_name == group_name,
-            AccessGroup.group_type == AccessGroupType.PROJECT.value,
-            UserAccessGroupLink.user_id == user_id,
-            UserAccessGroupLink.role == Role.OWNER.db_value,
-        )
-    ).first() is not None
-
-
-def sql_get_projects_for_user(orcid, session, options=None):
-    """Get all projects for a user by ORCID from their project access group standing. Returns None if the user is not found."""
-    user = session.exec(select(User).where(User.unique_id == orcid)).one_or_none()
-    if user is None:
-        return None
-
-    query = (
-        select(Project)
-        .join(AccessGroup, AccessGroup.group_name == Project.unique_id)
-        .join(UserAccessGroupLink, and_(
-            UserAccessGroupLink.accessgroup_id == AccessGroup.id,
-            UserAccessGroupLink.user_id == user.id,
-        ))
-        .where(AccessGroup.group_type == AccessGroupType.PROJECT.value)
-    )
-    if options:
-        query = query.options(*options)
-    return session.exec(query).all()
 
 
 def project_leads(session, projects) -> dict[int, User]:

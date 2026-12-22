@@ -5,7 +5,8 @@ from sqlmodel import Session, select
 
 from app.tables import (
     AccessGroup, Project, Resource, ResourceACL, User, UserAccessGroupLink)
-from app.auth.authorization import fetch_acl_rows, require_permission, resource_capabilities
+from app.auth.authorization import fetch_acl_rows, require_permission
+from app.services.resources.capabilities import record_capabilities
 from app.auth.permissions import GroupMembership, Permission, PlatformRole, Principal, Role
 
 PROJ = "proj_x"
@@ -18,7 +19,7 @@ def session(db_engine):
         s.add(User(first_name="L", last_name="Lead", email="lead@x", unique_id="0-1"))
         s.flush()
         s.add(AccessGroup(id=GID, group_name=PROJ))
-        s.add(Project(project_id=PROJ, organization="LBNL"))
+        s.add(Project(unique_id=PROJ, project_id=PROJ, organization="LBNL"))
         s.commit()
         yield s
 
@@ -60,27 +61,12 @@ class TestAfterMigration:
                 require_permission(
                     None, principal, PROJ, permission, acl_rows=acl_rows)
 
-        capabilities = resource_capabilities(
-            None,
-            principal,
-            PROJ,
-            manage_access_floor=Role.EDITOR,
-            allow_peer_grants=False,
-            status_permission=Permission.EDIT,
-            acl_rows=acl_rows,
-        )
-        expected_max = None
-        if standing >= Role.OWNER:
-            expected_max = "admin"
-        elif standing >= Role.ADMIN:
-            expected_max = "editor"
-        elif standing >= Role.EDITOR:
-            expected_max = "contributor"
+        capabilities = record_capabilities(session, principal, "project", PROJ, acl_rows=acl_rows)
         assert capabilities.can_edit is (standing >= Role.EDITOR)
-        assert capabilities.can_manage_access is (standing >= Role.EDITOR)
+        assert capabilities.can_manage_access is (standing >= Role.ADMIN)
         assert capabilities.can_change_status is (standing >= Role.EDITOR)
         assert capabilities.can_transfer is (standing >= Role.OWNER)
-        assert capabilities.max_grant_role == expected_max
+        assert capabilities.max_grant_role == ("admin" if standing >= Role.ADMIN else None)
 
     def test_non_member_is_denied(self, session):
         migrated(session)
@@ -126,90 +112,11 @@ def test_new_members_get_contributor_not_null(session):
 
 
 class TestGrantCap:
-    """Project membership uses a strict role hierarchy."""
-
-    def _actor(self, session, role):
-        migrated(session)
-        return member(role)
-
-    @pytest.mark.parametrize("actor,target,allowed", [
-        (Role.EDITOR, Role.VIEWER, True),
-        (Role.EDITOR, Role.CONTRIBUTOR, True),
-        (Role.EDITOR, Role.EDITOR, False),
-        (Role.EDITOR, Role.ADMIN, False),
-        (Role.ADMIN, Role.EDITOR, True),
-        (Role.ADMIN, Role.ADMIN, False),
-        (Role.ADMIN, Role.OWNER, False),
-        (Role.OWNER, Role.ADMIN, True),
-        (Role.OWNER, Role.OWNER, False),
-    ])
-    def test_may_only_grant_below_own_role(self, session, actor, target, allowed):
-        from app.auth.authorization import require_grant
-        p = self._actor(session, actor)
-        if allowed:
-            require_grant(
-                session,
-                p,
-                PROJ,
-                target,
-                current=None,
-                floor=Role.EDITOR,
-                allow_peer=False,
-            )
-        else:
-            with pytest.raises(HTTPException) as exc:
-                require_grant(
-                    session,
-                    p,
-                    PROJ,
-                    target,
-                    current=None,
-                    floor=Role.EDITOR,
-                    allow_peer=False,
-                )
-            assert exc.value.status_code == 403
-
     def test_admin_cannot_demote_the_owner(self, session):
-        """The reason the cap binds on the current role too."""
         from app.auth.authorization import require_grant
-        p = self._actor(session, Role.ADMIN)
+        migrated(session)
         with pytest.raises(HTTPException):
-            require_grant(
-                session,
-                p,
-                PROJ,
-                Role.VIEWER,
-                current=Role.OWNER,
-                floor=Role.EDITOR,
-                allow_peer=False,
-            )
-
-    def test_editor_cannot_demote_an_editor(self, session):
-        from app.auth.authorization import require_grant
-        p = self._actor(session, Role.EDITOR)
-        with pytest.raises(HTTPException):
-            require_grant(
-                session,
-                p,
-                PROJ,
-                Role.CONTRIBUTOR,
-                current=Role.EDITOR,
-                floor=Role.EDITOR,
-                allow_peer=False,
-            )
-
-    def test_owner_may_demote_an_admin(self, session):
-        from app.auth.authorization import require_grant
-        p = self._actor(session, Role.OWNER)
-        require_grant(
-            session,
-            p,
-            PROJ,
-            Role.VIEWER,
-            current=Role.ADMIN,
-            floor=Role.EDITOR,
-            allow_peer=False,
-        )
+            require_grant(session, member(Role.ADMIN), PROJ, Role.VIEWER, current=Role.OWNER)
 
     def test_platform_admin_bypasses_the_cap(self, session):
         from app.auth.authorization import require_grant

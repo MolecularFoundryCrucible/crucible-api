@@ -1,6 +1,6 @@
 # Permissions
 
-Every dataset, sample, project and instrument is a record with an MFID. A record carries a list of grants, each stating that an access group holds a role on that record. Users and service accounts are members of access groups, with a role in each group. A caller's access to a record derives only from the caller's groups: for each group that holds a grant, the caller receives the lower of the caller's role in the group and the group's role on the record, and the highest result across all groups is the effective role. There are no deny rules, so adding a grant never reduces any caller's access.
+Every dataset, sample, project and instrument is a record with an MFID. A record carries a list of grants, each stating that an access group holds a role on that record. Users and service accounts are members of access groups, with a role in each group. A caller's access to a record derives only from the caller's groups: for each group that holds a grant, the caller receives the lower of the caller's role in the group and the group's role on the record, and the highest result across all groups is the effective role. There are no deny rules, so adding a grant never reduces any caller's access. A dataset or sample also inherits access from its project: each project member has their project role on it, up to `admin`, as if the project held an `admin` grant on the record.
 
 Every role and what it allows is declared in `app/auth/catalog.py`. The pure model is in `app/auth/permissions.py` (`Principal`, `access_role`, `can_grant`). Resolving the caller is in `app/auth/authentication.py` (`authorize_user`, `load_principal`); the database layer of the checks is in `app/auth/authorization.py` (`require_permission`, `require_grant`, `permission_filter`).
 
@@ -46,7 +46,9 @@ effective role = MAX over your groups that hold a grant on the record of
 - The maximum makes ownership independent of project role. A project `contributor` who creates a dataset reaches it at `owner` through their identity group and at `contributor` through the project, and can therefore edit their own records but not those of other members. The check contains no ownership special case.
 - No matching group means no access. A missing or unknown role value in the database is read as `viewer`.
 
-`require_permission` applies this rule to one record and returns 403 when the role is insufficient. `permission_filter` applies the same rule to list queries: it selects the caller's groups whose role reaches the threshold and matches a grant at or above the threshold for one of them.
+`require_permission` applies this rule to one record and returns 403 when the role is insufficient. `permission_filter` applies the same rule to list queries: it selects the caller's groups whose role reaches the threshold, and matches records with a grant at or above the threshold for one of them or that belong to one of those projects.
+
+`app/auth/inheritance.py` defines which records inherit, from where and how much. `record_grants` returns a record's own grants together with the inherited one, and every check on a single record reads it.
 
 Two mechanisms are outside the formula: platform roles and the service-account ceiling, both described below. `access_role` adds them, and every decision on a record uses its result:
 
@@ -74,14 +76,13 @@ access role = the higher of  effective role (at most contributor for a service a
 | Group | Grant | When |
 |---|---|---|
 | Owner's identity group | `owner` | Always |
-| Project group | `admin` | A project is given |
 | Instrument operator group | `contributor` | A dataset is assigned to an instrument |
 | Instrument members group | `viewer` | A dataset is assigned to an instrument |
 | `public` | `viewer` | The request specifies `public: true` |
 
 - The owner is the caller unless `owner` names another identity. Only a caller with platform role `contributor` or `admin` may create a record for another identity.
 - An ordinary caller who names a project must hold `contributor` or higher in it. The project is optional: a record without one is accessible only to its owner and through explicit grants.
-- The project is granted `admin` so that project roles apply unchanged. The grant is a ceiling, and the member's project role determines the effective access.
+- The project gets no grant: its members inherit their access from the record's `project_mfid`.
 - The caller receives no grant when the caller is not the owner, and platform administrators never receive grants.
 - Creation returns 409 if the owner has no identity group or the project has no access group. Missing groups are not recreated.
 
@@ -91,7 +92,7 @@ A project receives exactly one grant: its own group at `owner`. Any authenticate
 
 ### Membership
 
-A project's members are the `UserAccessGroupLink` rows of its project group, and that table is the only place membership is stored or read. Because the project's single grant is its own group at `owner`, a member's effective role on the project record equals their project role. On the project's datasets and samples the same role applies, capped by each record's grant to the project (normally `admin`).
+A project's members are the `UserAccessGroupLink` rows of its project group, and that table is the only place membership is stored or read. Because the project's single grant is its own group at `owner`, a member's effective role on the project record equals their project role. On the project's datasets and samples the same role applies, up to `admin`.
 
 | Project role | On the project | On the project's records |
 |---|---|---|
@@ -154,7 +155,7 @@ Grants on a dataset or sample (projects and instruments are shared through membe
 | `DELETE /resources/{mfid}/access/{kind}/{principal}` | `admin` | 404 when the principal holds no grant. |
 | `PUT`, `DELETE /resources/{mfid}/access/public` | `admin` | Publish and unpublish. |
 
-A caller cannot grant a role above their own, nor change or revoke a grant above their own (`can_grant`). `owner` is never granted or revoked through these routes (409; use transfer). Service accounts cannot manage grants. Two cases return 409 and refer to another route: any grant on a project record (use membership), and a dataset's or sample's grant for its own project (use the move route).
+A caller cannot grant a role above their own, nor change or revoke a grant above their own (`can_grant`). `owner` is never granted or revoked through these routes (409; use transfer). Service accounts cannot manage grants. Two cases return 409 and refer to another route: any grant on a project record (use membership), and a dataset's or sample's own project, which `GET /resources/{mfid}/access` lists as an `admin` entry (use the move route).
 
 Project membership:
 
@@ -170,9 +171,9 @@ The same cap applies: both the new role and the member's current role must be at
 Ownership and project are not editable fields. `PATCH` rejects them, and two routes in `app/api/routes/resources.py` perform the change in one transaction. Both return a preview unless called with `?confirm=true`.
 
 - `POST /resources/{mfid}/transfer_ownership` requires `owner`. For a dataset or sample, the previous owner's grant is removed and the new owner's identity group receives `owner`, because a remaining grant on a personal group would have no meaning. For a project or instrument, the previous owner is demoted to `admin` and remains a member, and the new owner is added to the group if needed; an instrument cannot be owned by a service account. The owner columns on the record are updated in the same step.
-- `POST /resources/{mfid}/project` (datasets and samples) requires `admin` on the record and `contributor` in the target project. The previous project's grant is removed, the new project receives `admin`, and `project_mfid` is updated.
+- `POST /resources/{mfid}/project` (datasets and samples) requires `admin` on the record and `contributor` in the target project. It updates `project_mfid`, so the previous project's members lose the access they had through it and the new project's members gain theirs. An earlier share with the new project is removed.
 
-A move or transfer revokes nothing other than the one grant it replaces. Explicit shares with users or other projects, the public grant, the instrument grant and the owner (on a move) are all retained. After a move, review the grant list if the old project's members were also given access by another grant. `PUT /datasets/{dataset_mfid}/instrument` follows the same rule: it moves only the outgoing instrument's two grants.
+A move or transfer revokes no other grant. Explicit shares with users or other projects, the public grant, the instrument grant and the owner (on a move) are all retained. After a move, review the grant list if the old project's members were also given access by another grant. `PUT /datasets/{dataset_mfid}/instrument` follows the same rule: it moves only the outgoing instrument's two grants.
 
 ## Non-obvious rules
 
@@ -181,7 +182,7 @@ A move or transfer revokes nothing other than the one grant it replaces. Explici
 - A platform administrator is not a member of any group by default. The bypass is never an effective role: the `role` field in responses stays empty, and in normal mode the administrator sees only what their own groups grant. Membership of a group named `admin` grants nothing.
 - Owners editing their own records is a consequence of the maximum in the formula, not a special case. An ownership shortcut would diverge from it.
 - A record that exists but that the caller cannot read returns 403 on direct reads of datasets and samples. Lists, searches, links and graphs omit it without an error, and a few nested lookups (thumbnails, linking by MFID) return 404 "not found or access denied".
-- The project's grant on its records is `admin`, so project admins can share project data outside the project and delete files.
+- A project's members inherit up to `admin` on its records, so project admins can share project data outside the project and delete files.
 - Requesting deletion of a dataset or sample requires only `contributor`; approving it requires `admin`; direct deletion requires `owner`.
 - A role listed on a grant is a ceiling. To determine a user's access, combine it with the user's role in that group, or query `GET /users/{user_ref}/datasets/{dataset_mfid}`.
 - Any listing of a caller's own groups must skip the injected `public` membership.

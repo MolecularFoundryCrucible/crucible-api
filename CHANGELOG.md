@@ -6,7 +6,8 @@
 
 - If a worker deployment's pods now use a different service account than the one that registered it, move them as [Deployments](docs/workers.md#deployments) describes.
 - To delegate membership management in a project without an admin or owner, promote a member to `admin`.
-- Stop the API before running migration `e8b3f1c09a74` and start this release after it: the previous release cannot use the migrated database.
+- Stop the API before running migrations `e8b3f1c09a74` and `7d2c5a9f13e8` and start this release after them: the previous release cannot use the migrated database.
+- If migration `7d2c5a9f13e8` stops because records do not grant `admin` to their own project, follow its message and run the migrations again.
 
 ### Added
 
@@ -24,6 +25,7 @@
 - JSON request bodies nested more than 64 levels deep get 422 `json_too_deep`.
 - The sign-in code page warns users not to share their code.
 - A worker deployment belongs to the account that registered it: workers of another account get 409 `deployment_taken`, also while none of its workers is live.
+- Members of a project get access to its datasets and samples from the record's project instead of a stored grant. Needs migration `7d2c5a9f13e8`.
 
 ### Deprecated
 
@@ -39,6 +41,7 @@
 - Moving a dataset or sample to another project updates its stored `record.json`.
 - Deleting, moving, transferring or assigning an instrument to a dataset or sample can no longer deadlock with an edit or upload to it.
 - Reviewing a deletion request and deleting the same record directly can no longer deadlock.
+- `GET /files` returns pages in a fixed order.
 - `can_request_deletion` is true for admins of an empty project or instrument.
 - `can_remove` is true on a project's public access entry for callers who can remove it.
 - `GET /users/{user_ref}/datasets/{dataset_mfid}` reports a platform contributor's own grant when it is higher than `contributor`.

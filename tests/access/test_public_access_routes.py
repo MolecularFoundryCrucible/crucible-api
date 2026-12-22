@@ -182,6 +182,15 @@ def test_the_second_of_two_simultaneous_moves_sees_the_first(act, films, team_pr
     assert held == {third}
 
 
+def test_the_second_of_two_simultaneous_publications_succeeds(act, films, db_engine):
+    owner, mfid = act(people.OWNER), films["datasets"]
+    response = run_while_held(db_engine, [
+        ("SELECT 1 FROM idtype WHERE mfid = :mfid FOR NO KEY UPDATE", {"mfid": mfid}),
+        ("INSERT INTO resourceacl (mfid, accessgroup_id, permission) SELECT :mfid, id, 'viewer' FROM accessgroup WHERE group_name = 'public'", {"mfid": mfid}),
+    ], lambda: owner.put(f"/resources/{mfid}/access/public"))
+    assert response.status_code == 200, response.text
+
+
 @pytest.mark.parametrize("action", ["delete", "approve", "move", "transfer", "instrument"])
 def test_writes_lock_the_dataset_before_its_resource_row(act, films, make, team, db_engine, action):
     owner, mfid = act(people.OWNER), films["datasets"]

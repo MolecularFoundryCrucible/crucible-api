@@ -839,7 +839,7 @@ def _stored_record(session, ri: Resource) -> Optional[dict]:
 
 
 def _change_public_access(session, background_tasks: BackgroundTasks, principal: Principal, mfid: str, public: bool) -> None:
-    resource = session.exec(select(Resource).where(Resource.mfid == mfid)).one_or_none()
+    resource = session.exec(select(Resource).where(Resource.mfid == mfid).with_for_update(key_share=True)).one_or_none()
     if resource is None:
         raise HTTPException(status_code=404, detail="Resource not found")
     require_permission(session, principal, mfid, Permission.MANAGE_ACL)

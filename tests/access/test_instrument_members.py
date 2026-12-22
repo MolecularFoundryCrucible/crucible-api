@@ -1,6 +1,7 @@
 """Instrument membership: the members routes, read access to the instrument's datasets capped at viewer,
 dataset affiliation, transfer, deletion, and the routes that refuse instrument groups."""
 
+from sqlalchemy import delete
 from sqlmodel import Session, select
 
 from app.tables import AccessGroup, ResourceACL, UserAccessGroupLink
@@ -213,6 +214,26 @@ def test_grants_stay_consistent_through_the_routes(client, db_engine, lab_instru
     lab_sign_in(SCIENTIST)
     assert client.put(f"/datasets/{dataset}/instrument", json={"instrument_mfid": other}).status_code == 200
     with Session(db_engine) as session:
+        assert set(grant_problems(session).values()) == {0}
+
+
+def test_repair_restores_missing_instrument_grants(db_engine, lab_instrument):
+    from app.services.instrument_members import grant_problems, repair_grants
+
+    instrument, dataset = lab_instrument
+    with Session(db_engine) as session:
+        groups = {group.id for group in session.exec(select(AccessGroup).where(AccessGroup.group_name.in_([instrument, f"{instrument}:members"])))}
+
+        def grants():
+            rows = session.exec(select(ResourceACL).where(ResourceACL.mfid.in_([instrument, dataset]), ResourceACL.accessgroup_id.in_(groups)))
+            return {(row.mfid, row.accessgroup_id, row.permission) for row in rows}
+
+        before = grants()
+        assert len(before) == 3
+        session.execute(delete(ResourceACL).where(ResourceACL.accessgroup_id.in_(groups)))
+        assert any(grant_problems(session).values())
+        repair_grants(session)
+        assert grants() == before
         assert set(grant_problems(session).values()) == {0}
 
 

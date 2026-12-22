@@ -180,7 +180,7 @@ def reserve(engine, principal, dsid, body, key, config, warnings=None):
         raise HTTPException(413, "File exceeds the configured upload limit")
     fingerprint = request_fingerprint(body)
     with Session(engine) as session:
-        user = caller_row(session, principal, for_update=True)
+        user = caller_row(session, principal, for_update=True, key_share=True)
         if user is None:
             raise HTTPException(401, "Unknown principal")
         dataset = session.exec(select(Dataset).where(Dataset.unique_id == dsid).with_for_update()).one_or_none()
@@ -242,7 +242,7 @@ def reserve_replace(engine, principal, file_mfid, body, key, if_match, config):
         raise HTTPException(413, "File exceeds the configured upload limit")
     fingerprint = request_fingerprint(body, replace_file_mfid=file_mfid)
     with Session(engine) as session:
-        user = caller_row(session, principal, for_update=True)
+        user = caller_row(session, principal, for_update=True, key_share=True)
         if user is None:
             raise HTTPException(401, "Unknown principal")
         probe_dataset_id = session.exec(select(AssociatedFile.dataset_id).where(AssociatedFile.mfid == file_mfid)).one_or_none()

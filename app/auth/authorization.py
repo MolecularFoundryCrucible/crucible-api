@@ -323,13 +323,14 @@ def require_access_reader(caller: Principal, user) -> None:
         require_self_or_permission(caller, user, PlatformPermission.READ_USER)
 
 
-def caller_row(session, principal: Principal, *, for_update: bool = False):
-    """The caller's own User row, found by internal key."""
+def caller_row(session, principal: Principal, *, for_update: bool = False, key_share: bool = False):
+    """The caller's own User row, found by internal key. With `key_share`, the lock lets other
+    transactions add rows that reference the user."""
 
     if principal.internal_user_id is None:
         return None
     query = select(User).where(User.id == principal.internal_user_id)
-    return session.exec(query.with_for_update() if for_update else query).one_or_none()
+    return session.exec(query.with_for_update(key_share=key_share) if for_update else query).one_or_none()
 
 
 def is_caller(column, principal: Principal):

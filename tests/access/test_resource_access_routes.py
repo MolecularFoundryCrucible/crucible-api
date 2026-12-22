@@ -118,8 +118,8 @@ def proj_gid(session):
 class TestManageAclCap:
     def test_owner_may_grant_anything_up_to_owner(self, session):
         from app.auth.authorization import require_grant
-        require_grant(session, owner(session), MFID, Role.EDITOR)
-        require_grant(session, owner(session), MFID, Role.OWNER)
+        require_grant(session, owner(session), MFID, Role.EDITOR, current=None)
+        require_grant(session, owner(session), MFID, Role.OWNER, current=None)
 
     def test_a_mere_editor_cannot_manage_acls_at_all(self, session):
         from app.auth.authorization import require_grant
@@ -129,4 +129,4 @@ class TestManageAclCap:
         p = Principal(user_id="x",
                       groups=(GroupMembership(proj_gid(session), PROJ, Role.EDITOR),))
         with pytest.raises(HTTPException):
-            require_grant(session, p, MFID, Role.VIEWER)
+            require_grant(session, p, MFID, Role.VIEWER, current=None)

@@ -87,7 +87,7 @@ def _members_with_capabilities(session: Session, principal: Principal, instrumen
     actor = access_role(principal, fetch_acl_rows(session, instrument_mfid))
     for user, role in _member_rows(session, instrument_mfid):
         yield user, role, EntryCapabilities(**entry_capabilities(
-            actor, role, floor=Role.ADMIN, is_self=principal.is_user(user), roles=MEMBER_ROLES))
+            actor, role, is_self=principal.is_user(user), roles=MEMBER_ROLES))
 
 
 def load_members(session: Session, principal: Principal, instrument_mfid: str) -> list[AccessGroupMemberRead]:

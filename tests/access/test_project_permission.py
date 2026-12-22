@@ -152,6 +152,7 @@ class TestGrantCap:
                 p,
                 PROJ,
                 target,
+                current=None,
                 floor=Role.EDITOR,
                 allow_peer=False,
             )
@@ -162,6 +163,7 @@ class TestGrantCap:
                     p,
                     PROJ,
                     target,
+                    current=None,
                     floor=Role.EDITOR,
                     allow_peer=False,
                 )

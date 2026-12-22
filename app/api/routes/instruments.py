@@ -603,7 +603,7 @@ def add_instrument_user(
                 status_code=409,
                 detail=(f"User '{user.unique_id}' is already a member of this instrument with role '{current.db_value}'. "
                         f"Use PATCH /instruments/{instrument_mfid}/users/{user.unique_id}?role={target.db_value} to change it."))
-        require_grant(session, auth_res, instrument_mfid, target, floor=Role.ADMIN)
+        require_grant(session, auth_res, instrument_mfid, target, current=None)
         session.add(UserAccessGroupLink(user_id=user.id, accessgroup_id=group.id, role=target.db_value))
         touch_resource_modification_time(session, instrument_mfid)
         session.commit()
@@ -632,7 +632,7 @@ def set_instrument_user_role(
         current = Role.from_db(link.role)
         if current is Role.OWNER:
             raise HTTPException(status_code=409, detail="Cannot change the owner's role this way; use POST /resources/{mfid}/transfer_ownership")
-        require_grant(session, auth_res, instrument_mfid, target, current=current, floor=Role.ADMIN)
+        require_grant(session, auth_res, instrument_mfid, target, current=current)
         link.role = target.db_value
         session.add(link)
         touch_resource_modification_time(session, instrument_mfid)
@@ -663,7 +663,7 @@ def remove_instrument_user(
         if current is Role.OWNER:
             raise HTTPException(status_code=409, detail="The instrument owner cannot be removed; use POST /resources/{mfid}/transfer_ownership first")
         if not is_self:
-            require_grant(session, auth_res, instrument_mfid, current, current=current, floor=Role.ADMIN)
+            require_grant(session, auth_res, instrument_mfid, current, current=current)
         session.delete(link)
         touch_resource_modification_time(session, instrument_mfid)
         session.commit()

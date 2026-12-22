@@ -81,7 +81,7 @@ def _project_predicates(session, principal, params: ProjectFilterQuery, exclude:
     if params.mfid is not None:
         predicates.append(Project.unique_id.in_(params.mfid))
     if params.member_ref:
-        roles = [Role.from_db(r.value) for r in params.member_role or ()]
+        roles = [Role.from_db(r.value) for r in params.member_role or ()] or None
         for member_id in _resolve_member_selectors(session, principal, params.member_ref):
             predicates.append(project_member_filter(member_id, Project, roles=roles))
     if params.affiliation:
@@ -538,12 +538,7 @@ def add_users_to_project(
                     ),
                 )
 
-        require_grant(
-            session,
-            auth_res,
-            proj.unique_id,
-            internal_role,
-        )
+        require_grant(session, auth_res, proj.unique_id, internal_role, current=None)
 
         sql_add_user_to_project(user, proj.project_id, session, role=internal_role, actor=caller_row(session, auth_res))
         session.commit()
@@ -601,13 +596,7 @@ def set_project_user_role(
             raise HTTPException(
                 status_code=409,
                 detail="Cannot change the owner's standing this way; use POST /resources/{mfid}/transfer_ownership")
-        require_grant(
-            session,
-            auth_res,
-            proj.unique_id,
-            internal_role,
-            current=current,
-        )
+        require_grant(session, auth_res, proj.unique_id, internal_role, current=current)
 
         link.role = internal_role.db_value
         session.add(link)

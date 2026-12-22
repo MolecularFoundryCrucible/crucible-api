@@ -684,7 +684,7 @@ def _dataset_base_query(principal):
     """Auth-scoped, deletion-filtered base query for datasets. Caller adds
     ordering and pagination. Joins Project/Instrument directly so callers get
     live project and instrument references alongside each row."""
-    auth_filter = permission_filter(principal, Dataset)
+    auth_filter = permission_filter(principal, Dataset, Permission.READ)
     deletion_filter = deletion_filter_for(Dataset)
     return (
         select(Dataset, Resource.creation_time, Resource.modification_time, public_grant_exists(Dataset.unique_id),
@@ -898,7 +898,7 @@ def list_parent_datasets(child_dataset_id: ChildDatasetMfid, auth_res: Annotated
             raise HTTPException(status_code=404, detail="Child dataset not found")
         require_permission(session, auth_res, child_dataset_id, Permission.READ)
 
-        auth_filter = permission_filter(auth_res, Dataset)
+        auth_filter = permission_filter(auth_res, Dataset, Permission.READ)
 
         deletion_filter = deletion_filter_for(Dataset)
         query = (
@@ -933,7 +933,7 @@ def list_child_datasets(parent_dataset_id: ParentDatasetMfid, auth_res: Annotate
             raise HTTPException(status_code=404, detail="Parent dataset not found")
         require_permission(session, auth_res, parent_dataset_id, Permission.READ)
 
-        auth_filter = permission_filter(auth_res, Dataset)
+        auth_filter = permission_filter(auth_res, Dataset, Permission.READ)
 
         deletion_filter = deletion_filter_for(Dataset)
         query = (

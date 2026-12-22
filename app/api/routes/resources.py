@@ -511,22 +511,8 @@ def create_deletion_request(
             )
 
         acl_rows = fetch_acl_rows(session, resource_id)
-        if resource.resource_type in ("project", "instrument"):
-            require_permission(
-                session,
-                auth_res,
-                resource_id,
-                Permission.DELETE,
-                acl_rows=acl_rows,
-            )
-        else:
-            require_permission(
-                session,
-                auth_res,
-                resource_id,
-                Permission.CREATE,
-                acl_rows=acl_rows,
-            )
+        needed = Permission.DELETE if resource.resource_type in ("project", "instrument") else Permission.CREATE
+        require_permission(session, auth_res, resource_id, needed, acl_rows=acl_rows)
 
         existing = session.exec(
             select(DeletionRequest)
@@ -636,18 +622,12 @@ def _set_resource_access_grant(
     access_group: AccessGroup,
     target: Role,
 ) -> ResourceACL:
-    require_permission(session, auth_res, mfid, Permission.MANAGE_ACL)
     existing = session.exec(
         select(ResourceACL)
         .where(ResourceACL.mfid == mfid)
         .where(ResourceACL.accessgroup_id == access_group.id)
     ).one_or_none()
     current = Role.from_db(existing.permission) if existing and existing.permission else None
-    if target is Role.OWNER:
-        raise HTTPException(
-            status_code=409,
-            detail=f"Cannot grant owner access this way; use POST /resources/{mfid}/transfer_ownership",
-        )
     if current is Role.OWNER:
         raise HTTPException(
             status_code=409,
@@ -698,9 +678,7 @@ def _reject_membership_grants(resource: Resource) -> None:
 
 
 def _guard_grant(session, resource: Resource, access_group: AccessGroup) -> None:
-    """Projects and instruments are shared through membership, instrument groups follow dataset
-    assignment, and a record's own project grant follows its assignment."""
-    _reject_membership_grants(resource)
+    """Instrument groups follow dataset assignment, and a record's own project grant follows its assignment."""
     if access_group.group_type in (AccessGroupType.INSTRUMENT.value, AccessGroupType.INSTRUMENT_MEMBER.value):
         raise HTTPException(status_code=409, detail={
             "code": "instrument_group_grant",
@@ -874,7 +852,6 @@ def publish_resource(mfid: str, auth_res: Annotated[Principal, Depends(authorize
         if resource is None:
             raise HTTPException(status_code=404, detail="Resource not found")
         require_permission(session, auth_res, mfid, Permission.MANAGE_ACL)
-        require_grant(session, auth_res, mfid, Role.VIEWER)
 
         set_public(session, mfid, True)
         ri = touch_resource_modification_time(session, mfid)
@@ -893,7 +870,6 @@ def unpublish_resource(mfid: str, auth_res: Annotated[Principal, Depends(authori
         if resource is None:
             raise HTTPException(status_code=404, detail="Resource not found")
         require_permission(session, auth_res, mfid, Permission.MANAGE_ACL)
-        require_grant(session, auth_res, mfid, Role.VIEWER)
 
         set_public(session, mfid, False)
         ri = touch_resource_modification_time(session, mfid)

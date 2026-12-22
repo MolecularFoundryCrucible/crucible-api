@@ -93,48 +93,39 @@ GRANTABLE_ROLES = (Role.VIEWER, Role.CONTRIBUTOR, Role.EDITOR, Role.ADMIN)
 
 
 def entry_capabilities(actor: Optional[Role], current: Optional[Role], *,
-                       floor: Role, is_self: bool = False, fixed: bool = False,
+                       is_self: bool = False, fixed: bool = False,
                        roles: Sequence[Role] = GRANTABLE_ROLES) -> dict:
     """The capabilities object for one member or grant, decided by the same rule as require_grant.
     `actor` is the caller's access_role on the record."""
 
     if fixed or current is Role.OWNER:
         return {"can_remove": False, "can_change_role": False, "assignable_roles": []}
-    assignable = [role for role in roles if can_grant(actor, role, current, floor=floor)]
+    assignable = [role for role in roles if can_grant(actor, role, current)]
     return {
-        "can_remove": is_self or can_grant(actor, current or Role.VIEWER, current, floor=floor),
+        "can_remove": is_self or can_grant(actor, current or Role.VIEWER, current),
         "can_change_role": any(role != current for role in assignable),
         "assignable_roles": [role.db_value for role in assignable],
     }
 
 
-def require_grant(session, principal: Principal, mfid: str, target: Role,
-                  current: Optional[Role] = None, floor: Role = Role.ADMIN,
-                  allow_peer: bool = True) -> None:
+def require_grant(session, principal: Principal, mfid: str, target: Role, *, current: Optional[Role],
+                  floor: Role = Role.ADMIN, allow_peer: bool = True) -> None:
     """Raise 403 unless `principal` may set a grant on `mfid` to `target`.
 
-    The cap binds on both ends. `floor` controls the minimum role that may
-    manage grants, while `allow_peer` controls whether equal roles are within
-    that authority.
+    The cap binds on both ends: `current` is the role the entry holds now, None for a new one.
+    `floor` controls the minimum role that may manage grants, while `allow_peer` controls whether
+    equal roles are within that authority.
     """
 
     actor = access_role(principal, fetch_acl_rows(session, mfid))
-    if not can_grant(
-        actor,
-        target,
-        current,
-        floor=floor,
-        allow_peer=allow_peer,
-    ):
+    if not can_grant(actor, target, current, floor=floor, allow_peer=allow_peer):
         raise HTTPException(
             status_code=403,
             detail=(f"You hold {actor.name.lower() if actor else 'no role'} here "
                     f"and cannot grant {target.name.lower()}"))
 
 
-def permission_filter(principal: Principal, resource_model,
-                      permission: Permission = Permission.READ,
-                      resource_id_column=None):
+def permission_filter(principal: Principal, resource_model, permission: Permission, resource_id_column=None):
     """SQL filter restricting a list query to resources the caller may reach.
 
     Relies on min(a,b) >= r being equivalent to a >= r and b >= r: the standing
@@ -202,8 +193,7 @@ def member_affiliation_filter(principal: Principal, resource_model):
     """Resources the caller reaches through one of their own grants, not only because they are public
     or through instrument membership."""
     group_ids = [m.id for m in principal.groups
-                 if m.group_name != PUBLIC_GROUP_NAME and m.group_type != AccessGroupType.INSTRUMENT_MEMBER.value
-                 and m.role >= Role.VIEWER]
+                 if m.group_name != PUBLIC_GROUP_NAME and m.group_type != AccessGroupType.INSTRUMENT_MEMBER.value]
     return _group_grant_filter(group_ids, resource_model)
 
 
@@ -255,7 +245,7 @@ def project_member_filter(user_id: str, project_model, roles: Optional[Iterable[
         UserAccessGroupLink.user_id == User.id,
         User.unique_id == user_id,
     ]
-    if roles:
+    if roles is not None:
         conditions.append(UserAccessGroupLink.role.in_([Role.from_db(r).db_value for r in roles]))
     return (
         exists()
@@ -269,29 +259,26 @@ def project_owner_affiliation_filter(principal: Principal, project_model):
     return project_member_filter(principal.user_id, project_model, roles=(Role.OWNER,))
 
 
-def access_group_permission_filter(accessgroup_id: int, resource_model,
-                                   permission: Permission = Permission.READ):
-    from sqlalchemy import exists
-    from app.tables import ResourceACL
+def _project_access_filter(session, caller: Principal, project, resource_model):
+    """Records shared with `project`, for a caller who may see what the project has access to."""
+    from app.tables import AccessGroup
 
-    threshold = THRESHOLDS[permission]
-    allowed = [role.db_value for role in Role if role >= threshold]
-    return (
-        exists()
-        .where(
-            ResourceACL.mfid == resource_model.unique_id,
-            ResourceACL.accessgroup_id == accessgroup_id,
-            ResourceACL.permission.in_(allowed),
+    if not has_project_permission(caller, project.unique_id, Permission.READ):
+        raise HTTPException(status_code=403, detail="Not authorized to inspect project access")
+    group_id = session.exec(
+        select(AccessGroup.id).where(
+            AccessGroup.group_name == project.unique_id,
+            AccessGroup.group_type == AccessGroupType.PROJECT.value,
         )
-        .select_from(ResourceACL)
-        .correlate(resource_model)
-    )
+    ).one_or_none()
+    if group_id is None:
+        raise HTTPException(status_code=409, detail=f"Project '{project.project_id}' has no project access group")
+    return _group_grant_filter([group_id], resource_model)
 
 
 def project_scope_filter(session, caller: Principal, resource_model,
                          project_mfid: str, project_scope: str):
-    from app.tables import AccessGroup, Project
-    from app.auth.permissions import AccessGroupType
+    from app.tables import Project
 
     if project_scope == "assigned":
         return resource_model.project_mfid == project_mfid
@@ -301,22 +288,8 @@ def project_scope_filter(session, caller: Principal, resource_model,
     ).one_or_none()
     if project is None:
         raise HTTPException(status_code=404, detail=f"Project '{project_mfid}' not found")
-    if not has_project_permission(caller, project.unique_id, Permission.READ):
-        raise HTTPException(status_code=403, detail="Not authorized to inspect project access")
 
-    group = session.exec(
-        select(AccessGroup).where(
-            AccessGroup.group_name == project.unique_id,
-            AccessGroup.group_type == AccessGroupType.PROJECT.value,
-        )
-    ).one_or_none()
-    if group is None:
-        raise HTTPException(
-            status_code=409,
-            detail=f"Project '{project.project_id}' has no project access group",
-        )
-
-    project_access = access_group_permission_filter(group.id, resource_model)
+    project_access = _project_access_filter(session, caller, project, resource_model)
     if project_scope == "shared":
         return and_(
             project_access,
@@ -463,8 +436,6 @@ def access_selector_filter(session, caller: Principal, resource_model,
                            user_refs: Optional[Sequence[str]] = None,
                            project_refs: Optional[Sequence[str]] = None,
                            max_selectors: int = 10):
-    from app.tables import AccessGroup
-    from app.auth.permissions import AccessGroupType
     from app.services.resources.projects import resolve_project_reference
 
     requested_users = list(user_refs or ())
@@ -475,7 +446,7 @@ def access_selector_filter(session, caller: Principal, resource_model,
             detail=f"At most {max_selectors} access selectors may be provided",
         )
 
-    filters = [permission_filter(caller, resource_model)]
+    filters = [permission_filter(caller, resource_model, Permission.READ)]
     seen = set()
 
     for user_ref in requested_users:
@@ -489,29 +460,16 @@ def access_selector_filter(session, caller: Principal, resource_model,
         if key in seen:
             continue
         seen.add(key)
-        filters.append(permission_filter(principal, resource_model))
+        filters.append(permission_filter(principal, resource_model, Permission.READ))
 
     for project_ref in requested_projects:
         project = resolve_project_reference(project_ref, session)
         if project is None:
             raise HTTPException(status_code=404, detail=f"Project '{project_ref}' not found")
-        if not has_project_permission(caller, project.unique_id, Permission.READ):
-            raise HTTPException(status_code=403, detail="Not authorized to inspect project access")
         key = ("project", project.unique_id)
         if key in seen:
             continue
         seen.add(key)
-        group = session.exec(
-            select(AccessGroup).where(
-                AccessGroup.group_name == project.unique_id,
-                AccessGroup.group_type == AccessGroupType.PROJECT.value,
-            )
-        ).one_or_none()
-        if group is None:
-            raise HTTPException(
-                status_code=409,
-                detail=f"Project '{project.project_id}' has no project access group",
-            )
-        filters.append(access_group_permission_filter(group.id, resource_model))
+        filters.append(_project_access_filter(session, caller, project, resource_model))
 
     return and_(*filters)

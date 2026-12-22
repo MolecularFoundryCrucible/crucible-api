@@ -107,7 +107,7 @@ def with_grant_capabilities(session: Session, principal: Principal, mfid: str, g
             or kind not in ("user", "service_account", "project", "public")
             or (kind == "project" and grant.principal_id == owning_project)
         )
-        capabilities = entry_capabilities(actor, Role.from_db(grant.permission.value), floor=Role.ADMIN, fixed=fixed)
+        capabilities = entry_capabilities(actor, Role.from_db(grant.permission.value), fixed=fixed)
         if kind == "public":
             capabilities.update(can_change_role=False, assignable_roles=[])
         grant.capabilities = EntryCapabilities(**capabilities)

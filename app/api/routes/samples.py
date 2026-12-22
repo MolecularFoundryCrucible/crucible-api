@@ -546,7 +546,7 @@ def _sample_base_query(principal):
     ordering and pagination. Joins Project directly so callers get the
     live-resolved project_id alongside each row, rather than a second
     resolve query after the fact."""
-    auth_filter = permission_filter(principal, Sample)
+    auth_filter = permission_filter(principal, Sample, Permission.READ)
     deletion_filter = deletion_filter_for(Sample)
     return (
         select(Sample, Resource.creation_time, Resource.modification_time, public_grant_exists(Sample.unique_id),

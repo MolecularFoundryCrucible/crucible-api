@@ -103,7 +103,7 @@ Any authenticated caller can read a project's basic details. Scientific metadata
 
 ### The project lead
 
-The lead is the member holding `owner` in the project group. Authorization reads that membership (`is_project_owner`). `Project.lead_user_id` is a display copy written only at creation and by ownership transfer; `PATCH /projects/{project_ref}` rejects lead fields. A group has at most one `owner` (unique index `one_owner_per_group`), so co-leads hold `admin`. A record has at most one `owner` grant (`one_owner_acl_per_resource`).
+The lead is the member holding `owner` in the project group. Authorization reads that membership. `Project.lead_user_id` is a display copy written only at creation and by ownership transfer; `PATCH /projects/{project_ref}` rejects lead fields. A group has at most one `owner` (unique index `one_owner_per_group`), so co-leads hold `admin`. A record has at most one `owner` grant (`one_owner_acl_per_resource`).
 
 ### Project identity: MFID and `project_id`
 
@@ -127,7 +127,7 @@ A project has two identifiers. The MFID (`unique_id`) is immutable and is used f
 | `support` | none | The same as `none`, and see workers and their deployments |
 | `admin` | `owner` | Everything, in elevated mode |
 
-Routes ask for a `PlatformPermission` with `require_platform_permission` or `Principal.may` and never test a role's name, so changing what a role allows is one edit in the catalog. A role on every record is not membership: it does not count toward the `role` field, member lists or affiliation filters.
+Routes ask for a `PlatformPermission` with `require_platform_permission` or `Principal.may` and never test the caller's role by name, so changing what a role allows is one edit in the catalog. A role on every record is not membership: it does not count toward the `role` field, member lists or affiliation filters.
 
 ## Platform administrators and elevated mode
 

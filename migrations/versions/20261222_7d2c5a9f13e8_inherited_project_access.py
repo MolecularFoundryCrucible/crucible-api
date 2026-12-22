@@ -8,25 +8,22 @@ branch_labels = None
 depends_on = None
 
 RECORDS = """(
-    SELECT record.unique_id, g.id AS group_id
-    FROM (SELECT unique_id, project_mfid FROM public.dataset UNION ALL SELECT unique_id, project_mfid FROM public.sample) record
+    SELECT record.kind, record.unique_id, record.project_mfid, g.id AS group_id
+    FROM (SELECT 'dataset' AS kind, unique_id, project_mfid FROM public.dataset
+          UNION ALL SELECT 'sample', unique_id, project_mfid FROM public.sample) record
     JOIN public.accessgroup g ON g.group_name = record.project_mfid AND g.group_type = 'project')"""
 
 UNEXPECTED = f"""
-SELECT record.unique_id FROM {RECORDS} record
-WHERE NOT EXISTS (SELECT 1 FROM public.resourceacl acl
-                  WHERE acl.mfid = record.unique_id AND acl.accessgroup_id = record.group_id AND acl.permission = 'admin')"""
-
-ALLOW = f"""
-INSERT INTO public.resourceacl (mfid, accessgroup_id, permission) SELECT unique_id, group_id, 'admin' FROM {RECORDS} record
-ON CONFLICT (mfid, accessgroup_id) DO UPDATE SET permission = 'admin'"""
+SELECT record.kind, record.unique_id, record.project_mfid, acl.permission
+FROM {RECORDS} record
+LEFT JOIN public.resourceacl acl ON acl.mfid = record.unique_id AND acl.accessgroup_id = record.group_id
+WHERE acl.permission IS DISTINCT FROM 'admin'"""
 
 
 def upgrade() -> None:
     count = op.get_bind().execute(sa.text(f"SELECT count(*) FROM ({UNEXPECTED}) unexpected")).scalar()
     if count:
         raise RuntimeError(
-            f"{count} datasets or samples do not grant 'admin' to their own project, so this migration would give the project's members "
-            f"access they do not have now. List them with:\n{UNEXPECTED};\n\nIf the members should get access, run this and then the "
-            f"migrations again; otherwise first set project_mfid to null on those records:\n{ALLOW};")
+            f"{count} datasets or samples do not grant their own project 'admin', so removing the grants would change who can reach them. "
+            f"Nothing was removed. Review them as docs/upgrading/4.5-to-4.6.md describes, then run the migrations again:\n{UNEXPECTED};")
     op.execute(f"DELETE FROM public.resourceacl acl USING {RECORDS} record WHERE acl.mfid = record.unique_id AND acl.accessgroup_id = record.group_id")

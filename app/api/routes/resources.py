@@ -768,6 +768,7 @@ def set_resource_access(mfid: str, kind: AccessPrincipalKind, principal: str, bo
         raise HTTPException(status_code=422,
                             detail=f"permission must be one of {[r.db_value for r in Role]}")
     with Session(get_engine()) as session:
+        lock_record(session, mfid)
         resource = session.exec(select(Resource).where(Resource.mfid == mfid)).one_or_none()
         if resource is None:
             raise HTTPException(status_code=404, detail="Resource not found")
@@ -796,6 +797,7 @@ def revoke_resource_access(mfid: str, kind: AccessPrincipalKind, principal: str,
     nobody able to transfer it or manage its ACL again. Use transfer_ownership.
     """
     with Session(get_engine()) as session:
+        lock_record(session, mfid)
         resource = session.exec(select(Resource).where(Resource.mfid == mfid)).one_or_none()
         if resource is None:
             raise HTTPException(status_code=404, detail="Resource not found")

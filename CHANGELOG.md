@@ -6,8 +6,7 @@
 
 - If a worker deployment's pods now use a different service account than the one that registered it, move them as [Deployments](docs/workers.md#deployments) describes.
 - To delegate membership management in a project without an admin or owner, promote a member to `admin`.
-- Stop the API before running migrations `e8b3f1c09a74` and `7d2c5a9f13e8` and start this release after them: the previous release cannot use the migrated database.
-- If migration `7d2c5a9f13e8` stops because records do not grant `admin` to their own project, follow its message and run the migrations again.
+- Follow [Upgrading from 4.5 to 4.6](docs/upgrading/4.5-to-4.6.md): check the project grants on 4.5, then stop the API while the migrations run.
 
 ### Added
 

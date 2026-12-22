@@ -53,18 +53,6 @@ def test_only_the_requester_and_reviewers_see_who_asked_and_why(act, films_datas
     assert (request["requester_id"], request["reason"]) == ((CONTRIBUTOR, "duplicate") if sees_who_and_why else (None, None))
 
 
-def test_only_the_owner_reviews_a_project_deletion(act, team_projects):  # noqa: F811
-    _, mfid = team_projects["bulk"]
-    assert act(OWNER).post(f"/projects/bulk/users/{BOB}", params={"role": "admin"}).status_code == 200
-    request_id = act(BOB).post(f"/resources/{mfid}/delete").json()["id"]
-    for caller, may_review in ((BOB, False), (OWNER, True)):
-        reviewable = act(caller).get("/deletion_requests", params={"scope": "reviewable"}).json()["items"]
-        assert [r["id"] for r in reviewable] == ([request_id] if may_review else [])
-        assert act(caller).get(f"/deletion_requests/{request_id}").json()["capabilities"]["can_review"] is may_review
-    assert act(BOB).patch(f"/deletion_requests/{request_id}", params={"status": "approved"}).status_code == 403
-    assert act(OWNER).patch(f"/deletion_requests/{request_id}", params={"status": "approved"}).status_code == 200
-
-
 def test_the_requester_withdraws_a_pending_request(act, films_dataset):  # noqa: F811
     request = act(CONTRIBUTOR).post(f"/resources/{films_dataset}/delete").json()
     assert request["capabilities"]["can_withdraw"] is True

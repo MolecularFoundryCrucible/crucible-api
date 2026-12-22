@@ -39,9 +39,8 @@ from app.models.query_params import SortDirection
 from app.models.users import UserPublicRead
 from app.models.response_schemas import DetailResponse
 from app.auth.authentication import authorize_user
-from app.auth.authorization import caller_row, deletion_review_filter, is_caller, fetch_acl_rows, require_permission, require_platform_permission
-from app.auth.catalog import DELETION_RULES
-from app.auth.permissions import Permission, PlatformPermission, Principal, has_global_permission, may_read_deletion_request, may_review_deletion
+from app.auth.authorization import caller_row, is_caller, fetch_acl_rows, permission_filter, require_permission, require_platform_permission
+from app.auth.permissions import Permission, PlatformPermission, Principal, has_global_permission, has_permission, may_read_deletion_request
 from app.utils.cursor_utils import (
     CursorError,
     cursor_primary_value,
@@ -320,7 +319,7 @@ def list_deletion_requests(
             except (CursorError, ValueError) as exc:
                 raise HTTPException(status_code=422, detail="Invalid cursor") from exc
 
-        review_authority = deletion_review_filter(auth_res)
+        review_authority = permission_filter(auth_res, DeletionRequest, Permission.DELETE, DeletionRequest.resource_id)
         can_review = and_(
             DeletionRequest.status == DeletionRequestStatus.PENDING.value,
             review_authority,
@@ -480,7 +479,7 @@ def _read_request(session: Session, principal: Principal, request_id: int) -> De
         select(Resource).where(Resource.mfid == req.resource_id)
     ).one_or_none()
     resource_type = resource.resource_type if resource else None
-    if not may_read_deletion_request(principal, req.requester_user_id, resource_type, acl_rows):
+    if not may_read_deletion_request(principal, req.requester_user_id, acl_rows):
         raise HTTPException(status_code=403, detail="Access denied")
     project_id, project_mfid = _resolve_project_refs(
         req.resource_id,
@@ -498,7 +497,7 @@ def _read_request(session: Session, principal: Principal, request_id: int) -> De
         project_mfid,
         requester,
         reviewer,
-        req.status == DeletionRequestStatus.PENDING.value and may_review_deletion(principal, resource_type, acl_rows),
+        req.status == DeletionRequestStatus.PENDING.value and has_permission(principal, acl_rows, Permission.DELETE),
         _may_withdraw(principal, req),
         preview=preview,
     )
@@ -522,7 +521,7 @@ def review_deletion_request(
     reviewer_notes: Optional[str] = None,
     background_tasks: BackgroundTasks = None,
 ):
-    """Approve or reject a pending request. Requires admin on a dataset or sample, owner on a project or instrument.
+    """Approve or reject a pending request. Requires admin on the record.
 
     Non-administrator service accounts cannot review deletion requests.
     """
@@ -556,7 +555,7 @@ def review_deletion_request(
                 detail=f"Deletion is not supported for resource type '{resource_type}'.",
             )
 
-        require_permission(session, auth_res, req.resource_id, DELETION_RULES[resource_type].review)
+        require_permission(session, auth_res, req.resource_id, Permission.DELETE)
 
         # Computed inside the transaction so data assigned after the request
         # was created still blocks, and so the response reports what this

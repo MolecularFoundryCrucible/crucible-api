@@ -56,18 +56,13 @@ THRESHOLDS: Mapping[Permission, Role] = MappingProxyType({
 })
 
 
-@dataclass(frozen=True)
-class DeletionRule:
-    """What requesting a record's deletion takes, and what approving or rejecting the request takes."""
-    request: Permission
-    review: Permission
-
-
-DELETION_RULES: Mapping[str, DeletionRule] = MappingProxyType({
-    "dataset": DeletionRule(request=Permission.CREATE, review=Permission.DELETE),
-    "sample": DeletionRule(request=Permission.CREATE, review=Permission.DELETE),
-    "project": DeletionRule(request=Permission.DELETE, review=Permission.HARD_DELETE),
-    "instrument": DeletionRule(request=Permission.DELETE, review=Permission.HARD_DELETE),
+# What requesting a record's deletion takes. A pending request hides the record from everyone's lists,
+# so for a project or instrument it takes more than contributing.
+REQUEST_DELETION: Mapping[str, Permission] = MappingProxyType({
+    "dataset": Permission.CREATE,
+    "sample": Permission.CREATE,
+    "project": Permission.DELETE,
+    "instrument": Permission.DELETE,
 })
 
 

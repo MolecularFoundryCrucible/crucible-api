@@ -23,14 +23,13 @@ Deletion applies to datasets, samples, projects and instruments; any other resou
 |---|---|
 | Request deletion of a dataset or sample | `contributor` on the record |
 | Request deletion of a project or instrument | `admin` on the record |
-| Approve or reject a request for a dataset or sample | `admin` on the record |
-| Approve or reject a request for a project or instrument | `owner` on the record |
+| Approve or reject a request | `admin` on the record |
 | Withdraw a request | The requester |
 | Delete directly | `owner` on the record |
 | Read `GET /deletion_audit` with `scope=all` | Platform administrator |
 | Read `GET /deletion_audit` with `scope=submitted` | Any human user for their own requests |
 
-`DELETION_RULES` in `app/auth/catalog.py` declares what requesting and reviewing take for each record type. Platform administrators may do both on every record, and a requester who can review may approve their own request. Admins of a dataset or sample can approve requests but cannot delete directly. A record without an owner can be deleted directly only by a platform administrator. Service accounts without platform-administrator authority cannot review requests, and no service account can read the deletion audit.
+`REQUEST_DELETION` in `app/auth/catalog.py` declares what requesting takes for each record type. Admins can approve requests, their own included, but cannot delete directly. Platform administrators may do everything on every record. A record without an owner can be deleted directly only by a platform administrator. Service accounts without platform-administrator authority cannot review requests, and no service account can read the deletion audit.
 
 ## Deletion requests
 

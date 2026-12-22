@@ -41,7 +41,7 @@ from app.models.response_schemas import DetailResponse
 from app.services.resources.access import access_grant_read, access_grant_reads, with_grant_capabilities
 from app.services.resources.details import ResourceDetailOptions, load_resource_detail
 from app.auth.authentication import authorize_user
-from app.auth.catalog import DELETION_RULES
+from app.auth.catalog import REQUEST_DELETION
 from app.auth.authorization import caller_row, fetch_acl_rows, permission_filter, project_member_filter, require_grant, require_permission, resource_affiliation_filter
 from app.auth.permissions import (
     PUBLIC_GROUP_NAME,
@@ -49,7 +49,7 @@ from app.auth.permissions import (
     Permission,
     Principal,
     Role,
-    may_review_deletion,
+    has_permission,
     may_view_access,
 )
 from app.services.resources.access import set_public, sql_create_resource_acl
@@ -516,7 +516,7 @@ def create_deletion_request(
             )
 
         acl_rows = fetch_acl_rows(session, resource_id)
-        require_permission(session, auth_res, resource_id, DELETION_RULES[resource.resource_type].request, acl_rows=acl_rows)
+        require_permission(session, auth_res, resource_id, REQUEST_DELETION[resource.resource_type], acl_rows=acl_rows)
 
         existing = session.exec(
             select(DeletionRequest)
@@ -611,7 +611,7 @@ def create_deletion_request(
             requester=UserPublicRead.model_validate(requester) if requester else None,
             reviewer=None,
             capabilities=DeletionRequestCapabilities(
-                can_review=may_review_deletion(auth_res, resource.resource_type, acl_rows),
+                can_review=has_permission(auth_res, acl_rows, Permission.DELETE),
                 can_withdraw=True,
             ),
             preview=preview,

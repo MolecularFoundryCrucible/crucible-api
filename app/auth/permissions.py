@@ -12,7 +12,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Iterable, Optional
 
-from app.auth.catalog import DELETION_RULES, PLATFORM_ROLES, THRESHOLDS, Permission, PlatformPermission, PlatformRole, PlatformRoleDefinition, Role
+from app.auth.catalog import PLATFORM_ROLES, THRESHOLDS, Permission, PlatformPermission, PlatformRole, PlatformRoleDefinition, Role
 
 PUBLIC_GROUP_NAME = "public"
 
@@ -247,16 +247,9 @@ def may_view_members(principal: Principal, acl_rows: Iterable[tuple[int, Role]])
     return has_global_permission(principal, Permission.READ) or record_role(principal, acl_rows) is not None
 
 
-def may_review_deletion(principal: Principal, resource_type: Optional[str], acl_rows: Iterable[tuple[int, Role]]) -> bool:
-    """Whether the caller may approve or reject the deletion of this record."""
-    rule = DELETION_RULES.get(resource_type)
-    return rule is not None and has_permission(principal, acl_rows, rule.review)
-
-
-def may_read_deletion_request(principal: Principal, requester_user_id: Optional[int], resource_type: Optional[str],
-                              acl_rows: Iterable[tuple[int, Role]]) -> bool:
+def may_read_deletion_request(principal: Principal, requester_user_id: Optional[int], acl_rows: Iterable[tuple[int, Role]]) -> bool:
     """Whether the caller may see who requested a record's deletion and why: the requester and those who can review it."""
-    return principal.has_user_id(requester_user_id) or may_review_deletion(principal, resource_type, acl_rows)
+    return principal.has_user_id(requester_user_id) or has_permission(principal, acl_rows, Permission.DELETE)
 
 
 def can_grant(actor_role: Optional[Role], target_role: Role, current_role: Optional[Role] = None) -> bool:

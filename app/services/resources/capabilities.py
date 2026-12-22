@@ -6,7 +6,7 @@ from sqlmodel import Session
 
 from app.models.resource import ResourceCapabilities
 from app.auth.authorization import fetch_acl_rows
-from app.auth.catalog import DELETION_RULES
+from app.auth.catalog import REQUEST_DELETION
 from app.auth.permissions import Permission, Principal, Role, access_role, can_grant, has_permission, may_view_access
 
 
@@ -41,7 +41,7 @@ def record_capabilities(session: Session, principal: Principal, resource_type: s
 
     actor = access_role(principal, acl_rows)
     max_grant_role = next((role.db_value for role in policy.grant_roles if can_grant(actor, role)), None)
-    may_delete, may_request_deletion = may(Permission.HARD_DELETE), may(DELETION_RULES[resource_type].request)
+    may_delete, may_request_deletion = may(Permission.HARD_DELETE), may(REQUEST_DELETION[resource_type])
     if may_request_deletion and policy.has_assigned_records and has_deletion_blockers(session, resource_type, mfid):
         may_delete = may_request_deletion = False
     may_delete_files = policy.holds_files and may(Permission.DELETE)

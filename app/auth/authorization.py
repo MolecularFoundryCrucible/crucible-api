@@ -1,7 +1,7 @@
 """What a Principal may do: resource permissions, grants, the SQL filters that apply them, and safeguards."""
 import datetime
 from datetime import timedelta
-from typing import Callable, Iterable, Optional, Sequence
+from typing import Iterable, Optional, Sequence
 
 from fastapi import HTTPException
 from sqlalchemy.sql import and_
@@ -10,8 +10,7 @@ from sqlmodel import select
 from app.auth.authentication import load_principal
 from app.auth.permissions import (
     PUBLIC_GROUP_NAME, SESSION, THRESHOLDS, AccessGroupType, Permission, PlatformPermission, PlatformRole,
-    Principal, Role, access_role, can_grant, has_global_permission, has_permission, has_project_permission, may_view_access)
-from app.models.resource import ResourceCapabilities
+    Principal, Role, access_role, can_grant, has_global_permission, has_permission, has_project_permission)
 from app.tables import User
 
 
@@ -23,60 +22,6 @@ def fetch_acl_rows(session, mfid: str):
         .where(ResourceACL.mfid == mfid)
     ).all()
     return [(gid, Role.from_db(r)) for gid, r in rows if r is not None]
-
-
-def resource_capabilities(session, principal: Principal, mfid: str, *,
-                          manage_access_floor: Role = THRESHOLDS[Permission.MANAGE_ACL],
-                          allow_peer_grants: bool = True,
-                          status_permission: Optional[Permission] = Permission.DELETE,
-                          acl_rows: Optional[Sequence[tuple[int, Role]]] = None,
-                          can_delete: bool | Callable[[], bool] = False,
-                          request_deletion_with: Optional[Permission] = None,
-                          deletion_requested: Optional[bool] = None,
-                          holds_files: bool = False,
-                          grant_roles: Sequence[Role] = (Role.ADMIN, Role.EDITOR, Role.CONTRIBUTOR, Role.VIEWER)) -> ResourceCapabilities:
-    if acl_rows is None:
-        acl_rows = fetch_acl_rows(session, mfid)
-    actor = access_role(principal, acl_rows)
-    max_grant_role = next((
-        target.db_value for target in grant_roles
-        if can_grant(actor, target, floor=manage_access_floor, allow_peer=allow_peer_grants)
-    ), None)
-
-    may_delete = (
-        has_permission(principal, acl_rows, Permission.HARD_DELETE)
-        and (can_delete() if callable(can_delete) else can_delete)
-    )
-
-    if request_deletion_with is None:
-        may_request_deletion = may_delete
-    else:
-        may_request_deletion = has_permission(principal, acl_rows, request_deletion_with)
-    may_delete_files = holds_files and has_permission(principal, acl_rows, Permission.DELETE)
-    if may_request_deletion or may_delete_files:
-        if deletion_requested is None:
-            from app.services.resources.pending_deletion import get_active_deletion_request
-            deletion_requested = get_active_deletion_request(session, mfid) is not None
-        may_request_deletion = may_request_deletion and not deletion_requested
-        may_delete_files = may_delete_files and not deletion_requested
-
-    return ResourceCapabilities(
-        can_edit=has_permission(
-            principal, acl_rows, Permission.EDIT),
-        can_manage_access=max_grant_role is not None,
-        can_view_access=may_view_access(principal, acl_rows),
-        can_change_status=(
-            status_permission is not None
-            and has_permission(
-                principal, acl_rows, status_permission)
-        ),
-        can_transfer=has_permission(
-            principal, acl_rows, Permission.TRANSFER),
-        can_delete=may_delete,
-        can_delete_files=may_delete_files,
-        can_request_deletion=may_request_deletion,
-        max_grant_role=max_grant_role,
-    )
 
 
 def require_permission(session, principal: Principal, mfid: str,
@@ -108,17 +53,11 @@ def entry_capabilities(actor: Optional[Role], current: Optional[Role], *,
     }
 
 
-def require_grant(session, principal: Principal, mfid: str, target: Role, *, current: Optional[Role],
-                  floor: Role = Role.ADMIN, allow_peer: bool = True) -> None:
-    """Raise 403 unless `principal` may set a grant on `mfid` to `target`.
-
-    The cap binds on both ends: `current` is the role the entry holds now, None for a new one.
-    `floor` controls the minimum role that may manage grants, while `allow_peer` controls whether
-    equal roles are within that authority.
-    """
-
+def require_grant(session, principal: Principal, mfid: str, target: Role, *, current: Optional[Role]) -> None:
+    """Raise 403 unless the caller may set an entry on `mfid` to `target`. `current` is the role the
+    entry holds now, None for a new one: neither may be above the caller's own."""
     actor = access_role(principal, fetch_acl_rows(session, mfid))
-    if not can_grant(actor, target, current, floor=floor, allow_peer=allow_peer):
+    if not can_grant(actor, target, current):
         raise HTTPException(
             status_code=403,
             detail=(f"You hold {actor.name.lower() if actor else 'no role'} here "

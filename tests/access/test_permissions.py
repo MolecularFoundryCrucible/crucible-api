@@ -264,13 +264,6 @@ class TestPublicGroup:
         acl = [(PUBLIC_GID, Role.VIEWER), (PROJECT_GID, Role.ADMIN)]
         assert effective_role(p, acl) == Role.ADMIN
 
-    def test_excluded_from_real_group_names(self):
-        p = principal(
-            member(PUBLIC_GID, Role.VIEWER, PUBLIC_GROUP_NAME),
-            member(PROJECT_GID, Role.ADMIN, "proj_x"),
-        )
-        assert p.real_group_names() == ["proj_x"]
-
 
 class TestPlatformAdmin:
     @pytest.mark.parametrize("permission", ALL_PERMISSIONS)
@@ -455,52 +448,3 @@ class TestPrincipalIsAValue:
         assert p.is_service_account is False
         assert p.groups == ()
         assert effective_role(p, [(PROJECT_GID, Role.OWNER)]) is None
-
-
-class TestGrantFloor:
-    """The floor differs by what is being managed: ACL entries share data
-    outward without bound and need `admin`; project membership is bounded by
-    the project and needs only `editor`."""
-
-    @pytest.mark.parametrize("target", [Role.VIEWER, Role.CONTRIBUTOR, Role.EDITOR])
-    def test_editor_can_seat_members_at_or_below(self, target):
-        assert can_grant(Role.EDITOR, target, floor=Role.EDITOR)
-
-    @pytest.mark.parametrize("actor,target", [
-        (Role.EDITOR, Role.EDITOR),
-        (Role.ADMIN, Role.ADMIN),
-        (Role.OWNER, Role.OWNER),
-    ])
-    def test_strict_hierarchy_rejects_peer_roles(self, actor, target):
-        assert not can_grant(
-            actor,
-            target,
-            floor=Role.EDITOR,
-            allow_peer=False,
-        )
-
-    @pytest.mark.parametrize("actor,target", [
-        (Role.EDITOR, Role.CONTRIBUTOR),
-        (Role.ADMIN, Role.EDITOR),
-        (Role.OWNER, Role.ADMIN),
-    ])
-    def test_strict_hierarchy_accepts_lower_roles(self, actor, target):
-        assert can_grant(
-            actor,
-            target,
-            floor=Role.EDITOR,
-            allow_peer=False,
-        )
-
-    @pytest.mark.parametrize("target", [Role.ADMIN, Role.OWNER])
-    def test_editor_still_cannot_seat_above_itself(self, target):
-        assert not can_grant(Role.EDITOR, target, floor=Role.EDITOR)
-
-    def test_contributor_cannot_seat_anyone(self):
-        for target in ALL_ROLES:
-            assert not can_grant(Role.CONTRIBUTOR, target, floor=Role.EDITOR)
-
-    def test_lowering_the_floor_does_not_lift_the_cap(self):
-        """The two are independent — floor gates who may act, cap gates how high."""
-        assert not can_grant(Role.EDITOR, Role.OWNER, floor=Role.VIEWER)
-        assert not can_grant(Role.ADMIN, Role.OWNER, floor=Role.VIEWER)

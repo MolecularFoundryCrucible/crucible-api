@@ -11,7 +11,8 @@ from sqlmodel import Session, select
 
 from app.tables import AccessGroup, Instrument, Resource, ResourceACL, User
 from app.models.instrument import InstrumentUpdate
-from app.auth.authorization import require_permission, resource_capabilities
+from app.auth.authorization import require_permission
+from app.services.resources.capabilities import record_capabilities
 from app.auth.permissions import GroupMembership, Permission, PlatformRole, Principal, Role
 
 MFID, NAME = "inst-1", "xrd-1"
@@ -49,11 +50,7 @@ class TestEditingTheRecord:
         principal = op(session, Role.ADMIN)
         with pytest.raises(HTTPException):
             require_permission(session, principal, MFID, Permission.EDIT)
-        capabilities = resource_capabilities(
-            session,
-            principal,
-            MFID,
-        )
+        capabilities = record_capabilities(session, principal, "instrument", MFID)
         assert capabilities.model_dump() == {
             "can_edit": False,
             "can_manage_access": False,
@@ -91,11 +88,7 @@ class TestRetiring:
         principal = op(session, Role.ADMIN)
         with pytest.raises(HTTPException):
             require_permission(session, principal, MFID, Permission.DELETE)
-        capabilities = resource_capabilities(
-            session,
-            principal,
-            MFID,
-        )
+        capabilities = record_capabilities(session, principal, "instrument", MFID)
         assert capabilities.can_manage_access is False
         assert capabilities.can_change_status is False
         assert capabilities.can_transfer is False

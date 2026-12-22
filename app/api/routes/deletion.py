@@ -49,7 +49,7 @@ from app.utils.cursor_utils import (
     validate_cursor,
 )
 from app.utils.sql_utils import keyset_after, keyset_order
-from app.services.resources.rows import touch_resource_modification_time
+from app.services.resources.rows import lock_record, touch_resource_modification_time
 from app.services.resources.deletion import deletion_preview_read, deletion_summary
 from app.utils.general import get_utc_datetime
 
@@ -455,6 +455,7 @@ def _locked_request(session: Session, request_id: int) -> tuple[DeletionRequest,
     """The request and its record, locked record first: creating a request and deleting directly take
     the same order, so none of them can deadlock."""
     mfid = session.exec(select(DeletionRequest.resource_id).where(DeletionRequest.id == request_id)).first()
+    lock_record(session, mfid)
     resource = session.exec(select(Resource).where(Resource.mfid == mfid).with_for_update()).one_or_none()
     req = session.exec(select(DeletionRequest).where(DeletionRequest.id == request_id).with_for_update()).one_or_none()
     if req is None:
@@ -726,6 +727,7 @@ def hard_delete_resource_route(
 
     with Session(get_engine()) as session:
         actor = caller_row(session, auth_res)
+        lock_record(session, resource_id)
         resource = session.exec(
             select(Resource).where(Resource.mfid == resource_id).with_for_update()
         ).one_or_none()

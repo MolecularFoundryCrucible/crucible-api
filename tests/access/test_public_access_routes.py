@@ -1,13 +1,10 @@
-import threading
-import time
-
 import pytest
-from sqlalchemy import text
 from sqlmodel import Session, select
 
 from app.tables import AccessGroup, Resource, ResourceACL
 from app.auth.permissions import PUBLIC_GROUP_NAME, AccessGroupType, PlatformRole, Role
 from app.services.resources.access import is_public
+from tests.locks import run_while_held
 from tests.worlds import projects as people
 
 OWNER = "0000-0000-0000-0001"
@@ -217,32 +214,14 @@ def test_a_move_follows_the_new_projects_visibility(act, films, kind, stored_rec
     assert [(record[0], record[1]) for record in stored_records] == [(mfid, False), (mfid, True)]
 
 
-def in_flight(db_engine, statements, request):
-    """Run `request` while another transaction holds `statements` uncommitted; it must wait for that one."""
-    responses = []
-    thread = threading.Thread(target=lambda: responses.append(request()))
-    with db_engine.connect() as other, db_engine.connect() as monitor:
-        for statement, values in statements:
-            other.execute(text(statement), values)
-        thread.start()
-        waiting = text("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
-        deadline = time.monotonic() + 10
-        while not monitor.execute(waiting).scalar() and time.monotonic() < deadline:
-            monitor.rollback()
-            time.sleep(0.02)
-        assert monitor.execute(waiting).scalar() == 1
-        other.commit()
-        thread.join(10)
-    assert [r.status_code for r in responses] == [200], responses[0].text
-
-
 def test_a_record_created_while_its_project_is_published_becomes_public(act, films, db_engine):
     owner = act(people.OWNER)
-    in_flight(db_engine, [
+    response = run_while_held(db_engine, [
         ("SELECT 1 FROM idtype WHERE mfid = :project FOR SHARE", {"project": films["project"]}),
         ("INSERT INTO idtype (mfid, resource_type) VALUES ('ds-new', 'dataset')", {}),
         ("INSERT INTO dataset (unique_id, project_mfid) VALUES ('ds-new', :project)", {"project": films["project"]}),
     ], lambda: owner.put(f"/resources/{films['project']}/access/public"))
+    assert response.status_code == 200, response.text
     with Session(db_engine) as session:
         assert is_public(session, "ds-new") is True
 
@@ -251,9 +230,27 @@ def test_the_second_of_two_simultaneous_moves_sees_the_first(act, films, team_pr
     third = make.project("third", owner=team[people.OWNER]).unique_id
     owner, mfid = act(people.OWNER), films["datasets"]
     groups = {"dataset": mfid, "old": team_projects["films"][0], "new": team_projects["bulk"][0], "project": films["bulk"]}
-    in_flight(db_engine, [
+    response = run_while_held(db_engine, [
         ("UPDATE dataset SET project_mfid = :project WHERE unique_id = :dataset", groups),
         ("UPDATE resourceacl SET accessgroup_id = :new WHERE mfid = :dataset AND accessgroup_id = :old", groups),
     ], lambda: owner.post(f"/resources/{mfid}/project", params={"confirm": True}, json={"project_mfid": third}))
+    assert response.status_code == 200, response.text
     held = {g["principal_id"] for g in owner.get(f"/resources/{mfid}/access").json() if g["principal_type"] == "project"}
     assert held == {third}
+
+
+@pytest.mark.parametrize("action", ["delete", "approve", "move", "transfer", "instrument"])
+def test_writes_lock_the_dataset_before_its_resource_row(act, films, make, team, db_engine, action):
+    owner, mfid = act(people.OWNER), films["datasets"]
+    if action == "approve":
+        request_id = owner.post(f"/resources/{mfid}/delete").json()["id"]
+    send = {
+        "delete": lambda: owner.delete(f"/resources/{mfid}", params={"force": True}),
+        "approve": lambda: owner.patch(f"/deletion_requests/{request_id}", params={"status": "approved"}),
+        "move": lambda: owner.post(f"/resources/{mfid}/project", params={"confirm": True}, json={"project_mfid": films["bulk"]}),
+        "transfer": lambda: owner.post(f"/resources/{mfid}/transfer_ownership", params={"confirm": True}, json={"new_owner": people.EDITOR}),
+        "instrument": lambda instrument=make.instrument("scope", owner=team[people.OWNER]).unique_id: owner.put(f"/datasets/{mfid}/instrument", json={"instrument_mfid": instrument}),
+    }[action]
+    response = run_while_held(db_engine, [("SELECT 1 FROM dataset WHERE unique_id = :mfid FOR UPDATE", {"mfid": mfid})], send,
+                              free=("SELECT 1 FROM idtype WHERE mfid = :mfid FOR UPDATE", {"mfid": mfid}))
+    assert response.status_code == 200, response.text

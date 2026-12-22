@@ -6,8 +6,9 @@
 
 - If a worker deployment's pods now use a different service account than the one that registered it, move them as [Deployments](docs/workers.md#deployments) describes.
 - To delegate membership management in a project without an admin or owner, promote a member to `admin`.
+- Before migration `c4a91e7d52b6`, list the public projects: it makes them private. Tell their admins to publish them again if their datasets and samples may be public.
+- Before migration `c4a91e7d52b6`, check that no access group is named `public_project`: it fails if one is.
 - Stop the API before running migration `c4a91e7d52b6` and start this release after it: the previous release cannot use the migrated database.
-- Projects that are public before the migration become private; tell their admins to publish them again if their datasets and samples may be public.
 
 ### Added
 
@@ -40,6 +41,7 @@
 - Two simultaneous moves of a dataset or sample no longer leave the first project with access.
 - Moving a dataset or sample to another project updates its stored `record.json`.
 - Reviewing a deletion request and deleting the same record directly can no longer deadlock.
+- Deleting, moving, transferring or assigning an instrument to a dataset or sample can no longer deadlock with an edit or upload to it.
 - `can_request_deletion` is true for admins of an empty project or instrument.
 - `can_remove` is true on a project's public access entry for callers who can remove it.
 - `GET /users/{user_ref}/datasets/{dataset_mfid}` reports a platform contributor's own grant when it is higher than `contributor`.

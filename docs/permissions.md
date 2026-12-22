@@ -155,7 +155,7 @@ A public record is readable by every signed-in user. It is public for one or bot
 - The routes require `admin` on the record; `PATCH` on a dataset or sample rejects `public`. Public access is visibility, not a role: it does not count toward reading the grant list or toward the `role` field in responses.
 - The stored `record.json` holds the value at the record's last write.
 
-Which records belong to a project comes from `project_mfid`, never from grants. Creating, moving and publishing lock the project's resource row, so a record cannot miss a change of its project.
+Which records belong to a project comes from `project_mfid`, never from grants. Creating, moving and publishing lock the project's resource row, so a record cannot miss a change of its project. Writes to a dataset or sample lock it before its resource row (`lock_record`), so that no two of them deadlock.
 
 ## Changing access
 
@@ -186,7 +186,7 @@ Ownership and project are not editable fields. `PATCH` rejects them, and two rou
 - `POST /resources/{mfid}/transfer_ownership` requires `owner`. For a dataset or sample, the previous owner's grant is removed and the new owner's identity group receives `owner`, because a remaining grant on a personal group would have no meaning. For a project or instrument, the previous owner is demoted to `admin` and remains a member, and the new owner is added to the group if needed; an instrument cannot be owned by a service account. The owner columns on the record are updated in the same step.
 - `POST /resources/{mfid}/project` (datasets and samples) requires `admin` on the record and `contributor` in the target project. The previous project's grant is removed, the new project receives `admin`, and `project_mfid` is updated. The record becomes public if the new project is, and loses public access that came from the previous one.
 
-A move or transfer revokes nothing other than the one grant it replaces. Explicit shares with users or other projects, the record's own public grant, the instrument grant and the owner (on a move) are all retained. After a move, review the grant list if the old project's members were also given access by another grant. `PUT /datasets/{dataset_mfid}/instrument` follows the same rule: it moves only the outgoing instrument's two grants.
+A move replaces the project grant and recalculates the public access that comes from the project. An ownership transfer replaces only the owner grant. Explicit shares with users or other projects, the record's own public grant, the instrument grant and the owner (on a move) are all retained. After a move, review the grant list if the old project's members were also given access by another grant. `PUT /datasets/{dataset_mfid}/instrument` follows the same rule: it moves only the outgoing instrument's two grants.
 
 ## Non-obvious rules
 

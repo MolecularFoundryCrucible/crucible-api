@@ -86,7 +86,7 @@ from app.services.resources.links import reject_lineage_cycle, reject_self_link,
 from app.utils.search_utils import NAME_SEARCHES, name_search
 from app.models.query_params import requested_owners
 from app.services.users import owned_by_any, owner_fields, record_owner_orcid, owners_of, resolve_create_owner
-from app.services.resources.rows import record_resource, assert_mfid_available, touch_resource_modification_time
+from app.services.resources.rows import lock_record, record_resource, assert_mfid_available, touch_resource_modification_time
 from app.services.resources.access import is_public, public_fields, public_grant_exists, public_sources_column, public_sources_of, sql_create_resource_acl, create_standard_acls, set_public
 from app.utils.sql_utils import add_or_update, offset_page
 from app.services.resources.pending_deletion import assert_not_pending_deletion, assert_parent_accepts_assignment, deletion_filter_for
@@ -341,6 +341,7 @@ def assign_dataset_instrument(auth_res: Annotated[Principal, Depends(authorize_u
     user_unique_id = auth_res.user_id
 
     with Session(get_engine()) as session:
+        lock_record(session, dsid)
         ds = dataset_or_404(session, dsid)
 
         require_permission(session, auth_res, dsid, Permission.MANAGE_ACL)

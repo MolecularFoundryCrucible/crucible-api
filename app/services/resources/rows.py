@@ -4,7 +4,7 @@ from fastapi import HTTPException
 from sqlmodel import select
 
 from app.build_info import version_stamp
-from app.tables import FileVersion, Resource
+from app.tables import Dataset, FileVersion, Resource, Sample
 from app.utils.general import get_utc_datetime
 
 
@@ -20,6 +20,17 @@ def record_resource(session, mfid: str, resource_type: str, now=None) -> Resourc
     resource.created_with_api_version, resource.api_version_githash = version_stamp()
     session.add(resource)
     return resource
+
+
+def lock_record(session, mfid: str) -> Dataset | Sample | None:
+    """Lock a dataset or sample until commit and return it as it is now, or None when `mfid` names
+    neither. Take it before locking the resource row or adding a grant, whose foreign key locks that
+    row too: every write to a dataset or sample uses this order, so that no two of them deadlock."""
+    for model in (Dataset, Sample):
+        record = session.exec(select(model).where(model.unique_id == mfid).with_for_update().execution_options(populate_existing=True)).one_or_none()
+        if record is not None:
+            return record
+    return None
 
 
 def assert_mfid_available(session, mfid: str, resource_type: str) -> None:

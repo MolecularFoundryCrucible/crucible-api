@@ -43,7 +43,7 @@ def create_members_group(session: Session, instrument_mfid: str, owner: User) ->
     session.add(group)
     session.flush()
     session.add(UserAccessGroupLink(user_id=owner.id, accessgroup_id=group.id, role=Role.OWNER.db_value))
-    sql_create_resource_acl(group, instrument_mfid, read=True, write=True, session=session, permission=Role.OWNER)
+    sql_create_resource_acl(group, instrument_mfid, session=session, permission=Role.OWNER)
     return group
 
 
@@ -52,7 +52,7 @@ def grant_dataset(session: Session, dataset_mfid: str, instrument_mfid: str) -> 
     from app.services.resources.access import sql_create_resource_acl
 
     sql_create_resource_acl(require_members_group(session, instrument_mfid), dataset_mfid,
-                            read=True, write=False, session=session, permission=Role.VIEWER)
+                            session=session, permission=Role.VIEWER)
 
 
 def revoke_dataset(session: Session, dataset_mfid: str, instrument_mfid: str) -> None:
@@ -224,24 +224,24 @@ REPAIR_STATEMENTS = (
                          WHERE existing.user_id = person.user_id AND existing.accessgroup_id = members.id)""",
     """DELETE FROM resourceacl WHERE mfid IN (SELECT unique_id FROM instrument) AND accessgroup_id IN (
            SELECT id FROM accessgroup WHERE group_type IN ('identity', 'project'))""",
-    """INSERT INTO resourceacl (mfid, accessgroup_id, read, write, permission)
-       SELECT i.unique_id, members.id, true, true, 'owner' FROM instrument i
+    """INSERT INTO resourceacl (mfid, accessgroup_id, permission)
+       SELECT i.unique_id, members.id, 'owner' FROM instrument i
        JOIN accessgroup members ON members.group_name = i.unique_id || :suffix AND members.group_type = 'instrument_member'
        WHERE NOT EXISTS (SELECT 1 FROM resourceacl acl WHERE acl.mfid = i.unique_id AND acl.accessgroup_id = members.id)""",
     """DELETE FROM resourceacl WHERE accessgroup_id IN (SELECT id FROM accessgroup WHERE group_type = 'instrument_member')
        AND NOT EXISTS (SELECT 1 FROM accessgroup g WHERE g.id = resourceacl.accessgroup_id AND g.group_name = resourceacl.mfid || :suffix)
        AND NOT EXISTS (SELECT 1 FROM dataset d JOIN accessgroup g ON g.group_name = d.instrument_mfid || :suffix
                        WHERE d.unique_id = resourceacl.mfid AND g.id = resourceacl.accessgroup_id)""",
-    """INSERT INTO resourceacl (mfid, accessgroup_id, read, write, permission)
-       SELECT d.unique_id, members.id, true, false, 'viewer' FROM dataset d
+    """INSERT INTO resourceacl (mfid, accessgroup_id, permission)
+       SELECT d.unique_id, members.id, 'viewer' FROM dataset d
        JOIN idtype record ON record.mfid = d.unique_id
        JOIN accessgroup members ON members.group_name = d.instrument_mfid || :suffix AND members.group_type = 'instrument_member'
        WHERE NOT EXISTS (SELECT 1 FROM resourceacl acl WHERE acl.mfid = d.unique_id AND acl.accessgroup_id = members.id)""",
     """DELETE FROM resourceacl WHERE accessgroup_id IN (SELECT id FROM accessgroup WHERE group_type = 'instrument')
        AND NOT EXISTS (SELECT 1 FROM dataset d JOIN accessgroup g ON g.group_name = d.instrument_mfid
                        WHERE d.unique_id = resourceacl.mfid AND g.id = resourceacl.accessgroup_id)""",
-    """INSERT INTO resourceacl (mfid, accessgroup_id, read, write, permission)
-       SELECT d.unique_id, operator_group.id, true, true, 'contributor' FROM dataset d
+    """INSERT INTO resourceacl (mfid, accessgroup_id, permission)
+       SELECT d.unique_id, operator_group.id, 'contributor' FROM dataset d
        JOIN idtype record ON record.mfid = d.unique_id
        JOIN accessgroup operator_group ON operator_group.group_name = d.instrument_mfid AND operator_group.group_type = 'instrument'
        WHERE NOT EXISTS (SELECT 1 FROM resourceacl acl WHERE acl.mfid = d.unique_id AND acl.accessgroup_id = operator_group.id)""",

@@ -21,7 +21,7 @@ def upload_dataset(db_engine):
         session.add_all([user, group, Resource(mfid="ds", resource_type="dataset"), Dataset(unique_id="ds", dataset_name="data")])
         session.commit()
         session.add(UserAccessGroupLink(user_id=user.id, accessgroup_id=group.id, role="owner"))
-        session.add(ResourceACL(mfid="ds", accessgroup_id=group.id, read=True, write=True, permission="owner"))
+        session.add(ResourceACL(mfid="ds", accessgroup_id=group.id, permission="owner"))
         session.commit()
 
 
@@ -81,3 +81,16 @@ def test_parallel_filename_reservation_and_owner_quota(db_engine):
         assert sorted(pool.map(begin, range(2))) == [200, 429]
     with Session(engine) as session:
         assert len(session.exec(select(UploadSession)).all()) == 1
+
+
+def test_a_reservation_waiting_for_its_dataset_lets_others_reference_the_uploader(db_engine):
+    """Deleting a dataset records who did it while holding the dataset, which needs a key lock on that user."""
+    from tests.locks import run_while_held
+
+    with Session(db_engine) as session:
+        principal = load_principal(session, internal_id(session, "owner"))
+    config = MultipartStorageConfig(enabled=True)
+    upload = run_while_held(db_engine, [("SELECT 1 FROM dataset WHERE unique_id = 'ds' FOR UPDATE", {})],
+                            lambda: reserve(db_engine, principal, "ds", MultipartInitiate(filename="data", size=1), None, config),
+                            free=("SELECT 1 FROM \"user\" WHERE unique_id = 'owner' FOR KEY SHARE", {}))
+    assert upload.dataset_mfid == "ds"

@@ -1,8 +1,7 @@
-from sqlmodel import Session, delete, select, update
+from sqlmodel import Session, delete, select
 
 from app.tables import AccessGroup, Dataset, Project, Resource, ResourceACL, Sample, User
 from app.auth.permissions import PUBLIC_GROUP_NAME, PlatformRole
-from app.services.resources.access import set_public
 
 
 def test_dataset_creation_rolls_back_when_owner_group_is_missing(
@@ -109,15 +108,3 @@ def test_publishing_rolls_back_when_public_group_is_missing(
         ).one_or_none() is None
         assert session.exec(select(Resource)).all() == []
         assert session.exec(select(ResourceACL)).all() == []
-
-
-def test_unpublishing_without_public_group_marks_the_record_private(db_engine, make):
-    dataset = make.dataset("was-public", owner=make.person())
-    with Session(db_engine) as session:
-        session.exec(update(Dataset).where(Dataset.unique_id == dataset.unique_id).values(public=True))
-        session.exec(update(Resource).where(Resource.mfid == dataset.unique_id).values(public=True))
-        session.exec(delete(AccessGroup).where(AccessGroup.group_name == PUBLIC_GROUP_NAME))
-        set_public(session, dataset.unique_id, False)
-        session.commit()
-        assert session.exec(select(Dataset.public).where(Dataset.unique_id == dataset.unique_id)).one() is False
-        assert session.exec(select(Resource.public).where(Resource.mfid == dataset.unique_id)).one() is False

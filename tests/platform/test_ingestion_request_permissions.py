@@ -11,15 +11,14 @@ from app.tables import (
 from app.auth.permissions import PlatformRole, Role
 
 
-def _setup_ingestion_request(db_engine, *, public=False, permission=None, suffix=""):
+def _setup_ingestion_request(db_engine, *, permission=None, suffix=""):
     with Session(db_engine) as session:
         dataset = Dataset(
             unique_id=f"ds_ingestion_access{suffix}",
             dataset_name="test",
-            public=public,
         )
         session.add_all([
-            Resource(mfid=dataset.unique_id, resource_type="dataset", public=public),
+            Resource(mfid=dataset.unique_id, resource_type="dataset"),
             dataset,
         ])
         session.commit()
@@ -34,8 +33,6 @@ def _setup_ingestion_request(db_engine, *, public=False, permission=None, suffix
             session.add(ResourceACL(
                 mfid=dataset.unique_id,
                 accessgroup_id=group.id,
-                read=True,
-                write=permission != Role.VIEWER,
                 permission=permission.db_value,
             ))
 
@@ -51,10 +48,9 @@ def _setup_file_ingestion_request(db_engine):
         dataset = Dataset(
             unique_id="ds_file_filter",
             dataset_name="test",
-            public=False,
         )
         session.add_all([
-            Resource(mfid=dataset.unique_id, resource_type="dataset", public=False),
+            Resource(mfid=dataset.unique_id, resource_type="dataset"),
             dataset,
         ])
         session.commit()
@@ -66,8 +62,6 @@ def _setup_file_ingestion_request(db_engine):
         session.add(ResourceACL(
             mfid=dataset.unique_id,
             accessgroup_id=group.id,
-            read=True,
-            write=False,
             permission=Role.VIEWER.db_value,
         ))
 
@@ -102,8 +96,8 @@ def test_platform_admin_can_read_ingestion_request_without_group_membership(clie
     assert response.status_code == 200, response.text
 
 
-def test_legacy_public_boolean_does_not_authorize_ingestion_read(client, db_engine, auth_as):
-    request_id, _, _ = _setup_ingestion_request(db_engine, public=True)
+def test_a_caller_without_access_cannot_read_an_ingestion_request(client, db_engine, auth_as):
+    request_id, _, _ = _setup_ingestion_request(db_engine)
     auth_as("ordinary-user")
 
     response = client.get(f"/ingestion_requests/{request_id}")
@@ -187,8 +181,8 @@ def test_acl_viewer_unfiltered_list_only_includes_accessible_ingestion_requests(
     assert [item["id"] for item in response.json()["items"]] == [accessible_id]
 
 
-def test_legacy_public_boolean_does_not_authorize_ingestion_list(client, db_engine, auth_as):
-    _, dataset_mfid, _ = _setup_ingestion_request(db_engine, public=True)
+def test_a_caller_without_access_cannot_list_ingestion_requests(client, db_engine, auth_as):
+    _, dataset_mfid, _ = _setup_ingestion_request(db_engine)
     auth_as("ordinary-user")
 
     response = client.get("/ingestion_requests", params={"dataset_id": dataset_mfid})

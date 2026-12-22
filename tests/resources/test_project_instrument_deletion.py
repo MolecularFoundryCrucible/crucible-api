@@ -71,7 +71,7 @@ def _project(db_engine, project_id, lead_orcid):
             user_id=lead.id, accessgroup_id=ag.id, role=Role.OWNER.db_value))
         session.add(ResourceACL(
             mfid=project.unique_id, accessgroup_id=ag.id,
-            read=True, write=True, permission=Role.OWNER.db_value))
+            permission=Role.OWNER.db_value))
         session.commit()
         return project.unique_id
 
@@ -124,7 +124,7 @@ def _grant_on_other_resource(db_engine, project_mfid, permission=Role.CONTRIBUTO
         ag_id = _group_id(session, project_mfid)
         session.add(ResourceACL(
             mfid="other-ds", accessgroup_id=ag_id,
-            read=True, write=True, permission=permission.db_value))
+            permission=permission.db_value))
         session.commit()
 
 
@@ -327,7 +327,7 @@ class TestBlockers:
             session.add(Resource(mfid=dataset.unique_id, resource_type="dataset"))
             session.add(ResourceACL(
                 mfid=dataset.unique_id, accessgroup_id=owner_group.id,
-                read=True, write=True, permission=Role.OWNER.db_value))
+                permission=Role.OWNER.db_value))
             session.commit()
         return project_mfid
 
@@ -413,7 +413,7 @@ class TestBlockers:
             session.add(Resource(mfid="late-ds", resource_type="dataset"))
             session.add(ResourceACL(
                 mfid="late-ds", accessgroup_id=owner_group.id,
-                read=True, write=True, permission=Role.OWNER.db_value))
+                permission=Role.OWNER.db_value))
             session.commit()
 
         resp = client.patch(f"/deletion_requests/{created['id']}", params={"status": "approved"})
@@ -520,7 +520,7 @@ class TestPendingState:
             ag_id = _group_id(session, "reassign-owner")
             session.add(ResourceACL(
                 mfid="reassign-ds", accessgroup_id=ag_id,
-                read=True, write=True, permission=Role.OWNER.db_value))
+                permission=Role.OWNER.db_value))
             session.add(UserAccessGroupLink(
                 user_id=reassign_user.id,
                 accessgroup_id=_group_id(session, project_mfid),
@@ -557,7 +557,7 @@ class TestPendingState:
                     AccessGroup.group_name == "pending-contrib-2")).one()
             session.add(ResourceACL(
                 mfid="pending-ds", accessgroup_id=personal_ag.id,
-                read=True, write=True, permission=Role.OWNER.db_value))
+                permission=Role.OWNER.db_value))
             inst_ag = session.exec(
                 select(AccessGroup).where(AccessGroup.group_name == mfid)).one()
             contrib = session.exec(
@@ -596,7 +596,7 @@ class TestCrossGrants:
                     AccessGroup.group_name == "other-owner")).one()
             session.add(ResourceACL(
                 mfid="other-ds", accessgroup_id=other_group.id,
-                read=True, write=True, permission=Role.OWNER.db_value))
+                permission=Role.OWNER.db_value))
             session.commit()
 
         auth_as("cross-owner-1", groups=[], platform_role=PlatformRole.ADMIN)
@@ -676,7 +676,7 @@ class TestDatasetSampleForcedDeleteUnchanged:
             ag_id = _group_id(session, "ds-owner-del")
             session.add(ResourceACL(
                 mfid="ds-del-1", accessgroup_id=ag_id,
-                read=True, write=True, permission=Role.OWNER.db_value))
+                permission=Role.OWNER.db_value))
             session.commit()
 
         auth_as("ds-owner-del", groups=[("ds-owner-del", _group_id_session(db_engine, "ds-owner-del"), Role.OWNER)])
@@ -698,7 +698,7 @@ class TestDatasetSampleForcedDeleteUnchanged:
             ag_id = _group_id(session, "smp-owner-del")
             session.add(ResourceACL(
                 mfid="smp-del-1", accessgroup_id=ag_id,
-                read=True, write=True, permission=Role.OWNER.db_value))
+                permission=Role.OWNER.db_value))
             session.commit()
 
         auth_as("smp-owner-del", groups=[("smp-owner-del", _group_id_session(db_engine, "smp-owner-del"), Role.OWNER)])
@@ -804,7 +804,7 @@ class TestMetadataAndCapability:
             ag_id = _group_id(session, "ds-cap-owner")
             session.add(ResourceACL(
                 mfid="ds-cap-1", accessgroup_id=ag_id,
-                read=True, write=True, permission=Role.OWNER.db_value))
+                permission=Role.OWNER.db_value))
             session.commit()
 
         auth_as("ds-cap-owner", groups=[("ds-cap-owner", _group_id_session(db_engine, "ds-cap-owner"), Role.OWNER)])

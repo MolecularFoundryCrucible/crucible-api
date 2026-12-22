@@ -1,11 +1,8 @@
-import threading
-import time
-
 import pytest
-from sqlalchemy import text
 from sqlmodel import Session
 
 from app.tables import Dataset, Resource, ResourceACL
+from tests.locks import run_while_held
 from tests.worlds.projects import ALICE, BOB, CONTRIBUTOR, EDITOR, OWNER, STRANGER
 
 
@@ -13,7 +10,7 @@ from tests.worlds.projects import ALICE, BOB, CONTRIBUTOR, EDITOR, OWNER, STRANG
 def films_dataset(team_projects, db_engine):  # noqa: F811
     with Session(db_engine) as session:
         session.add_all([Resource(mfid="ds-films", resource_type="dataset"), Dataset(unique_id="ds-films", dataset_name="d", project_mfid=team_projects["films"][1]),
-                         ResourceACL(mfid="ds-films", accessgroup_id=team_projects["films"][0], read=True, write=True, permission="admin")])
+                         ResourceACL(mfid="ds-films", accessgroup_id=team_projects["films"][0], permission="admin")])
         session.commit()
     return "ds-films"
 
@@ -73,18 +70,8 @@ def test_the_requester_withdraws_a_pending_request(act, films_dataset):  # noqa:
 def test_closing_a_request_locks_the_record_before_the_request(act, films_dataset, db_engine, method, path, params):  # noqa: F811
     client = act(OWNER)
     request_id = client.post(f"/resources/{films_dataset}/delete").json()["id"]
-    responses = []
-    closing = threading.Thread(target=lambda: responses.append(client.request(method, f"/deletion_requests/{request_id}{path}", params=params)))
-    with db_engine.connect() as deleting, db_engine.connect() as monitor:
-        deleting.execute(text("SELECT 1 FROM idtype WHERE mfid = :mfid FOR UPDATE"), {"mfid": films_dataset})
-        closing.start()
-        waiting = text("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
-        deadline = time.monotonic() + 10
-        while not monitor.execute(waiting).scalar() and time.monotonic() < deadline:
-            monitor.rollback()
-            time.sleep(0.02)
-        assert monitor.execute(waiting).scalar() == 1
-        deleting.execute(text("SELECT 1 FROM deletionrequest WHERE id = :id FOR UPDATE NOWAIT"), {"id": request_id})
-        deleting.rollback()
-        closing.join(10)
-    assert [r.status_code for r in responses] == [200]
+    response = run_while_held(
+        db_engine, [("SELECT 1 FROM idtype WHERE mfid = :mfid FOR UPDATE", {"mfid": films_dataset})],
+        lambda: client.request(method, f"/deletion_requests/{request_id}{path}", params=params),
+        free=("SELECT 1 FROM deletionrequest WHERE id = :id FOR UPDATE", {"id": request_id}))
+    assert response.status_code == 200, response.text

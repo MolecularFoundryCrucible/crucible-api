@@ -136,9 +136,8 @@ def record_roles(session: Session, principal: Principal, mfids) -> dict[str, str
     }
 
 
-def sql_create_resource_acl(ag, mfid, read, write, session, permission):
-    """Create an ACL entry. `permission` is the granted role; read/write are
-    the pre-role columns, kept in step until they are dropped in phase 5."""
+def sql_create_resource_acl(ag, mfid, session, permission):
+    """Create an ACL entry. `permission` is the granted role."""
     if ag is None:
         raise ValueError(f"Access group not found: cannot create ACL for resource '{mfid}'")
     acl = session.exec(
@@ -147,8 +146,7 @@ def sql_create_resource_acl(ag, mfid, read, write, session, permission):
         .where(ResourceACL.mfid == mfid)
     ).one_or_none()
     if not acl:
-        acl = ResourceACL(accessgroup_id=ag.id, mfid=mfid, read=read, write=write,
-                          permission=permission.db_value)
+        acl = ResourceACL(accessgroup_id=ag.id, mfid=mfid, permission=permission.db_value)
         session.add(acl)
         session.flush()
     elif acl.permission is None:
@@ -184,8 +182,7 @@ def create_standard_acls(session, mfid, owner_id, requestor_id, project_mfid=Non
                 status_code=409,
                 detail=f"Owner '{owner_id}' has no personal access group",
             )
-        sql_create_resource_acl(owner_ag, mfid, read=True, write=True,
-                                session=session, permission=Role.OWNER)
+        sql_create_resource_acl(owner_ag, mfid, session=session, permission=Role.OWNER)
 
     if project_mfid:
         proj_ag = session.exec(select(AccessGroup).where(
@@ -197,15 +194,13 @@ def create_standard_acls(session, mfid, owner_id, requestor_id, project_mfid=Non
                 status_code=409,
                 detail=f"Project '{project_mfid}' has no access group",
             )
-        sql_create_resource_acl(proj_ag, mfid, read=True, write=True,
-                                session=session, permission=Role.ADMIN)
+        sql_create_resource_acl(proj_ag, mfid, session=session, permission=Role.ADMIN)
 
 
 def set_public(session, mfid: str, is_public: bool):
     """Add or remove the resource's ACL entry against the virtual public group, which is what
     "public" means. The only writer of public state, called when a record is created and by
     PUT and DELETE /resources/{mfid}/access/public."""
-    from sqlalchemy import update
     from app.auth.permissions import PUBLIC_GROUP_NAME, AccessGroupType, Role
 
     pub = session.exec(
@@ -220,10 +215,6 @@ def set_public(session, mfid: str, is_public: bool):
                 status_code=409,
                 detail="Public access group is not provisioned",
             )
-    # Older pods read these columns during a rollout, and Dataset.public overwrites the grant there.
-    session.exec(update(Resource).where(Resource.mfid == mfid).values(public=is_public))
-    session.exec(update(Dataset).where(Dataset.unique_id == mfid).values(public=is_public))
-    if pub is None:
         return
 
     existing = session.exec(
@@ -237,13 +228,9 @@ def set_public(session, mfid: str, is_public: bool):
             existing = ResourceACL(
                 mfid=mfid,
                 accessgroup_id=pub.id,
-                read=True,
-                write=False,
                 permission=Role.VIEWER.db_value,
             )
         else:
-            existing.read = True
-            existing.write = False
             existing.permission = Role.VIEWER.db_value
         session.add(existing)
     elif not is_public and existing is not None:
@@ -252,7 +239,7 @@ def set_public(session, mfid: str, is_public: bool):
 
 def public_grant_exists(mfid_column):
     """SQL expression for whether a record is public: an ACL entry for the virtual public group.
-    Every response and filter reads this, never a `public` column."""
+    Every response and filter reads this."""
     from sqlalchemy import exists
     from app.auth.permissions import PUBLIC_GROUP_NAME, AccessGroupType
 

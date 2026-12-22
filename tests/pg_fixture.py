@@ -139,8 +139,8 @@ def seed_permissions(engine):
         session.add_all([UserAccessGroupLink(user_id=users[orcid].id, accessgroup_id=groups[name].id, role=role) for orcid, name, role in memberships])
         public_id = session.execute(text("SELECT id FROM accessgroup WHERE group_name = 'public'")).scalar_one()
         for mfid, owner, public in (("ds-pub", LEAD, True), ("ds-priv", MEMBER, False)):
-            session.add(Resource(mfid=mfid, resource_type="dataset", public=public))
-            session.add(Dataset(unique_id=mfid, dataset_name=mfid, public=public, project_mfid="proj_x", owner_user_id=users[owner].id))
+            session.add(Resource(mfid=mfid, resource_type="dataset"))
+            session.add(Dataset(unique_id=mfid, dataset_name=mfid, project_mfid="proj_x", owner_user_id=users[owner].id))
         session.flush()
         grants = [
             ("ds-pub", groups[LEAD].id, "owner"), ("ds-pub", groups["proj_x"].id, "admin"),
@@ -148,7 +148,7 @@ def seed_permissions(engine):
             ("ds-priv", groups[MEMBER].id, "owner"), ("ds-priv", groups["proj_x"].id, "admin"),
             ("ds-priv", groups["xrd-typo"].id, "editor"),
         ]
-        session.add_all([ResourceACL(mfid=mfid, accessgroup_id=group_id, read=True, write=role != "viewer", permission=role) for mfid, group_id, role in grants])
+        session.add_all([ResourceACL(mfid=mfid, accessgroup_id=group_id, permission=role) for mfid, group_id, role in grants])
         session.commit()
 
 

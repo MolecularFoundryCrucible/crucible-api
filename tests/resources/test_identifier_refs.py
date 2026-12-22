@@ -55,16 +55,16 @@ def _setup(db_engine):
             UserAccessGroupLink(user_id=owner.id, accessgroup_id=project_ag.id, role="owner"),
             UserAccessGroupLink(user_id=owner.id, accessgroup_id=other_ag.id, role="owner"),
             UserAccessGroupLink(user_id=member.id, accessgroup_id=project_ag.id, role="viewer"),
-            ResourceACL(mfid=instrument.unique_id, accessgroup_id=owner_ag.id, read=True,
-                        write=True, permission=Role.OWNER.db_value),
-            ResourceACL(mfid="ds_1", accessgroup_id=owner_ag.id, read=True, write=True,
+            ResourceACL(mfid=instrument.unique_id, accessgroup_id=owner_ag.id,
                         permission=Role.OWNER.db_value),
-            ResourceACL(mfid="ds_1", accessgroup_id=project_ag.id, read=True, write=True,
+            ResourceACL(mfid="ds_1", accessgroup_id=owner_ag.id,
+                        permission=Role.OWNER.db_value),
+            ResourceACL(mfid="ds_1", accessgroup_id=project_ag.id,
                         permission=Role.ADMIN.db_value),
-            ResourceACL(mfid=project.unique_id, accessgroup_id=project_ag.id, read=True,
-                        write=True, permission=Role.OWNER.db_value),
-            ResourceACL(mfid=other.unique_id, accessgroup_id=other_ag.id, read=True,
-                        write=True, permission=Role.OWNER.db_value),
+            ResourceACL(mfid=project.unique_id, accessgroup_id=project_ag.id,
+                        permission=Role.OWNER.db_value),
+            ResourceACL(mfid=other.unique_id, accessgroup_id=other_ag.id,
+                        permission=Role.OWNER.db_value),
         ])
         session.commit()
         return {
@@ -268,8 +268,8 @@ def test_thumbnail_and_sample_link_responses_carry_mfids(client, db_engine, auth
         session.add(Sample(unique_id="s_1", sample_name="s", owner_orcid=OWNER,
                            project_id="Proj-Slug", project_mfid=ids["project"]))
         session.add(Resource(mfid="s_1", resource_type="sample"))
-        session.add(ResourceACL(mfid="s_1", accessgroup_id=ids["owner_ag"], read=True,
-                                write=True, permission=Role.OWNER.db_value))
+        session.add(ResourceACL(mfid="s_1", accessgroup_id=ids["owner_ag"],
+                                permission=Role.OWNER.db_value))
         session.commit()
     _as_owner(auth_as, ids)
 

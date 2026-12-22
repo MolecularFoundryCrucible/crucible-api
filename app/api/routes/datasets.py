@@ -86,7 +86,7 @@ from app.services.resources.links import reject_lineage_cycle, reject_self_link,
 from app.utils.search_utils import NAME_SEARCHES, name_search
 from app.models.query_params import requested_owners
 from app.services.users import owned_by_any, owner_fields, record_owner_orcid, owners_of, resolve_create_owner
-from app.services.resources.rows import record_resource, assert_mfid_available, touch_resource_modification_time
+from app.services.resources.rows import lock_record, record_resource, assert_mfid_available, touch_resource_modification_time
 from app.services.resources.access import is_public, public_grant_exists, sql_create_resource_acl, create_standard_acls, set_public
 from app.utils.sql_utils import add_or_update, offset_page
 from app.services.resources.pending_deletion import assert_not_pending_deletion, assert_parent_accepts_assignment, deletion_filter_for
@@ -189,7 +189,7 @@ def create_dataset(auth_res: Annotated[Principal, Depends(authorize_user)],
         session.flush()
 
         ri = record_resource(session, ds.unique_id, "dataset")
-        set_public(session, ds.unique_id, bool(ds.public))
+        set_public(session, ds.unique_id, bool(dataset.public))
         
         session.flush()
 
@@ -207,8 +207,7 @@ def create_dataset(auth_res: Annotated[Principal, Depends(authorize_user)],
                 raise HTTPException(
                     status_code=500,
                     detail=f"Instrument '{instrument.instrument_name}' has no operator group provisioned")
-            sql_create_resource_acl(inst_ag, ds.unique_id, read=True, write=True,
-                                    session=session, permission=Role.CONTRIBUTOR)
+            sql_create_resource_acl(inst_ag, ds.unique_id, session=session, permission=Role.CONTRIBUTOR)
             grant_instrument_members(session, ds.unique_id, instrument.unique_id)
 
         session.commit()
@@ -343,6 +342,7 @@ def assign_dataset_instrument(auth_res: Annotated[Principal, Depends(authorize_u
     user_unique_id = auth_res.user_id
 
     with Session(get_engine()) as session:
+        lock_record(session, dsid)
         ds = dataset_or_404(session, dsid)
 
         require_permission(session, auth_res, dsid, Permission.MANAGE_ACL)
@@ -394,8 +394,7 @@ def assign_dataset_instrument(auth_res: Annotated[Principal, Depends(authorize_u
                     session.flush()
             revoke_instrument_members(session, dsid, previous_instrument.unique_id)
 
-        sql_create_resource_acl(new_ag, dsid, read=True, write=True,
-                                session=session, permission=Role.CONTRIBUTOR)
+        sql_create_resource_acl(new_ag, dsid, session=session, permission=Role.CONTRIBUTOR)
         grant_instrument_members(session, dsid, instrument.unique_id)
 
         ds.instrument_mfid = instrument.unique_id

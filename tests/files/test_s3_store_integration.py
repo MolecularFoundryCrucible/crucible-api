@@ -58,7 +58,7 @@ def api(store, db_engine, client, auth_as):
         session.add_all([user, group, Resource(mfid="ds", resource_type="dataset"), Dataset(unique_id="ds", dataset_name="data")])
         session.commit()
         session.add(UserAccessGroupLink(user_id=user.id, accessgroup_id=group.id, role="owner"))
-        session.add(ResourceACL(mfid="ds", accessgroup_id=group.id, read=True, write=True, permission="owner"))
+        session.add(ResourceACL(mfid="ds", accessgroup_id=group.id, permission="owner"))
         session.commit()
         group_id = group.id
     auth_as("owner", groups=[("owner-group", group_id, Role.OWNER)])
@@ -142,7 +142,7 @@ def test_two_s3_servers_as_two_stores(db_engine, client, auth_as, monkeypatch):
         session.add_all([user, group, Resource(mfid="ds", resource_type="dataset"), Dataset(unique_id="ds", dataset_name="data")])
         session.commit()
         session.add(UserAccessGroupLink(user_id=user.id, accessgroup_id=group.id, role="owner"))
-        session.add(ResourceACL(mfid="ds", accessgroup_id=group.id, read=True, write=True, permission="owner"))
+        session.add(ResourceACL(mfid="ds", accessgroup_id=group.id, permission="owner"))
         session.commit()
         group_id = group.id
     auth_as("owner", groups=[("owner-group", group_id, Role.OWNER)])

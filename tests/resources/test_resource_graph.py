@@ -101,8 +101,6 @@ def _setup(db_engine):
                 accessgroup_id=(
                     private_group.id if resource is sample_hidden else reader_group.id
                 ),
-                read=True,
-                write=False,
                 permission=Role.VIEWER.db_value,
             ))
 

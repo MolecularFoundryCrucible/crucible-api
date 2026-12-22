@@ -84,14 +84,14 @@ def _seed_owned_resources(db_engine):
             Resource(mfid=bob_project.unique_id, resource_type="project"),
         ])
         session.add_all([
-            ResourceACL(mfid="dataset-alice", accessgroup_id=alice_group.id, read=True, write=True, permission=Role.OWNER.db_value),
-            ResourceACL(mfid="dataset-bob", accessgroup_id=bob_group.id, read=True, write=True, permission=Role.OWNER.db_value),
-            ResourceACL(mfid="dataset-bob", accessgroup_id=alice_group.id, read=True, write=False, permission=Role.VIEWER.db_value),
-            ResourceACL(mfid="sample-alice", accessgroup_id=alice_group.id, read=True, write=True, permission=Role.OWNER.db_value),
-            ResourceACL(mfid="sample-bob", accessgroup_id=bob_group.id, read=True, write=True, permission=Role.OWNER.db_value),
-            ResourceACL(mfid="sample-bob", accessgroup_id=alice_group.id, read=True, write=False, permission=Role.VIEWER.db_value),
-            ResourceACL(mfid=alice_project.unique_id, accessgroup_id=alice_project_group.id, read=True, write=True, permission=Role.OWNER.db_value),
-            ResourceACL(mfid=bob_project.unique_id, accessgroup_id=bob_project_group.id, read=True, write=True, permission=Role.OWNER.db_value),
+            ResourceACL(mfid="dataset-alice", accessgroup_id=alice_group.id, permission=Role.OWNER.db_value),
+            ResourceACL(mfid="dataset-bob", accessgroup_id=bob_group.id, permission=Role.OWNER.db_value),
+            ResourceACL(mfid="dataset-bob", accessgroup_id=alice_group.id, permission=Role.VIEWER.db_value),
+            ResourceACL(mfid="sample-alice", accessgroup_id=alice_group.id, permission=Role.OWNER.db_value),
+            ResourceACL(mfid="sample-bob", accessgroup_id=bob_group.id, permission=Role.OWNER.db_value),
+            ResourceACL(mfid="sample-bob", accessgroup_id=alice_group.id, permission=Role.VIEWER.db_value),
+            ResourceACL(mfid=alice_project.unique_id, accessgroup_id=alice_project_group.id, permission=Role.OWNER.db_value),
+            ResourceACL(mfid=bob_project.unique_id, accessgroup_id=bob_project_group.id, permission=Role.OWNER.db_value),
         ])
         session.commit()
         seed_instrument_members(session, "instrument-alice", {ALICE: Role.OWNER})
@@ -112,7 +112,7 @@ def _seed_sortable_datasets(db_engine, group_id):
         for unique_id, name, created, updated in sorted(rows, key=lambda row: row[2]):
             session.add(Dataset(unique_id=unique_id, dataset_name=name, owner_orcid=ALICE, owner_user_id=user_id_or_none(session, ALICE)))
             session.add(Resource(mfid=unique_id, resource_type="dataset", creation_time=_dt(created), modification_time=_dt(updated)))
-            session.add(ResourceACL(mfid=unique_id, accessgroup_id=group_id, read=True, write=True, permission=Role.OWNER.db_value))
+            session.add(ResourceACL(mfid=unique_id, accessgroup_id=group_id, permission=Role.OWNER.db_value))
             session.commit()
         for unique_id, _, _, updated in sorted(rows, key=lambda row: row[3]):
             session.exec(update(Resource).where(Resource.mfid == unique_id).values(modification_time=_dt(updated)))

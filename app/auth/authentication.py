@@ -161,11 +161,7 @@ def _principal(session, user, active_only: bool) -> Principal:
     # Inject the virtual public group. Membership is never stored — every
     # principal is in it, always at viewer, so min() caps any grant at viewer
     # and world-writable stays unrepresentable.
-    #
-    # This is what preserves the old `Resource.public == True` shortcut: the
-    # pre-role check granted read to anyone on a public resource, and without
-    # this injection everyone would lose that at cutover. Anything listing
-    # the caller's own groups must skip it.
+    # Anything listing the caller's own groups must skip it.
     public_id = _public_group_id(session)
     if public_id is not None and not any(g.id == public_id for g in groups):
         groups.append(GroupMembership(id=public_id, group_name=PUBLIC_GROUP_NAME,

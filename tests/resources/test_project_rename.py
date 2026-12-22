@@ -26,7 +26,7 @@ def _setup(db_engine, project_id="proj_old"):
         session.commit()
         session.refresh(ag)
         session.add(UserAccessGroupLink(user_id=lead.id, accessgroup_id=ag.id, role="owner"))
-        session.add(ResourceACL(mfid=mfid, accessgroup_id=ag.id, read=True, write=True, permission="owner"))
+        session.add(ResourceACL(mfid=mfid, accessgroup_id=ag.id, permission="owner"))
         session.commit()
         return ag.id, mfid
 

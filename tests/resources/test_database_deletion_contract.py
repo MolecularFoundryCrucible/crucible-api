@@ -53,8 +53,6 @@ def _setup(
         session.add(ResourceACL(
             mfid=resource.mfid,
             accessgroup_id=group.id,
-            read=True,
-            write=True,
             permission=permission.db_value,
         ))
         deletion_request = None

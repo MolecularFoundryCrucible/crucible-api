@@ -25,7 +25,7 @@ def datasets(db_engine):
         for mfid in ("ds1", "ds2", "doomed"):
             session.add(Resource(mfid=mfid, resource_type="dataset"))
             session.add(Dataset(unique_id=mfid, dataset_name=mfid))
-            session.add(ResourceACL(mfid=mfid, accessgroup_id=proj.id, read=True, write=True, permission=Role.ADMIN.db_value))
+            session.add(ResourceACL(mfid=mfid, accessgroup_id=proj.id, permission=Role.ADMIN.db_value))
         session.add(DeletionRequest(resource_id="doomed", resource_type="dataset", requester_id=ME, status="pending"))
         for name in PIPELINE_NAMES:
             register_pipeline(session, name)
@@ -106,7 +106,7 @@ def samples(datasets):
         for mfid, group in ((READABLE_SAMPLE, proj.id), (HIDDEN_SAMPLE, other.id)):
             session.add(Resource(mfid=mfid, resource_type="sample"))
             session.add(Sample(unique_id=mfid, sample_name=mfid))
-            session.add(ResourceACL(mfid=mfid, accessgroup_id=group, read=True, write=False, permission=Role.VIEWER.db_value))
+            session.add(ResourceACL(mfid=mfid, accessgroup_id=group, permission=Role.VIEWER.db_value))
         register_pipeline(session, "pipeline_c", SAMPLE_MAP)
         session.commit()
     return datasets

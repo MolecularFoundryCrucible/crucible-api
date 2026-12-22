@@ -42,10 +42,10 @@ def _setup(db_engine):
         session.commit()
         session.add(UserAccessGroupLink(user_id=caller.id, accessgroup_id=old_proj_ag.id, role="admin"))
         session.add(UserAccessGroupLink(user_id=caller.id, accessgroup_id=new_proj_ag.id, role="contributor"))
-        session.add(ResourceACL(mfid="ds_1", accessgroup_id=old_proj_ag.id, read=True, write=True, permission="admin"))
+        session.add(ResourceACL(mfid="ds_1", accessgroup_id=old_proj_ag.id, permission="admin"))
         # A project's own self-referential ACL entry — its own group, at owner.
-        session.add(ResourceACL(mfid=proj_old.unique_id, accessgroup_id=old_proj_ag.id, read=True, write=True, permission="owner"))
-        session.add(ResourceACL(mfid=proj_new.unique_id, accessgroup_id=new_proj_ag.id, read=True, write=True, permission="owner"))
+        session.add(ResourceACL(mfid=proj_old.unique_id, accessgroup_id=old_proj_ag.id, permission="owner"))
+        session.add(ResourceACL(mfid=proj_new.unique_id, accessgroup_id=new_proj_ag.id, permission="owner"))
         session.commit()
         return old_proj_ag.id, new_proj_ag.id
 
@@ -130,7 +130,7 @@ def _share(db_engine, project_id, permission="viewer"):
         session.refresh(project)
         group = _group(session, project.unique_id)
         session.add(Resource(mfid=project.unique_id, resource_type="project"))
-        session.add(ResourceACL(mfid="ds_1", accessgroup_id=group.id, read=True, write=False, permission=permission))
+        session.add(ResourceACL(mfid="ds_1", accessgroup_id=group.id, permission=permission))
         session.commit()
         return group.id
 
@@ -155,7 +155,7 @@ def test_shares_with_other_projects_survive_a_move(client, db_engine, auth_as):
 def test_moving_into_a_project_it_was_shared_with_raises_that_grant(client, db_engine, auth_as):
     old_ag_id, new_ag_id = _setup(db_engine)
     with Session(db_engine) as session:
-        session.add(ResourceACL(mfid="ds_1", accessgroup_id=new_ag_id, read=True, write=False, permission="viewer"))
+        session.add(ResourceACL(mfid="ds_1", accessgroup_id=new_ag_id, permission="viewer"))
         session.commit()
     auth_as("0000-0031", groups=[("proj_old", old_ag_id, Role.ADMIN), ("proj_new", new_ag_id, Role.CONTRIBUTOR)])
 

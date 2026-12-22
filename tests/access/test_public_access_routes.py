@@ -1,9 +1,11 @@
 import pytest
 from sqlmodel import Session, select
 
-from app.tables import AccessGroup, Dataset, Resource, ResourceACL, Sample
+from app.tables import AccessGroup, Resource, ResourceACL
 from app.auth.permissions import PUBLIC_GROUP_NAME, AccessGroupType, PlatformRole, Role
 from app.services.resources.access import is_public
+from tests.locks import run_while_held
+from tests.worlds import projects as people
 
 OWNER = "0000-0000-0000-0001"
 KINDS = {"datasets": {"dataset_name": "x"}, "samples": {"sample_name": "x"}}
@@ -72,33 +74,6 @@ def test_creation_defaults_to_private(client, setup, db_engine, kind):
     assert state(db_engine, response.json()["unique_id"]) is False
 
 
-def test_detail_and_list_read_the_grant_not_a_column(client, setup, db_engine, kind):
-    mfid = create(client, kind, False)
-    with Session(db_engine) as session:
-        session.exec(select(Resource).where(Resource.mfid == mfid)).one().public = True
-        session.commit()
-    assert client.get(f"/{kind}/{mfid}").json()["public"] is False
-    assert {item["unique_id"]: item["public"] for item in client.get(f"/{kind}").json()["items"]}[mfid] is False
-    client.put(f"/resources/{mfid}/access/public")
-    with Session(db_engine) as session:
-        session.exec(select(Resource).where(Resource.mfid == mfid)).one().public = False
-        session.commit()
-    assert client.get(f"/{kind}/{mfid}").json()["public"] is True
-    assert {item["unique_id"]: item["public"] for item in client.get(f"/{kind}").json()["items"]}[mfid] is True
-
-
-def test_access_routes_keep_the_old_columns_in_step_for_older_pods(client, setup, db_engine):
-    mfid = create(client, "datasets", True)
-    client.delete(f"/resources/{mfid}/access/public")
-    with Session(db_engine) as session:
-        assert session.exec(select(Resource.public).where(Resource.mfid == mfid)).one() is False
-        assert session.exec(select(Dataset.public).where(Dataset.unique_id == mfid)).one() is False
-    client.put(f"/resources/{mfid}/access/public")
-    with Session(db_engine) as session:
-        assert session.exec(select(Resource.public).where(Resource.mfid == mfid)).one() is True
-        assert session.exec(select(Dataset.public).where(Dataset.unique_id == mfid)).one() is True
-
-
 def test_is_public_helper(client, setup, db_engine):
     mfid = create(client, "samples", True)
     with Session(db_engine) as session:
@@ -115,10 +90,6 @@ def test_editor_cannot_publish_through_any_route(client, make, act_as, setup, db
     assert client.put(f"/resources/{mfid}/access/public").status_code == 403
     assert client.patch(f"/{kind}/{mfid}", json=RENAME[kind]).status_code == 200
     assert state(db_engine, mfid) is False
-
-
-def test_sample_table_has_no_public_column_to_drift():
-    assert "public" not in Sample.model_fields
 
 
 @pytest.fixture
@@ -170,10 +141,6 @@ def test_public_state_is_read_once_per_write(client, setup, kind, monkeypatch, c
 
 def test_public_filter_reads_the_public_grant(client, setup, db_engine, kind):
     public, private = create(client, kind, True), create(client, kind, False)
-    with Session(db_engine) as session:
-        if kind == "datasets":
-            session.get(Dataset, session.exec(select(Dataset.id).where(Dataset.unique_id == public)).one()).public = False
-        session.commit()
 
     def listed(value):
         response = client.get(f"/{kind}", params={"public": value})
@@ -182,3 +149,60 @@ def test_public_filter_reads_the_public_grant(client, setup, db_engine, kind):
 
     assert listed("true") == {public}
     assert listed("false") == {private}
+
+
+@pytest.fixture
+def films(act, team_projects):
+    """A dataset and a sample in one project, and the MFID of another one."""
+    client = act(people.OWNER)
+    made = {kind: client.post(f"/{kind}", json={**body, "project_mfid": team_projects["films"][1]}).json()["unique_id"] for kind, body in KINDS.items()}
+    return {"bulk": team_projects["bulk"][1], **made}
+
+
+def test_a_move_updates_the_stored_record(act, films, kind, monkeypatch):
+    from app.api.routes import resources
+
+    written = []
+    monkeypatch.setattr(resources, "write_record", lambda mfid, record, actor, operation: written.append((mfid, record["project_mfid"], operation)))
+    response = act(people.OWNER).post(f"/resources/{films[kind]}/project", params={"confirm": True}, json={"project_mfid": films["bulk"]})
+    assert response.status_code == 200, response.text
+    assert written == [(films[kind], films["bulk"], "update")]
+
+
+def test_the_second_of_two_simultaneous_moves_sees_the_first(act, films, team_projects, make, team, db_engine):
+    third = make.project("third", owner=team[people.OWNER]).unique_id
+    owner, mfid = act(people.OWNER), films["datasets"]
+    groups = {"dataset": mfid, "old": team_projects["films"][0], "new": team_projects["bulk"][0], "project": films["bulk"]}
+    response = run_while_held(db_engine, [
+        ("UPDATE dataset SET project_mfid = :project WHERE unique_id = :dataset", groups),
+        ("UPDATE resourceacl SET accessgroup_id = :new WHERE mfid = :dataset AND accessgroup_id = :old", groups),
+    ], lambda: owner.post(f"/resources/{mfid}/project", params={"confirm": True}, json={"project_mfid": third}))
+    assert response.status_code == 200, response.text
+    held = {g["principal_id"] for g in owner.get(f"/resources/{mfid}/access").json() if g["principal_type"] == "project"}
+    assert held == {third}
+
+
+def test_the_second_of_two_simultaneous_publications_succeeds(act, films, db_engine):
+    owner, mfid = act(people.OWNER), films["datasets"]
+    response = run_while_held(db_engine, [
+        ("SELECT 1 FROM idtype WHERE mfid = :mfid FOR NO KEY UPDATE", {"mfid": mfid}),
+        ("INSERT INTO resourceacl (mfid, accessgroup_id, permission) SELECT :mfid, id, 'viewer' FROM accessgroup WHERE group_name = 'public'", {"mfid": mfid}),
+    ], lambda: owner.put(f"/resources/{mfid}/access/public"))
+    assert response.status_code == 200, response.text
+
+
+@pytest.mark.parametrize("action", ["delete", "approve", "move", "transfer", "instrument"])
+def test_writes_lock_the_dataset_before_its_resource_row(act, films, make, team, db_engine, action):
+    owner, mfid = act(people.OWNER), films["datasets"]
+    if action == "approve":
+        request_id = owner.post(f"/resources/{mfid}/delete").json()["id"]
+    send = {
+        "delete": lambda: owner.delete(f"/resources/{mfid}", params={"force": True}),
+        "approve": lambda: owner.patch(f"/deletion_requests/{request_id}", params={"status": "approved"}),
+        "move": lambda: owner.post(f"/resources/{mfid}/project", params={"confirm": True}, json={"project_mfid": films["bulk"]}),
+        "transfer": lambda: owner.post(f"/resources/{mfid}/transfer_ownership", params={"confirm": True}, json={"new_owner": people.EDITOR}),
+        "instrument": lambda instrument=make.instrument("scope", owner=team[people.OWNER]).unique_id: owner.put(f"/datasets/{mfid}/instrument", json={"instrument_mfid": instrument}),
+    }[action]
+    response = run_while_held(db_engine, [("SELECT 1 FROM dataset WHERE unique_id = :mfid FOR UPDATE", {"mfid": mfid})], send,
+                              free=("SELECT 1 FROM idtype WHERE mfid = :mfid FOR UPDATE", {"mfid": mfid}))
+    assert response.status_code == 200, response.text

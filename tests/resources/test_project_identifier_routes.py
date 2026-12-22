@@ -45,8 +45,6 @@ def _setup(db_engine):
         session.add(ResourceACL(
             mfid=project.unique_id,
             accessgroup_id=group.id,
-            read=True,
-            write=True,
             permission="owner",
         ))
         session.commit()
@@ -236,35 +234,15 @@ def test_missing_project_graph_returns_404(client, db_engine, auth_as):
     assert response.status_code == 404
 
 
-def test_dataset_graph_ignores_legacy_public_boolean_without_acl(client, db_engine, auth_as):
-    project_mfid, _ = _setup(db_engine)
-    with Session(db_engine) as session:
-        session.add(Dataset(
-            unique_id="ds_stale_public",
-            dataset_name="stale public",
-            public=True,
-            project_mfid=project_mfid,
-        ))
-        session.add(Resource(mfid="ds_stale_public", resource_type="dataset", public=True))
-        session.commit()
-    auth_as("0000-0002-2222-2222")
-
-    response = client.get(f"/project_graph/{project_mfid}")
-
-    assert response.status_code == 200, response.text
-    assert response.json()["nodes"] == []
-
-
 def test_platform_admin_dataset_graph_does_not_require_group_membership(client, db_engine, auth_as):
     project_mfid, _ = _setup(db_engine)
     with Session(db_engine) as session:
         session.add(Dataset(
             unique_id="ds_private_admin",
             dataset_name="private",
-            public=False,
             project_mfid=project_mfid,
         ))
-        session.add(Resource(mfid="ds_private_admin", resource_type="dataset", public=False))
+        session.add(Resource(mfid="ds_private_admin", resource_type="dataset"))
         session.commit()
     auth_as("platform-admin", platform_role=PlatformRole.ADMIN)
 

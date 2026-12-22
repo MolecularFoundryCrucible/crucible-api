@@ -58,12 +58,12 @@ def _setup(db_engine):
 
         rows = [Resource(mfid=project.unique_id, resource_type="project")]
         rows.append(ResourceACL(mfid=project.unique_id, accessgroup_id=group.id,
-                                read=True, write=True, permission=Role.EDITOR.db_value))
+                                permission=Role.EDITOR.db_value))
         for entity in entities:
             resource_type = "dataset" if isinstance(entity, Dataset) else "sample"
             rows.append(Resource(mfid=entity.unique_id, resource_type=resource_type))
             rows.append(ResourceACL(mfid=entity.unique_id, accessgroup_id=group.id,
-                                    read=True, write=True, permission=Role.EDITOR.db_value))
+                                    permission=Role.EDITOR.db_value))
         session.add_all(rows)
         session.commit()
         return project.unique_id, group.id

@@ -36,7 +36,7 @@ def dataset(client, db_engine, auth_as):
         group_id = group.id
         session.add(Resource(mfid="ds-nul", resource_type="dataset"))
         session.add(Dataset(unique_id="ds-nul", dataset_name="CL"))
-        session.add(ResourceACL(mfid="ds-nul", accessgroup_id=group_id, read=True, write=True, permission=Role.OWNER.db_value))
+        session.add(ResourceACL(mfid="ds-nul", accessgroup_id=group_id, permission=Role.OWNER.db_value))
         session.commit()
     auth_as("0000-0005-0000-0002", groups=[("test_group", group_id, Role.OWNER)])
     return client

@@ -35,8 +35,6 @@ def _create_resource(db_engine, permission: Role = Role.CONTRIBUTOR) -> int:
         session.add(ResourceACL(
             mfid="dataset-to-delete",
             accessgroup_id=group.id,
-            read=True,
-            write=permission >= Role.CONTRIBUTOR,
             permission=permission.db_value,
         ))
         session.commit()

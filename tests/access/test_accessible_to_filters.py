@@ -152,7 +152,6 @@ def test_dataset_access_reports_effective_role_capped_by_group_standing(client, 
     with Session(db_engine) as session:
         acl = session.get(ResourceACL, ("ds_target_access", world["target_group"].id))
         acl.permission = Role.ADMIN.db_value
-        acl.write = True
         session.commit()
     auth_as("platform-admin", platform_role=PlatformRole.ADMIN)
 

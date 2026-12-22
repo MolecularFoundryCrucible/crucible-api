@@ -52,9 +52,9 @@ from app.auth.permissions import (
     has_permission,
     may_view_access,
 )
-from app.services.resources.access import set_public, sql_create_resource_acl
+from app.services.resources.access import is_public, set_public, sql_create_resource_acl
 from app.services.resources.metadata import metadata_response, stored_metadata, write_metadata_document
-from app.services.resources.rows import touch_resource_modification_time
+from app.services.resources.rows import lock_record, touch_resource_modification_time
 from app.services.resources.records import dataset_record, sample_record, write_metadata, write_record
 from app.services.resources.links import fetch_readable_links
 from app.services.resources.projects import resolve_project_identifiers, resolve_project_reference
@@ -642,13 +642,9 @@ def _set_resource_access_grant(
         existing = ResourceACL(
             mfid=mfid,
             accessgroup_id=access_group.id,
-            read=True,
-            write=target >= Role.EDITOR,
             permission=target.db_value,
         )
     else:
-        existing.read = True
-        existing.write = target >= Role.EDITOR
         existing.permission = target.db_value
     session.add(existing)
     touch_resource_modification_time(session, mfid)
@@ -830,37 +826,36 @@ def revoke_resource_access(mfid: str, kind: AccessPrincipalKind, principal: str,
     return {"detail": f"Access revoked for {canonical}"}
 
 
-def _write_stored_record(session, background_tasks: BackgroundTasks, ri: Resource, public: bool, actor: str) -> None:
-    """Keep the stored copy of a dataset or sample accurate after publishing or unpublishing. Other
-    resources' stored records carry no public value."""
-    dataset = session.exec(select(Dataset).where(Dataset.unique_id == ri.mfid)).one_or_none()
-    if dataset is not None:
-        background_tasks.add_task(write_record, ri.mfid, dataset_record(dataset, ri, public, record_owner_orcid(session, dataset)), actor, "update")
-        return
-    sample = session.exec(select(Sample).where(Sample.unique_id == ri.mfid)).one_or_none()
-    if sample is not None:
-        background_tasks.add_task(write_record, ri.mfid, sample_record(sample, ri, public, record_owner_orcid(session, sample)), actor, "update")
+def _stored_record(session, ri: Resource) -> Optional[dict]:
+    """The stored copy of a dataset or sample as this transaction leaves it. None for other resources,
+    whose stored records carry no public value."""
+    session.flush()
+    session.refresh(ri)
+    for model, as_record in ((Dataset, dataset_record), (Sample, sample_record)):
+        row = session.exec(select(model).where(model.unique_id == ri.mfid)).one_or_none()
+        if row is not None:
+            return as_record(row, ri, is_public(session, ri.mfid), record_owner_orcid(session, row))
+    return None
+
+
+def _change_public_access(session, background_tasks: BackgroundTasks, principal: Principal, mfid: str, public: bool) -> None:
+    resource = session.exec(select(Resource).where(Resource.mfid == mfid).with_for_update(key_share=True)).one_or_none()
+    if resource is None:
+        raise HTTPException(status_code=404, detail="Resource not found")
+    require_permission(session, principal, mfid, Permission.MANAGE_ACL)
+
+    set_public(session, mfid, public)
+    record = _stored_record(session, touch_resource_modification_time(session, mfid))
+    session.commit()
+    if record is not None:
+        background_tasks.add_task(write_record, mfid, record, principal.user_id, "update")
 
 
 @router.put("/resources/{mfid}/access/public", response_model=AccessGrantRead)
 def publish_resource(mfid: str, auth_res: Annotated[Principal, Depends(authorize_user)], background_tasks: BackgroundTasks):
-    """Make a resource publicly readable.
-
-    No role parameter: standing in the public group is viewer, so min() caps
-    any grant there. A world-writable resource is unrepresentable, and offering
-    a role would invent an error case the model does not have.
-    """
+    """Let every signed-in user read a resource."""
     with Session(get_engine()) as session:
-        resource = session.exec(select(Resource).where(Resource.mfid == mfid)).one_or_none()
-        if resource is None:
-            raise HTTPException(status_code=404, detail="Resource not found")
-        require_permission(session, auth_res, mfid, Permission.MANAGE_ACL)
-
-        set_public(session, mfid, True)
-        ri = touch_resource_modification_time(session, mfid)
-        session.commit()
-        _write_stored_record(session, background_tasks, ri, True, auth_res.user_id)
-
+        _change_public_access(session, background_tasks, auth_res, mfid, True)
         ag, _ = _resolve_grantee(session, "public", PUBLIC_GROUP_NAME)
         return access_grant_read(session, ag, Role.VIEWER.db_value)
 
@@ -869,15 +864,7 @@ def publish_resource(mfid: str, auth_res: Annotated[Principal, Depends(authorize
 def unpublish_resource(mfid: str, auth_res: Annotated[Principal, Depends(authorize_user)], background_tasks: BackgroundTasks):
     """Withdraw public access."""
     with Session(get_engine()) as session:
-        resource = session.exec(select(Resource).where(Resource.mfid == mfid)).one_or_none()
-        if resource is None:
-            raise HTTPException(status_code=404, detail="Resource not found")
-        require_permission(session, auth_res, mfid, Permission.MANAGE_ACL)
-
-        set_public(session, mfid, False)
-        ri = touch_resource_modification_time(session, mfid)
-        session.commit()
-        _write_stored_record(session, background_tasks, ri, False, auth_res.user_id)
+        _change_public_access(session, background_tasks, auth_res, mfid, False)
     return {"detail": "Public access withdrawn"}
 
 
@@ -971,11 +958,10 @@ def _transfer_resource_owner_acl(session, resource: Resource, mfid: str, new_own
         select(ResourceACL).where(ResourceACL.mfid == mfid, ResourceACL.accessgroup_id == new_ag.id)
     ).one_or_none()
     if new_owner_acl is None:
-        session.add(ResourceACL(mfid=mfid, accessgroup_id=new_ag.id, read=True, write=True,
+        session.add(ResourceACL(mfid=mfid, accessgroup_id=new_ag.id,
                                 permission=Role.OWNER.db_value))
     else:
         new_owner_acl.permission = Role.OWNER.db_value
-        new_owner_acl.write = True
         session.add(new_owner_acl)
 
     if resource.resource_type in ("dataset", "sample"):
@@ -1039,6 +1025,7 @@ def transfer_ownership(mfid: str, body: TransferOwnershipRequest,
     sample, and instrument PATCH schemas reject ownership fields.
     """
     with Session(get_engine()) as session:
+        lock_record(session, mfid)
         resource = session.exec(select(Resource).where(Resource.mfid == mfid)).one_or_none()
         if resource is None:
             raise HTTPException(status_code=404, detail="Resource not found")
@@ -1086,18 +1073,21 @@ def _project_grant(session, project: Project, mfid: str) -> Optional[ResourceACL
 @router.post("/resources/{mfid}/project", response_model=ReassignProjectRead)
 def reassign_resource_project(mfid: str, body: ReassignProjectRequest,
                               auth_res: Annotated[Principal, Depends(authorize_user)],
+                              background_tasks: BackgroundTasks,
                               confirm: bool = False):
     if body.project_id is None and body.project_mfid is None:
         raise HTTPException(status_code=422, detail="project_id or project_mfid is required")
 
     with Session(get_engine()) as session:
+        entity = lock_record(session, mfid)
         resource = session.exec(select(Resource).where(Resource.mfid == mfid)).one_or_none()
         if resource is None:
             raise HTTPException(status_code=404, detail="Resource not found")
         if resource.resource_type not in ("dataset", "sample"):
             raise HTTPException(status_code=400,
                                 detail=f"Cannot reassign project for resource_type={resource.resource_type!r}")
-
+        if entity is None:
+            raise HTTPException(status_code=404, detail="Resource not found")
         require_permission(session, auth_res, mfid, Permission.MANAGE_ACL)
 
         new_proj = resolve_project_identifiers(session, body.project_id, body.project_mfid)
@@ -1107,10 +1097,7 @@ def reassign_resource_project(mfid: str, body: ReassignProjectRequest,
         require_permission(session, auth_res, new_proj.unique_id, Permission.CREATE)
         from app.services.resources.pending_deletion import assert_parent_accepts_assignment
         assert_parent_accepts_assignment(session, new_proj.unique_id)
-
-        entity_model = Dataset if resource.resource_type == "dataset" else Sample
-        entity = session.exec(select(entity_model).where(entity_model.unique_id == mfid)).one_or_none()
-        prev_proj = session.exec(select(Project).where(Project.unique_id == entity.project_mfid)).one_or_none() if entity is not None and entity.project_mfid else None
+        prev_proj = session.exec(select(Project).where(Project.unique_id == entity.project_mfid)).one_or_none() if entity.project_mfid else None
         result = ReassignProjectRead(
             resource_id=mfid,
             resource_mfid=mfid,
@@ -1132,17 +1119,16 @@ def reassign_resource_project(mfid: str, body: ReassignProjectRequest,
             if previous_grant is not None:
                 session.delete(previous_grant)
                 session.flush()
-        grant = sql_create_resource_acl(new_ag, mfid, read=True, write=True, session=session, permission=Role.ADMIN)
+        grant = sql_create_resource_acl(new_ag, mfid, session=session, permission=Role.ADMIN)
         if grant.permission is None or Role[grant.permission.upper()] < Role.ADMIN:
             grant.permission = Role.ADMIN.db_value
-            grant.read = grant.write = True
             session.add(grant)
 
-        if entity is not None:
-            entity.project_mfid = new_proj.unique_id
-            session.add(entity)
+        entity.project_mfid = new_proj.unique_id
+        session.add(entity)
 
-        touch_resource_modification_time(session, mfid)
+        record = _stored_record(session, touch_resource_modification_time(session, mfid))
         session.commit()
+        background_tasks.add_task(write_record, mfid, record, auth_res.user_id, "update")
 
         return result

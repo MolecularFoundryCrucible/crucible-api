@@ -15,7 +15,7 @@ from app.services.resources.access import visibility_filter_for
 def _grant_public(session, mfid, pub_id, resource_type="dataset"):
     session.add(Resource(mfid=mfid, resource_type=resource_type))
     session.flush()
-    session.add(ResourceACL(mfid=mfid, accessgroup_id=pub_id, read=True, write=False, permission="viewer"))
+    session.add(ResourceACL(mfid=mfid, accessgroup_id=pub_id, permission="viewer"))
     session.commit()
 
 

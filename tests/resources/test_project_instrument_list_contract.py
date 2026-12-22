@@ -60,8 +60,8 @@ def _seed(db_engine):
             session.refresh(group)
             ids[slug] = project.unique_id
             ids[f"{slug}:ag"] = group.id
-            session.add(ResourceACL(mfid=project.unique_id, accessgroup_id=group.id, read=True,
-                                    write=True, permission=Role.OWNER.db_value))
+            session.add(ResourceACL(mfid=project.unique_id, accessgroup_id=group.id,
+                                    permission=Role.OWNER.db_value))
         for slug, _, _, modified in sorted(PROJECTS, key=lambda project: project[3]):
             session.get(Resource, ids[slug]).modification_time = _ts(modified)
             session.commit()
@@ -81,11 +81,11 @@ def _seed(db_engine):
                                  creation_time=_ts(created)))
             ids[slug] = instrument.unique_id
         session.add_all([
-            ResourceACL(mfid=ids["XRD-1"], accessgroup_id=alice_ag.id, read=True, write=True,
+            ResourceACL(mfid=ids["XRD-1"], accessgroup_id=alice_ag.id,
                         permission=Role.OWNER.db_value),
-            ResourceACL(mfid=ids["xrd-2"], accessgroup_id=alice_ag.id, read=True, write=True,
+            ResourceACL(mfid=ids["xrd-2"], accessgroup_id=alice_ag.id,
                         permission=Role.EDITOR.db_value),
-            ResourceACL(mfid=ids["sem-9"], accessgroup_id=public_ag.id, read=True, write=False,
+            ResourceACL(mfid=ids["sem-9"], accessgroup_id=public_ag.id,
                         permission=Role.VIEWER.db_value),
         ])
         session.commit()

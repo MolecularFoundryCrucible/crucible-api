@@ -55,7 +55,7 @@ def shared_dataset(make, team, team_projects, db_engine):  # noqa: F811
     with Session(db_engine) as session:
         session.add_all([Resource(mfid="ds-shared", resource_type="dataset"), Dataset(unique_id="ds-shared", dataset_name="d", project_mfid=team_projects["films"][1])])
         for (group, _), permission in ((team_projects["films"], "admin"), (team_projects["bulk"], "viewer")):
-            session.add(ResourceACL(mfid="ds-shared", accessgroup_id=group, read=True, write=True, permission=permission))
+            session.add(ResourceACL(mfid="ds-shared", accessgroup_id=group, permission=permission))
         session.commit()
     make.grant("ds-shared", to=team[ALICE], role=Role.EDITOR)
     return "ds-shared"

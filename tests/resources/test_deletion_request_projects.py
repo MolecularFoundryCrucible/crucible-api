@@ -8,7 +8,7 @@ def test_project_deletion_requests_carry_their_own_project(act, team_projects, d
     (films_group, films), (_, bulk) = team_projects["films"], team_projects["bulk"]
     with Session(db_engine) as session:
         session.add_all([Dataset(unique_id="ds-films", dataset_name="d", project_mfid=films), Resource(mfid="ds-films", resource_type="dataset"),
-                         ResourceACL(mfid="ds-films", accessgroup_id=films_group, read=True, write=True, permission="admin")])
+                         ResourceACL(mfid="ds-films", accessgroup_id=films_group, permission="admin")])
         session.commit()
     created = act(OWNER).post(f"/resources/{bulk}/delete", json={"reason": "empty"})
     assert created.status_code == 200, created.text

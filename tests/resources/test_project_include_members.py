@@ -37,7 +37,7 @@ def _setup(db_engine):
 
         session.add(Resource(mfid=proj.unique_id, resource_type="project"))
         session.flush()
-        session.add(ResourceACL(mfid=proj.unique_id, accessgroup_id=ag.id, read=True, write=True, permission="owner"))
+        session.add(ResourceACL(mfid=proj.unique_id, accessgroup_id=ag.id, permission="owner"))
         session.add(UserAccessGroupLink(user_id=lead.id, accessgroup_id=ag.id, role="owner"))
         session.add(UserAccessGroupLink(user_id=member.id, accessgroup_id=ag.id, role="contributor"))
         session.commit()

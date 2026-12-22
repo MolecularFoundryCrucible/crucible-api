@@ -35,7 +35,7 @@ class ActiveDeletionRequestRead(SQLModel):
     resource_mfid: str
     resource_id: str = Field(deprecated=True, description="Deprecated: use resource_mfid.")
     resource_name: Optional[str] = None
-    requester_id: str
+    requester_id: Optional[str] = Field(default=None, description="With `reason`, `reviewer_id` and `reviewer_notes`, only for the requester and those who can review the request; null for other callers.")
     reason: Optional[str] = None
     status: str
     request_time: Optional[UtcDatetime] = None

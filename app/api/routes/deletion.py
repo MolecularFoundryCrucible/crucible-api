@@ -51,6 +51,7 @@ from app.utils.cursor_utils import (
 from app.utils.sql_utils import keyset_after, keyset_order
 from app.services.resources.rows import touch_resource_modification_time
 from app.services.resources.deletion import deletion_preview_read, deletion_summary
+from app.services.resources.pending_deletion import may_read_deletion_request
 from app.utils.general import get_utc_datetime
 
 router = APIRouter(tags=["deletion"])
@@ -475,7 +476,7 @@ def get_deletion_request(
         has_review_authority = has_permission(
             auth_res, acl_rows, Permission.DELETE
         )
-        if not auth_res.has_user_id(req.requester_user_id) and not has_review_authority:
+        if not may_read_deletion_request(auth_res, req, acl_rows):
             raise HTTPException(status_code=403, detail="Access denied")
         resource = session.exec(
             select(Resource).where(Resource.mfid == req.resource_id)

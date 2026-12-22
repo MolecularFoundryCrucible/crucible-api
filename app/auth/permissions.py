@@ -237,7 +237,7 @@ def has_global_permission(principal: Principal, permission: Permission) -> bool:
 
 
 def may_view_access(principal: Principal, acl_rows: Iterable[tuple[int, Role]]) -> bool:
-    """Whether the caller may see who has access to a record: its members or grants."""
+    """Whether the caller may see the grants on a record."""
     return has_global_permission(principal, Permission.MANAGE_ACL) or record_role(principal, acl_rows) is not None
 
 

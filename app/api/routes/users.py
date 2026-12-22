@@ -701,8 +701,6 @@ def read_user_access_to_dataset(dataset_mfid: DatasetMfid, user_ref: UserRef, au
 
         if has_global_permission(access_principal, Permission.TRANSFER):
             access = EffectiveAccess.PLATFORM_ADMIN
-        elif has_global_permission(access_principal, Permission.READ):
-            access = EffectiveAccess.CONTRIBUTOR
         else:
             role = access_role(access_principal, fetch_acl_rows(session, dataset_mfid))
             access = EffectiveAccess(role.db_value) if role is not None else EffectiveAccess.NONE

@@ -1088,7 +1088,7 @@ def add_thumbnail(auth_res: Annotated[Principal, Depends(authorize_user)],
                   thumbnail: ThumbnailCreate):
     '''
     Adds a thumbnail to a dataset. Repeated uploads of the same normalized image
-    to one dataset update that thumbnail's name.
+    to one dataset update that thumbnail's name. Requires contributor access.
 
     Raises:
         HTTPException: If required thumbnail fields are missing or dataset not found
@@ -1109,7 +1109,7 @@ def add_thumbnail(auth_res: Annotated[Principal, Depends(authorize_user)],
 
     ds_cmd = (select(Dataset)
               .where(Dataset.unique_id == dsid)
-              .where(permission_filter(auth_res, Dataset, Permission.EDIT)))
+              .where(permission_filter(auth_res, Dataset, Permission.CREATE)))
 
     with Session(get_engine()) as session:
         if session.exec(ds_cmd).one_or_none() is None:

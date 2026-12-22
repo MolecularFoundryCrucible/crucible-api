@@ -467,8 +467,8 @@ def list_instrument_service_accounts(
     '''
     List the service accounts bound to the instrument's operator group.
     Readable by anyone holding a role on the instrument other than through public
-    access, and by platform administrators; each entry's can_remove is true only
-    for callers who may unbind it (admin on the instrument).
+    access, and by callers whose platform role reads every record; each entry's
+    can_remove is true only for callers who may unbind it (admin on the instrument).
     '''
     with Session(get_engine()) as session:
         instrument = get_instrument_or_404(session, instrument_ref)
@@ -565,7 +565,7 @@ def list_instrument_users(
 ):
     '''
     List the instrument's members, highest role first. Members read every dataset assigned to the instrument.
-    Readable by members and platform administrators.
+    Readable by members and callers whose platform role reads every record.
     '''
     with Session(get_engine()) as session:
         instrument_mfid = get_instrument_or_404(session, instrument_ref).unique_id
@@ -675,7 +675,8 @@ def read_instrument_settings(instrument_ref: InstrumentRef, auth_res: Annotated[
     '''The instrument's settings: `default_store_id`, the store uploads to its datasets use when neither the upload nor the dataset's project names one. Members read them.'''
     with Session(get_engine()) as session:
         mfid = get_instrument_or_404(session, instrument_ref).unique_id
-        require_permission(session, auth_res, mfid, Permission.READ)
+        if not may_view_members(session, auth_res, mfid):
+            raise HTTPException(status_code=403, detail="Access denied")
         return settings_response(session.get(ResourceSettings, mfid), response)
 
 

@@ -87,6 +87,15 @@ def test_project_member_reads_the_access_list(client, make, world, act_as):
     assert all(g["capabilities"] == READ_ONLY for g in resp.json())
 
 
+def test_a_project_admin_may_remove_only_the_public_entry(client, make, world, act_as):
+    mfid = make.project("p-1", owner=world.owner, members=[(world.grantee, Role.ADMIN)]).unique_id
+    act_as(world.grantee)
+    assert client.put(f"/resources/{mfid}/access/public").status_code == 200
+
+    grants = client.get(f"/resources/{mfid}/access").json()
+    assert {g["principal_type"]: g["capabilities"]["can_remove"] for g in grants} == {"project": False, "public": True}
+
+
 def test_public_access_alone_does_not_reveal_the_access_list(client, db_engine, world, act_as):
     _publish(db_engine)
     act_as(world.grantee)

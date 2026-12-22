@@ -3,7 +3,7 @@ from sqlmodel import Session, select
 
 from app.models.access import AccessGrantRead, EntryCapabilities
 from app.tables import AccessGroup, Dataset, Instrument, Project, Resource, ResourceACL, Sample, User
-from app.auth.permissions import PUBLIC_GROUP_NAME, AccessGroupType, Principal, Role, access_role, may_view_access, record_role
+from app.auth.permissions import PUBLIC_GROUP_NAME, AccessGroupType, Permission, Principal, Role, access_role, has_global_permission, record_role
 
 
 def access_grant_reads(session, grants) -> list[AccessGrantRead]:
@@ -103,7 +103,7 @@ def with_grant_capabilities(session: Session, principal: Principal, mfid: str, g
     for grant in grants:
         kind = grant.principal_type.value
         fixed = (
-            resource_type == "project"
+            (resource_type == "project" and kind != "public")
             or kind not in ("user", "service_account", "project", "public")
             or (kind == "project" and grant.principal_id == owning_project)
         )
@@ -137,10 +137,10 @@ def record_roles(session: Session, principal: Principal, mfids) -> dict[str, str
 
 
 def may_view_members(session: Session, principal: Principal, mfid: str) -> bool:
-    """Platform administrators and callers holding any role on the resource
-    other than through public access."""
+    """Whether the caller may see the members and settings of a project or instrument: they hold a role
+    on it other than through public access, or a platform role that reads every record."""
     from app.auth.authorization import fetch_acl_rows
-    return may_view_access(principal, fetch_acl_rows(session, mfid))
+    return has_global_permission(principal, Permission.READ) or record_role(principal, fetch_acl_rows(session, mfid)) is not None
 
 
 def sql_create_resource_acl(ag, mfid, read, write, session, permission):

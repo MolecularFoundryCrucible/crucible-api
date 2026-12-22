@@ -38,7 +38,7 @@ from app.models.query_params import (
     ResourceEmbeddingListQuery,
 )
 from app.models.response_schemas import DetailResponse
-from app.services.resources.access import access_grant_read, access_grant_reads, may_view_members, with_grant_capabilities
+from app.services.resources.access import access_grant_read, access_grant_reads, with_grant_capabilities
 from app.services.resources.details import ResourceDetailOptions, load_resource_detail
 from app.auth.authentication import authorize_user
 from app.auth.authorization import caller_row, fetch_acl_rows, permission_filter, project_member_filter, require_grant, require_permission, resource_affiliation_filter
@@ -49,6 +49,7 @@ from app.auth.permissions import (
     Principal,
     Role,
     has_permission,
+    may_view_access,
 )
 from app.services.resources.access import set_public, sql_create_resource_acl
 from app.services.resources.metadata import metadata_response, stored_metadata, write_metadata_document
@@ -448,10 +449,13 @@ METADATA_RESPONSES = {
 
 @router.get("/resources/{mfid}/metadata", response_model=ScientificMetadataBinaryRead, responses={200: {"headers": METADATA_ETAG}})
 def read_resource_metadata(auth_res: Annotated[Principal, Depends(authorize_user)], unique_id: ResourceMfid, response: Response):
+    """The record's scientific metadata. Requires viewer access, except on an instrument, whose metadata every caller can read."""
     with Session(get_engine()) as session:
-        if session.get(Resource, unique_id) is None:
+        resource = session.get(Resource, unique_id)
+        if resource is None:
             raise HTTPException(status_code=404, detail="Resource not found")
-        require_permission(session, auth_res, unique_id, Permission.READ)
+        if resource.resource_type != "instrument":
+            require_permission(session, auth_res, unique_id, Permission.READ)
         row = stored_metadata(session, unique_id)
         return metadata_response(unique_id, row.scientific_metadata if row else {}, response)
 
@@ -740,7 +744,7 @@ def list_resource_access(mfid: str, auth_res: Annotated[Principal, Depends(autho
         resource = session.exec(select(Resource).where(Resource.mfid == mfid)).one_or_none()
         if resource is None:
             raise HTTPException(status_code=404, detail="Resource not found")
-        if not may_view_members(session, auth_res, mfid):
+        if not may_view_access(auth_res, fetch_acl_rows(session, mfid)):
             raise HTTPException(status_code=403, detail="Access denied")
 
         rows = session.exec(

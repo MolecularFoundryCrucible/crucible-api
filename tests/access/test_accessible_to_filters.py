@@ -201,6 +201,18 @@ def test_dataset_access_reports_service_account_contributor_ceiling(client, db_e
     assert response.json()["effective_access"] == "contributor"
 
 
+def test_dataset_access_reports_a_grant_above_the_platform_role(client, db_engine, world, act_as):
+    with Session(db_engine) as session:
+        session.get(User, world["owner"].id).platform_role = PlatformRole.CONTRIBUTOR.value
+        session.commit()
+    act_as(world["owner"])
+
+    response = client.get("/users/owner/datasets/ds_target_access")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["effective_access"] == "owner"
+
+
 def test_dataset_access_returns_404_for_missing_dataset(client, world, auth_as):
     auth_as("platform-admin", platform_role=PlatformRole.ADMIN)
 

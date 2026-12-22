@@ -11,7 +11,7 @@ A single ordered set of five roles (`Role`, Postgres enum `resource_role`) is us
 | Role | Adds |
 |---|---|
 | `viewer` | Read the record, its metadata, files and links. |
-| `contributor` | Add to the record: files and uploads, first scientific metadata, keywords, links to records in the same project. Create datasets and samples in a project. Request deletion of a dataset or sample. |
+| `contributor` | Add to the record: files and uploads, thumbnails, first scientific metadata, keywords, links to records in the same project. Create datasets and samples in a project. Request deletion of a dataset or sample. |
 | `editor` | Change existing values: record fields, metadata overwrite, links across projects, unlinking. Edit the details of a project or instrument and change its status. |
 | `admin` | Manage grants and the members of a project or instrument, publish and unpublish, move the record to another project, assign a dataset's instrument, delete files, review deletion requests, request deletion of a project or instrument, change an instrument's service-account bindings. |
 | `owner` | Transfer ownership and delete directly with `DELETE /resources/{mfid}?force=true`. An owner's grant cannot be changed or revoked by any caller, only transferred. |
@@ -61,7 +61,8 @@ access role = the higher of  effective role (at most contributor for a service a
 | Which records may the caller do this to? | `permission_filter` in the query |
 | May the caller do this in this project, from membership? | `has_project_permission` |
 | May the caller give this role? | `require_grant`, or `entry_capabilities` for a response |
-| May the caller see who has access? | `may_view_access` |
+| May the caller see the grants on this record? | `may_view_access` |
+| May the caller see the members and settings of this project or instrument? | `may_view_members` |
 | What role does the caller hold, for display? | `record_role`: real grants only, without public access or a platform role |
 | May the caller do this to every record? | `has_global_permission`, only where no single record is involved |
 
@@ -99,7 +100,7 @@ A project's members are the `UserAccessGroupLink` rows of its project group, and
 | `admin` | Add, change and remove members up to `admin`, review join requests | Manage grants, move, review deletion |
 | `owner` (the lead) | Transfer the project, delete it directly | Same as `admin` |
 
-Any authenticated caller can read a project's basic details. Scientific metadata and the member list are returned only to members.
+Any authenticated caller can read a project's basic details. Its scientific metadata is returned to callers who can read the project, which includes everyone when the project is public. Its members and settings are returned only to members and to callers whose platform role gives a role on every record; public access does not count. Instruments follow the same rule for members and settings, and every caller can read their scientific metadata.
 
 ### The project lead
 

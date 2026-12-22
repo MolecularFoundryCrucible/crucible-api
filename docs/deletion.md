@@ -65,6 +65,8 @@ For a project or instrument:
 - It is excluded from `GET /projects`, `GET /projects/search`, `GET /instruments` and `GET /instruments/search`. `GET /projects/{project_ref}` and `GET /instruments/{instrument_ref}` still return it, with `deletion_request`.
 - New assignments return 409 `pending_deletion`: `POST /datasets` and `POST /samples` naming it, `PUT /datasets/{dataset_mfid}/instrument`, `POST /resources/{mfid}/project`, `POST /projects/{project_ref}/users/{user_ref}`, and `POST /users` with the project in its project list.
 
+The `deletion_request` in a record's detail names the requester, reason, reviewer and notes only to the requester and those who can review the request; other callers get null for them.
+
 Creating or rejecting a request advances the record's `modification_time`.
 
 ## What is deleted

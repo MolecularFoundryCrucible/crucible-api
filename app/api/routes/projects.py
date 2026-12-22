@@ -15,13 +15,14 @@ from app.services.resources.settings import settings_response, update_settings
 from app.services.resources.pagination import (
     ResourcePaginationSpec, execute_resource_page, person_sort, prepare_resource_pagination)
 from app.auth.authentication import authorize_user, load_principal
-from app.auth.authorization import caller_row, access_selector_filter, is_platform_admin, permission_filter, project_member_filter, project_owner_affiliation_filter, require_grant, require_permission, require_platform_permission, resolve_access_principal
+from app.auth.authorization import caller_row, access_selector_filter, fetch_acl_rows, is_platform_admin, permission_filter, project_member_filter, project_owner_affiliation_filter, require_grant, require_permission, require_platform_permission, resolve_access_principal
 from app.auth.permissions import (
-    AccessGroupType, Permission, PlatformPermission, Principal, Role, has_global_permission, has_project_permission)
+    AccessGroupType, Permission, PlatformPermission, Principal, Role, has_global_permission, has_project_permission,
+    may_view_members)
 from app.utils.search_utils import NAME_SEARCHES, name_search
 from app.services.resources.rows import record_resource, touch_resource_modification_time
 from app.services.resources.pending_deletion import deletion_filter_for
-from app.services.resources.access import may_view_members, sql_create_resource_acl
+from app.services.resources.access import sql_create_resource_acl
 from app.services.resources.pending_deletion import assert_not_pending_deletion
 from app.services.users import person_by_reference, resolve_user, resolve_user_by_identifier, sql_add_user_to_access_group
 from app.services.resources.projects import (
@@ -473,7 +474,7 @@ def read_users_on_project(project_ref: ProjectRef, auth_res: Annotated[Principal
         if project is None:
             raise HTTPException(status_code=404, detail="Project not found")
 
-        if not may_view_members(session, auth_res, project.unique_id):
+        if not may_view_members(auth_res, fetch_acl_rows(session, project.unique_id)):
             raise HTTPException(status_code=403, detail="Access denied")
 
         all_users = _get_project_users(project, session, auth_res)
@@ -663,7 +664,7 @@ def read_project_settings(project_ref: ProjectRef, auth_res: Annotated[Principal
     '''The project's settings: `default_store_id`, the store uploads to its datasets use unless an upload names one. Readable by members and callers whose platform role reads every record.'''
     with Session(get_engine()) as session:
         mfid = _project_mfid(session, project_ref)
-        if not may_view_members(session, auth_res, mfid):
+        if not may_view_members(auth_res, fetch_acl_rows(session, mfid)):
             raise HTTPException(status_code=403, detail="Access denied")
         return settings_response(session.get(ResourceSettings, mfid), response)
 

@@ -3,7 +3,6 @@
 from fastapi import HTTPException
 from sqlmodel import select
 
-from app.auth.permissions import Permission, Principal, has_permission
 from app.tables import DeletionRequest, Resource
 
 
@@ -14,11 +13,6 @@ def get_active_deletion_request(session, resource_id: str):
         .where(DeletionRequest.resource_id == resource_id)
         .where(DeletionRequest.status.in_(["pending", "approved"]))
     ).first()
-
-
-def may_read_deletion_request(principal: Principal, request: DeletionRequest, acl_rows) -> bool:
-    """Whether the caller may see who requested a deletion and why: the requester and those who can review it."""
-    return principal.has_user_id(request.requester_user_id) or has_permission(principal, acl_rows, Permission.DELETE)
 
 
 def assert_not_pending_deletion(session, mfid: str) -> None:

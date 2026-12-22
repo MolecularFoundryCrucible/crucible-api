@@ -63,6 +63,7 @@ access role = the higher of  effective role (at most contributor for a service a
 | May the caller give this role? | `require_grant`, or `entry_capabilities` for a response |
 | May the caller see the grants on this record? | `may_view_access` |
 | May the caller see the members and settings of this project or instrument? | `may_view_members` |
+| May the caller see who requested a deletion and why? | `may_read_deletion_request` |
 | What role does the caller hold, for display? | `record_role`: real grants only, without public access or a platform role |
 | May the caller do this to every record? | `has_global_permission`, only where no single record is involved |
 

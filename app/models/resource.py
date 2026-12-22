@@ -13,7 +13,7 @@ class ResourceCapabilities(SQLModel):
     """What the caller may do to this record, decided by the same rules as the routes. Returned on detail
     routes and GET /resources/{mfid}; null in list items. A field that does not apply to the record type is false."""
     can_edit: bool = Field(description="PATCH on the record would be accepted: editor or above.")
-    can_manage_access: bool = Field(description="The caller may change who has access: grants on a dataset or sample (admin), members of a project (editor) or an instrument (admin).")
+    can_manage_access: bool = Field(description="The caller may change who has access: grants on a dataset or sample (admin), members of a project or an instrument (admin).")
     can_view_access: bool = Field(default=False, description="GET /resources/{mfid}/access would be accepted: a role on the record other than through public access, or platform administrator authority.")
     can_change_status: bool = Field(description="Projects: PATCH status (editor). Instruments: POST /instruments/{instrument_ref}/status (editor). Always false for datasets and samples.")
     can_transfer: bool = Field(description="POST /resources/{mfid}/transfer_ownership would be accepted: owner.")

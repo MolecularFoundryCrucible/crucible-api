@@ -12,8 +12,8 @@ A single ordered set of five roles (`Role`, Postgres enum `resource_role`) is us
 |---|---|
 | `viewer` | Read the record, its metadata, files and links. |
 | `contributor` | Add to the record: files and uploads, first scientific metadata, keywords, links to records in the same project. Create datasets and samples in a project. Request deletion of a dataset or sample. |
-| `editor` | Change existing values: record fields, metadata overwrite, links across projects, unlinking. On a project, edit its details and manage members. |
-| `admin` | Manage grants, publish and unpublish, move the record to another project, assign a dataset's instrument, delete files, review deletion requests, request deletion of a project or instrument, change an instrument's status and service-account bindings. |
+| `editor` | Change existing values: record fields, metadata overwrite, links across projects, unlinking. On a project, edit its details. |
+| `admin` | Manage grants and the members of a project or instrument, publish and unpublish, move the record to another project, assign a dataset's instrument, delete files, review deletion requests, request deletion of a project or instrument, change an instrument's status and service-account bindings. |
 | `owner` | Transfer ownership and delete directly with `DELETE /resources/{mfid}?force=true`. An owner's grant cannot be changed or revoked by any caller, only transferred. |
 
 Routes require a `Permission`, and `THRESHOLDS` maps each permission to the lowest role that satisfies it: `read` to `viewer`, `create` to `contributor`, `edit` to `editor`, `delete` and `manage_acl` to `admin`, `hard_delete` and `transfer` to `owner`. Deletion is described in the [database deletion contract](deletion.md).
@@ -80,8 +80,8 @@ A project's members are the `UserAccessGroupLink` rows of its project group, and
 |---|---|---|
 | `viewer` | Read details and members | Read |
 | `contributor` | The same | Create records, add to existing ones |
-| `editor` | Edit details, rename, add or change members up to `editor` | Edit all |
-| `admin` | Manage members up to `admin` | Manage grants, move, review deletion |
+| `editor` | Edit details, rename | Edit all |
+| `admin` | Add, change and remove members up to `admin`, review join requests | Manage grants, move, review deletion |
 | `owner` (the lead) | Transfer the project, delete it directly | Same as `admin` |
 
 Any authenticated caller can read a project's basic details. Scientific metadata and the member list are returned only to members.
@@ -132,9 +132,9 @@ Project membership:
 | Route | Requires | Notes |
 |---|---|---|
 | `GET /projects/{project_ref}/users` | Member | |
-| `POST /projects/{project_ref}/users/{user_ref}?role=` | `editor` | Default role `contributor`. 409 if already a member at another role. |
-| `PATCH /projects/{project_ref}/users/{user_ref}?role=` | `editor` | |
-| `DELETE /projects/{project_ref}/users/{user_ref}` | `editor`, or the member themselves | The owner cannot be removed. |
+| `POST /projects/{project_ref}/users/{user_ref}?role=` | `admin` | Default role `contributor`. 409 if already a member at another role. |
+| `PATCH /projects/{project_ref}/users/{user_ref}?role=` | `admin` | |
+| `DELETE /projects/{project_ref}/users/{user_ref}` | `admin`, or the member themselves | The owner cannot be removed. |
 
 The same cap applies: both the new role and the member's current role must be at most the caller's own, and `owner` is reachable only through transfer. Users can also request to join with `POST /projects/{project_ref}/join_requests`.
 

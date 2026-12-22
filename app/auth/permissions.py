@@ -285,9 +285,7 @@ def can_grant(
     overwrite one. Set `allow_peer` to false for strict hierarchies where a
     role may manage only roles below itself.
 
-    `floor` is the minimum role that may manage at all, and differs by what is
-    being managed: `admin` for ACL entries, which share data outward without
-    bound, `editor` for project membership, which is bounded by the project.
+    `floor` is the minimum role that may manage at all.
     """
     if actor_role is None:
         return False

@@ -1,6 +1,6 @@
 # Join requests
 
-This page covers how users request to join a project and how project editors review those requests. Project roles are defined in [Permissions](permissions.md#projects). The API sends no notifications: reviewers find pending requests by listing them.
+This page covers how users request to join a project and how project admins review those requests. Project roles are defined in [Permissions](permissions.md#projects). The API sends no notifications: reviewers find pending requests by listing them.
 
 ## Lifecycle
 
@@ -15,8 +15,8 @@ Only `pending` requests change; any transition from another status returns 409 `
 
 ## Authorization
 
-- **Request:** any authenticated user who is not a member of the project. Service accounts cannot request (403 `service_account_cannot_request`); a project editor adds them directly.
-- **Review:** users holding `editor` or above in the project, the same users who can add members directly, and platform administrators. A service account reviews only with platform-administrator authority.
+- **Request:** any authenticated user who is not a member of the project. Service accounts cannot request (403 `service_account_cannot_request`); a project admin adds them directly.
+- **Review:** users holding `admin` or above in the project, the same users who can add members directly, and platform administrators. A service account reviews only with platform-administrator authority.
 - **Granted role:** the reviewer chooses `viewer`, `contributor` (default), `editor` or `admin`, at most the reviewer's own project role, the same rule as direct adds. `owner` is never granted this way; ownership changes only through transfer. A role above the reviewer's returns 403. Platform administrators may grant up to `admin`.
 - **Withdraw:** the requester only (403 `withdraw_not_allowed` for others who can read the request).
 - **Read:** the requester, users who may review the request, and platform administrators. All other callers receive 404 `join_request_not_found`, so request IDs do not reveal who asked to join which project.

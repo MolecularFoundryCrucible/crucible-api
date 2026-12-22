@@ -98,7 +98,7 @@ def join_request_filters(
 def _review_authority(principal: Principal):
     if principal.is_service_account and not principal.is_platform_admin:
         return false()
-    return permission_filter(principal, AccessGroup, Permission.EDIT, resource_id_column=AccessGroup.group_name)
+    return permission_filter(principal, AccessGroup, Permission.MANAGE_ACL, resource_id_column=AccessGroup.group_name)
 
 
 def _joined(statement):
@@ -275,7 +275,7 @@ def list_join_requests_page(session, principal: Principal, filters: JoinRequestF
 
 def create_join_request(session, principal: Principal, project_ref: str, reason: Optional[str]) -> JoinRequestRead:
     if principal.is_service_account:
-        raise _error(403, "service_account_cannot_request", "Service accounts cannot request to join a project; ask a project editor to add it")
+        raise _error(403, "service_account_cannot_request", "Service accounts cannot request to join a project; ask a project admin to add it")
     project = resolve_project_reference(project_ref, session)
     if project is None:
         raise _error(404, "project_not_found", f"Project '{project_ref}' not found")
@@ -398,12 +398,12 @@ def get_join_request(request_id: int, auth_res: Annotated[Principal, Depends(aut
               responses={403: {"description": "Not allowed to review, or the role is above yours"},
                          409: {"description": "`join_request_closed`, or the project is gone or pending deletion"}})
 def review_join_request(request_id: int, body: JoinRequestReview, auth_res: Annotated[Principal, Depends(authorize_user)]):
-    '''Approve or reject a pending request. Requires editor or above in the project (or platform administrator). Approval adds the requester at `role` (default contributor), at most your own role.'''
+    '''Approve or reject a pending request. Requires admin or above in the project (or platform administrator). Approval adds the requester at `role` (default contributor), at most your own role.'''
     with Session(get_engine()) as session:
         session.exec(select(AccessGroupJoinRequest.id).where(AccessGroupJoinRequest.id == request_id).with_for_update()).first()
         req, project_mfid, project, requester, _, may_review = _visible_row(session, auth_res, request_id)
         if not (auth_res.is_platform_admin or may_review):
-            raise _error(403, "review_not_allowed", "Only project editors and above can review join requests")
+            raise _error(403, "review_not_allowed", "Only project admins and owners can review join requests")
         if req.status != PENDING:
             raise _error(409, "join_request_closed", f"Join request is already {req.status}", status=req.status)
         role = None
@@ -413,7 +413,7 @@ def review_join_request(request_id: int, body: JoinRequestReview, auth_res: Anno
             if session.exec(select(DeletionRequest.id).where(DeletionRequest.resource_id == project.unique_id, DeletionRequest.status.in_(["pending", "approved"]))).first():
                 raise _error(409, "project_not_accepting_requests", f"Project '{project.project_id}' is pending deletion")
             role = Role.from_db((body.role or JoinRequestRole.CONTRIBUTOR).value)
-            require_grant(session, auth_res, project.unique_id, role, floor=Role.EDITOR)
+            require_grant(session, auth_res, project.unique_id, role)
         req.status = body.status
         req.review_time = get_utc_datetime()
         reviewer = caller_row(session, auth_res)

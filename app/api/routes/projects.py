@@ -495,7 +495,7 @@ def add_users_to_project(
     '''
     Add a user to a project at `role`, defaulting to contributor.
 
-    Requires editor or above in the project, granting at most your own role.
+    Requires admin or above in the project, granting at most your own role.
     Cannot seat someone as owner this way; a project has exactly one owner,
     changed only via POST /resources/{mfid}/transfer_ownership.
     '''
@@ -510,7 +510,7 @@ def add_users_to_project(
         if proj is None:
             raise HTTPException(status_code=404, detail=f'Project {project_ref} not found')
 
-        require_permission(session, auth_res, proj.unique_id, Permission.EDIT)
+        require_permission(session, auth_res, proj.unique_id, Permission.MANAGE_ACL)
         assert_not_pending_deletion(session, proj.unique_id)
         user = _resolve_member(session, user_ref, email, username)
         _validate_service_account_project_role(user, internal_role)
@@ -542,7 +542,6 @@ def add_users_to_project(
             auth_res,
             proj.unique_id,
             internal_role,
-            floor=Role.EDITOR,
         )
 
         sql_add_user_to_project(user, proj.project_id, session, role=internal_role, actor=caller_row(session, auth_res))
@@ -561,8 +560,8 @@ def set_project_user_role(
     '''
     Change a member's role in a project.
 
-    Role management follows a strict hierarchy. Editors manage contributor and
-    viewer roles, admins manage editor and below, and owners manage admin and below.
+    Requires admin or above in the project. The new role and the member's current
+    role must be at most your own.
 
     Cannot grant or touch owner standing at all, even as the owner yourself.
     a project has exactly one owner, changed only via
@@ -579,7 +578,7 @@ def set_project_user_role(
         if proj is None:
             raise HTTPException(status_code=404, detail=f'Project {project_ref} not found')
 
-        require_permission(session, auth_res, proj.unique_id, Permission.EDIT)
+        require_permission(session, auth_res, proj.unique_id, Permission.MANAGE_ACL)
 
         user = resolve_user_by_identifier(session, user_ref)
         _validate_service_account_project_role(user, internal_role)
@@ -607,7 +606,6 @@ def set_project_user_role(
             proj.unique_id,
             internal_role,
             current=current,
-            floor=Role.EDITOR,
         )
 
         link.role = internal_role.db_value
@@ -628,7 +626,7 @@ def remove_user_from_project(
 ):
     '''
     Remove a user from a project. Members may leave on their own; otherwise this
-    requires editor or above in the project and a member whose role is at most
+    requires admin or above in the project and a member whose role is at most
     your own. The owner cannot be removed; transfer ownership first.
     '''
     with Session(get_engine()) as session:
@@ -638,7 +636,7 @@ def remove_user_from_project(
         user = _resolve_member(session, user_ref, email, username)
         is_self = auth_res.is_user(user)
         if not is_self:
-            require_permission(session, auth_res, proj.unique_id, Permission.EDIT)
+            require_permission(session, auth_res, proj.unique_id, Permission.MANAGE_ACL)
 
         ag = session.exec(select(AccessGroup).where(AccessGroup.group_name == proj.unique_id)).one_or_none()
         ag_link = session.exec(
@@ -653,7 +651,7 @@ def remove_user_from_project(
         if current is Role.OWNER:
             raise HTTPException(status_code=409, detail="The project owner cannot be removed; use POST /resources/{mfid}/transfer_ownership first")
         if not is_self:
-            require_grant(session, auth_res, proj.unique_id, current, current=current, floor=Role.EDITOR)
+            require_grant(session, auth_res, proj.unique_id, current, current=current)
         session.delete(ag_link)
 
         touch_resource_modification_time(session, proj.unique_id)

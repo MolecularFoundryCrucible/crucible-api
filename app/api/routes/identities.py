@@ -96,9 +96,9 @@ def _admin_target(session: Session, user_ref: str, auth_res: Principal):
 def list_user_identities(user_ref: UserRef, auth_res: Annotated[Principal, Depends(authorize_user)]):
     """A person's logins: your own, or anyone's for platform administrators."""
     with Session(get_engine()) as session:
-        user = person_by_reference(session, user_ref, include_pending=True) if auth_res.may(PlatformPermission.UPDATE_USER_SIGN_IN) else None
+        user = person_by_reference(session, user_ref, include_pending=True) if auth_res.may(PlatformPermission.READ_USER_SIGN_IN) else None
         user = user or resolve_user_by_identifier(session, user_ref)
-        require_self_or_permission(auth_res, user, PlatformPermission.UPDATE_USER_SIGN_IN)
+        require_self_or_permission(auth_res, user, PlatformPermission.READ_USER_SIGN_IN)
         return [identity_read(identity) for identity in sign_in_methods(session, user)]
 
 

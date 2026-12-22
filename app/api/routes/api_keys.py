@@ -138,7 +138,7 @@ def rename_account_apikey(key_id: int, body: ApiKeyRename, auth_res: Annotated[P
 @router.get("/users/{user_ref}/apikeys", response_model=PaginatedResponse[ApiKeyListItem], responses={422: {"description": "Invalid cursor"}})
 def list_user_apikeys(user_ref: UserRef, auth_res: Annotated[Principal, Depends(authorize_user)], state: State = _STATE, limit: PageLimit = 50, cursor: PageCursor = None):
     """A person's API keys, never the keys themselves. Platform administrators only."""
-    require_platform_permission(auth_res, PlatformPermission.UPDATE_USER_SIGN_IN)
+    require_platform_permission(auth_res, PlatformPermission.READ_USER_SIGN_IN)
     with Session(get_engine()) as session:
         return _keys(session, auth_res, resolve_user_by_identifier(session, user_ref).id, state, limit, cursor)
 

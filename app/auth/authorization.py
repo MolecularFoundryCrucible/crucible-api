@@ -99,21 +99,12 @@ def resource_capabilities(session, principal: Principal, mfid: str, *,
 
 def require_permission(session, principal: Principal, mfid: str,
                        permission: Permission,
-                       acl_rows: Optional[Sequence[tuple[int, Role]]] = None) -> Optional[Role]:
-    """Raise 403 unless `principal` may perform `permission` on `mfid`.
-
-    Returns the effective ACL role, so a caller needing to branch further does
-    not recompute it. None means access came from a platform role rather than
-    an ACL entry.
-
-    """
+                       acl_rows: Optional[Sequence[tuple[int, Role]]] = None) -> None:
+    """Raise 403 unless `principal` may perform `permission` on `mfid`."""
     if acl_rows is None:
         acl_rows = fetch_acl_rows(session, mfid)
     if not _has_resource_permission(principal, acl_rows, permission):
         raise HTTPException(status_code=403, detail="Access denied")
-    if has_global_permission(principal, Permission.TRANSFER):
-        return None
-    return effective_role(principal, acl_rows)
 
 
 GRANTABLE_ROLES = (Role.VIEWER, Role.CONTRIBUTOR, Role.EDITOR, Role.ADMIN)

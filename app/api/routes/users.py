@@ -295,7 +295,7 @@ def list_users(auth_res: Annotated[Principal, Depends(authorize_user)], request:
         rows = rows[:params.limit]
 
         key_status_by_user = {}
-        if auth_res.may(PlatformPermission.UPDATE_USER_SIGN_IN):
+        if auth_res.may(PlatformPermission.READ_USER_SIGN_IN):
             key_status_by_user = {user_id: key_status(key) for user_id, key in newest_keys(session, [user.id for user in rows]).items()}
         labels = sign_in_labels(session, [user.id for user in rows]) if sees_private_fields and params.pending else {}
         items = [
@@ -432,7 +432,7 @@ def read_user(user_ref: UserRef, response: Response,
 
 
 def _admin_key_status(session, caller: Principal, user: User) -> Optional[ServiceAccountKeyStatus]:
-    if not caller.may(PlatformPermission.UPDATE_USER_SIGN_IN):
+    if not caller.may(PlatformPermission.READ_USER_SIGN_IN):
         return None
     return key_status(newest_key(session, user.id))
 

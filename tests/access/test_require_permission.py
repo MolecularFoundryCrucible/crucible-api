@@ -88,9 +88,7 @@ class TestPermissionFilterMatchesEffectiveRole:
 class TestRequirePermission:
     def test_allows_when_permitted(self, db_engine):
         with Session(db_engine) as session:
-            role = require_permission(session, principal_for(db_engine, MEMBER),
-                                      "ds-priv", Permission.DELETE)
-        assert role is Role.OWNER
+            require_permission(session, principal_for(db_engine, MEMBER), "ds-priv", Permission.DELETE)   # no raise
 
     def test_raises_403_when_not(self, db_engine):
         with Session(db_engine) as session:
@@ -107,10 +105,9 @@ class TestRequirePermission:
                 require_permission(session, p, "ds-pub", Permission.DELETE)
 
     def test_platform_admin_short_circuits(self, db_engine):
-        """Returns None: their access has no effective role behind it."""
         admin = Principal(user_id="x", platform_role=PlatformRole.ADMIN)
         with Session(db_engine) as session:
-            assert require_permission(session, admin, "ds-priv", Permission.DELETE) is None
+            require_permission(session, admin, "ds-priv", Permission.DELETE)   # no raise
 
     def test_unknown_resource_is_denied_not_crashed(self, db_engine):
         with Session(db_engine) as session:

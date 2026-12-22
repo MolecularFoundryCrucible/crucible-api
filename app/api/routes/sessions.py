@@ -89,7 +89,7 @@ def end_other_account_sessions(auth_res: Annotated[Principal, Depends(authorize_
 @router.get("/users/{user_ref}/sessions", response_model=PaginatedResponse[SessionRead], responses={403: {"description": "Not a platform administrator"}, 422: {"description": "Invalid cursor"}})
 def list_user_sessions(user_ref: UserRef, auth_res: Annotated[Principal, Depends(authorize_user)], limit: PageLimit = 50, cursor: PageCursor = None):
     """A person's signed-in sessions. Platform administrators only."""
-    require_platform_permission(auth_res, PlatformPermission.UPDATE_USER_SIGN_IN)
+    require_platform_permission(auth_res, PlatformPermission.READ_USER_SIGN_IN)
     with Session(get_engine()) as session:
         return _page(session, auth_res, resolve_user_by_identifier(session, user_ref).id, limit, cursor)
 
@@ -155,7 +155,7 @@ def list_account_auth_events(auth_res: Annotated[Principal, Depends(authorize_us
 def list_user_auth_events(user_ref: UserRef, auth_res: Annotated[Principal, Depends(authorize_user)], limit: PageLimit = 50, cursor: PageCursor = None):
     """A person's sign-in history, as GET /account/auth-events shows their own. Platform administrators
     only; waiting accounts included."""
-    require_platform_permission(auth_res, PlatformPermission.UPDATE_USER_SIGN_IN)
+    require_platform_permission(auth_res, PlatformPermission.READ_USER_SIGN_IN)
     with Session(get_engine()) as session:
         user = person_by_reference(session, user_ref, include_pending=True) or resolve_user_by_identifier(session, user_ref)
         return _history(session, auth_res, user.id, limit, cursor)

@@ -50,7 +50,7 @@ def get_worker_deployment(name: WorkerId, auth_res: Annotated[Principal, Depends
 @router.delete("/workers/deployments/{name}", response_model=DeploymentRemoved)
 def remove_worker_deployment(name: WorkerId, auth_res: Annotated[Principal, Depends(authorize_user)]):
     '''Remove a deployment of workers that is no longer deployed, after stopping its workers. Its ingestors and pipelines that no other deployment declares and no live worker offers are retired: requests and runs still waiting for them fail. Succeeds when there is no such deployment. Requires a platform administrator.'''
-    require_platform_permission(auth_res, PlatformPermission.DELETE_WORKER)
+    require_platform_permission(auth_res, PlatformPermission.DELETE_WORKER_DEPLOYMENT)
     return retirement.remove_deployment(get_engine(), name)
 
 

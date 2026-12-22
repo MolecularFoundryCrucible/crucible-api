@@ -70,7 +70,8 @@ class PlatformPermission(str, Enum):
     CREATE_USER = "create_user"
     UPDATE_USER = "update_user"  # edit, disable, enable
     APPROVE_USER = "approve_user"  # approve or reject a waiting account
-    UPDATE_USER_SIGN_IN = "update_user_sign_in"  # another account's passwords, logins, sessions, API keys and history
+    READ_USER_SIGN_IN = "read_user_sign_in"  # another account's logins, sessions, API keys (never the keys themselves) and history
+    UPDATE_USER_SIGN_IN = "update_user_sign_in"  # another account's password, logins, sessions and API keys
     UPDATE_PLATFORM_ROLE = "update_platform_role"
 
     READ_SERVICE_ACCOUNT = "read_service_account"
@@ -79,7 +80,8 @@ class PlatformPermission(str, Enum):
 
     READ_WORKER = "read_worker"
     REGISTER_POSTPROCESSING_WORKER = "register_postprocessing_worker"
-    DELETE_WORKER = "delete_worker"  # another account's registration, or a deployment
+    DELETE_WORKER = "delete_worker"  # another account's registration
+    DELETE_WORKER_DEPLOYMENT = "delete_worker_deployment"
 
     READ_DELETION_AUDIT = "read_deletion_audit"
 

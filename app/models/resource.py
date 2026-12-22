@@ -19,7 +19,7 @@ class ResourceCapabilities(SQLModel):
     can_transfer: bool = Field(description="POST /resources/{mfid}/transfer_ownership would be accepted: owner.")
     can_delete: bool = Field(default=False, description="DELETE /resources/{mfid}?force=true would be accepted: owner, and for a project or instrument no datasets or samples still assigned.")
     can_delete_files: bool = Field(default=False, description="Datasets only. `DELETE /files/{file_id}` would be accepted for a file of this dataset: the caller may delete on the dataset and it is not pending deletion.")
-    can_request_deletion: bool = Field(default=False, description="POST /resources/{mfid}/delete would be accepted: contributor for datasets and samples, the same as can_delete for projects and instruments, and no deletion request already active.")
+    can_request_deletion: bool = Field(default=False, description="POST /resources/{mfid}/delete would be accepted: contributor for datasets and samples, admin for projects and instruments with no datasets or samples still assigned, and no deletion request already active.")
     max_grant_role: Optional[Literal["viewer", "contributor", "editor", "admin"]] = Field(default=None, description="The highest role the caller may grant here, or null when they may grant none. Instruments never offer contributor.")
 
 

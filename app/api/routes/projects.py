@@ -660,7 +660,7 @@ def _project_mfid(session, project_ref) -> str:
 
 @router.get("/projects/{project_ref}/settings", response_model=ResourceSettingsRead, responses={200: {"headers": {"ETag": {"description": "Current settings revision; send it as `If-Match` on PATCH", "schema": {"type": "string"}}}}})
 def read_project_settings(project_ref: ProjectRef, auth_res: Annotated[Principal, Depends(authorize_user)], response: Response):
-    '''The project's settings: `default_store_id`, the store uploads to its datasets use unless an upload names one. Members read them.'''
+    '''The project's settings: `default_store_id`, the store uploads to its datasets use unless an upload names one. Readable by members and callers whose platform role reads every record.'''
     with Session(get_engine()) as session:
         mfid = _project_mfid(session, project_ref)
         if not may_view_members(session, auth_res, mfid):

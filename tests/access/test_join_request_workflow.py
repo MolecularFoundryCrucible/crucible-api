@@ -81,11 +81,12 @@ def test_an_editor_neither_manages_members_nor_reviews(act, team_projects, db_en
 
 
 def test_approval_adds_the_requester_and_closes_the_request(act, team_projects, db_engine):
+    assert act(OWNER).post(f"/projects/films/users/{BOB}", params={"role": "admin"}).status_code == 200
     request_id = ask(act, ALICE)["id"]
-    response = act(OWNER).patch(f"/join_requests/{request_id}", json={"status": "approved", "role": "contributor", "reviewer_notes": "welcome"})
+    response = act(BOB).patch(f"/join_requests/{request_id}", json={"status": "approved", "role": "contributor", "reviewer_notes": "welcome"})
     assert response.status_code == 200, response.text
     body = response.json()
-    assert (body["status"], body["granted_role"], body["reviewer"]["unique_id"], body["reviewer_notes"]) == ("approved", "contributor", OWNER, "welcome")
+    assert (body["status"], body["granted_role"], body["reviewer"]["unique_id"], body["reviewer_notes"]) == ("approved", "contributor", BOB, "welcome")
     assert body["review_time"] is not None
     assert body["capabilities"] == {"can_review": False, "can_withdraw": False}
     assert role_in(db_engine, team_projects, ALICE) == "contributor"

@@ -12,8 +12,8 @@ A single ordered set of five roles (`Role`, Postgres enum `resource_role`) is us
 |---|---|
 | `viewer` | Read the record, its metadata, files and links. |
 | `contributor` | Add to the record: files and uploads, first scientific metadata, keywords, links to records in the same project. Create datasets and samples in a project. Request deletion of a dataset or sample. |
-| `editor` | Change existing values: record fields, metadata overwrite, links across projects, unlinking. On a project, edit its details. |
-| `admin` | Manage grants and the members of a project or instrument, publish and unpublish, move the record to another project, assign a dataset's instrument, delete files, review deletion requests, request deletion of a project or instrument, change an instrument's status and service-account bindings. |
+| `editor` | Change existing values: record fields, metadata overwrite, links across projects, unlinking. Edit the details of a project or instrument and change its status. |
+| `admin` | Manage grants and the members of a project or instrument, publish and unpublish, move the record to another project, assign a dataset's instrument, delete files, review deletion requests, request deletion of a project or instrument, change an instrument's service-account bindings. |
 | `owner` | Transfer ownership and delete directly with `DELETE /resources/{mfid}?force=true`. An owner's grant cannot be changed or revoked by any caller, only transferred. |
 
 Routes require a `Permission`, and `THRESHOLDS` maps each permission to the lowest role that satisfies it: `read` to `viewer`, `create` to `contributor`, `edit` to `editor`, `delete` and `manage_acl` to `admin`, `hard_delete` and `transfer` to `owner`. Deletion is described in the [database deletion contract](deletion.md).

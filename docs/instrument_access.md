@@ -16,7 +16,7 @@ A member's role on the instrument is their membership role. On the instrument's 
 | Role | Read the instrument's datasets | Edit details | Change status | Bind service accounts | Manage members | Transfer and delete |
 |---|---|---|---|---|---|---|
 | `viewer` | yes | no | no | no | no | no |
-| `editor` | yes | yes | no | no | no | no |
+| `editor` | yes | yes | yes | no | no | no |
 | `admin` | yes | yes | yes | yes | up to `admin` | no |
 | `owner` | yes | yes | yes | yes | up to `admin` | yes |
 

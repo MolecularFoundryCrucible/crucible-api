@@ -9,7 +9,8 @@ the project's own unique_id instead.
 """
 from sqlmodel import Session
 
-from app.tables import AccessGroup, Project, User, UserAccessGroupLink
+from app.services.resources.access import set_public
+from app.tables import AccessGroup, Project, Resource, ResourceACL, ScientificMetadataBinary, User, UserAccessGroupLink
 from app.auth.permissions import PlatformRole, Role
 
 
@@ -34,6 +35,9 @@ def _setup(db_engine):
         session.commit()
         session.refresh(ag)
 
+        session.add(Resource(mfid=proj.unique_id, resource_type="project"))
+        session.flush()
+        session.add(ResourceACL(mfid=proj.unique_id, accessgroup_id=ag.id, read=True, write=True, permission="owner"))
         session.add(UserAccessGroupLink(user_id=lead.id, accessgroup_id=ag.id, role="owner"))
         session.add(UserAccessGroupLink(user_id=member.id, accessgroup_id=ag.id, role="contributor"))
         session.commit()
@@ -89,3 +93,20 @@ def test_outsider_sees_lead_without_email(client, db_engine, auth_as):
     resp = client.get("/projects/proj_x")
     assert resp.status_code == 200, resp.text
     assert "email" not in resp.json()["lead"]
+
+
+def test_a_public_project_shares_its_metadata_but_not_its_members_or_settings(client, db_engine, make, act_as):
+    mfid = make.project("proj_pub", owner=make.person("lead")).unique_id
+    with Session(db_engine) as session:
+        session.add(ScientificMetadataBinary(unique_id=mfid, scientific_metadata={"beamline": "12.0"}))
+        set_public(session, mfid, True)
+        session.commit()
+    act_as(make.person("outsider"))
+
+    params = {"include_members": True, "include_metadata": True}
+    listed = client.get("/projects", params=params | {"project_id": "proj_pub"}).json()["items"][0]
+    for project in (client.get("/projects/proj_pub", params=params).json(), listed):
+        assert project["scientific_metadata"] == {"beamline": "12.0"}
+        assert project["members"] is None
+    assert client.get("/projects/proj_pub/users").status_code == 403
+    assert client.get("/projects/proj_pub/settings").status_code == 403

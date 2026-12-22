@@ -112,7 +112,7 @@ INSTRUMENT_SORT_DESCRIPTION = (
 )
 INSTRUMENT_MEMBERS_DESCRIPTION = (
     "Include the instrument's members, highest role first. "
-    "Returned only to members and to platform administrators."
+    "Returned only to members and to callers whose platform role reads every record."
 )
 
 

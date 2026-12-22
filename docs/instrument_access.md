@@ -28,7 +28,7 @@ DELETE /instruments/{instrument_ref}/users/{user_ref}
 ```
 
 - `instrument_ref` is the instrument MFID or `instrument_id` slug; `user_ref` is an ORCID, username or MFID.
-- Listing is open to members and platform administrators; other callers receive 403. Entries are `AccessGroupMemberRead`, highest role first, with `capabilities` for the caller.
+- Listing is open to members and to callers whose platform role gives a role on every record; other callers receive 403. Entries are `AccessGroupMemberRead`, highest role first, with `capabilities` for the caller.
 - Adding, changing and removing require `admin` on the instrument, and both the new and the current role must be at most the caller's own. A member may remove themselves.
 - `role` defaults to `viewer` when adding. Adding someone already a member at another role returns 409; use `PATCH`.
 - `owner` is not accepted (422). The owner changes only through `POST /resources/{mfid}/transfer_ownership`, cannot be removed, and their role cannot be changed (409).
@@ -41,7 +41,7 @@ User and project grants on an instrument record through `PUT` and `DELETE /resou
 
 `GET /instruments/{instrument_ref}?include_members=true` and the exact slug lookup `GET /instruments?instrument_id={slug}&include_members=true` return `members`, the same `AccessGroupMemberRead` entries as `GET /instruments/{instrument_ref}/users`, highest role first, with `capabilities` for the caller. `include_members=true` on `GET /instruments` without `instrument_id` returns 422.
 
-`members` is returned to members and platform administrators; other callers, including bound service accounts and callers who read the instrument only through public access, receive `members: null`.
+`members` is returned to members and to callers whose platform role gives a role on every record; other callers, including those who read the instrument only through public access or are only bound to it, receive `members: null`.
 
 Instrument list and detail responses include `role`, the caller's membership role, or `null`. Bound service accounts receive `null`, because binding is not membership.
 
@@ -70,7 +70,7 @@ DELETE /instruments/{instrument_ref}/service_accounts/{service_account_ref}
 ```
 
 - `service_account_ref` is the service account's MFID or username; a reference to anything other than a service account returns 404. Unbinding an account that is not bound returns 404.
-- Listing is open to members and platform administrators; other callers receive 403. Each entry's `capabilities.can_remove` is true only for callers who may unbind it.
+- Listing is open to members and to callers whose platform role gives a role on every record; other callers receive 403. Each entry's `capabilities.can_remove` is true only for callers who may unbind it.
 - Binding and unbinding require `admin` on the instrument. Each route returns the updated list.
 - A bound service account reaches every dataset assigned to the instrument at `contributor`. If its key is exposed, a platform administrator rotates it with `POST /service_accounts/{service_account_ref}/rotate_key`, or the account is unbound.
 - The operator group and the members group hold grants only on the datasets assigned to the instrument (and the members group on the instrument record). The legacy group routes refuse both groups (409). `python -m app.cli instruments check` reports any grant that does not match membership and assignment, and `--commit` brings them in line.

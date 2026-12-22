@@ -28,10 +28,9 @@ from app.auth.authorization import entry_capabilities, fetch_acl_rows, require_p
 from app.services.resources.capabilities import record_capabilities
 from app.services.resources.related_records import dataset_responses
 from app.services.instrument_members import load_members as load_instrument_members
-from app.services.resources.access import may_view_members
 from app.services.resources.instruments import dataset_instrument_fields, resolve_instrument_mfids_to_references
 from app.services.resources.links import fetch_readable_links, fetch_readable_sample_datasets
-from app.auth.permissions import Permission, Principal, Role, access_role, has_global_permission, record_role
+from app.auth.permissions import Permission, Principal, Role, access_role, has_permission, may_read_deletion_request, may_view_members, record_role
 from app.services.resources.projects import project_fields, resolve_project_mfids_to_references
 from app.services.users import owner_fields, owners_of
 from app.services.resources.access import is_public
@@ -69,10 +68,12 @@ def _metadata(session: Session, resource_id: str, include_metadata: bool) -> dic
     return row.scientific_metadata if row else None
 
 
-def _deletion_request_payload(deletion_request: DeletionRequest | None) -> dict | None:
+def _deletion_request_payload(principal: Principal, deletion_request: DeletionRequest | None, acl_rows) -> dict | None:
     if deletion_request is None:
         return None
-    return {**deletion_request.model_dump(), "resource_mfid": deletion_request.resource_id}
+    private = set() if may_read_deletion_request(principal, deletion_request.requester_user_id, acl_rows) else {
+        "requester_id", "reason", "reviewer_id", "reviewer_notes"}
+    return {**deletion_request.model_dump(exclude=private), "resource_mfid": deletion_request.resource_id}
 
 
 def load_project_members(session: Session, project_id: str) -> list[AccessGroupMemberRead]:
@@ -151,7 +152,7 @@ def load_dataset_detail(
         "creation_time": resource.creation_time if resource else None,
         "modification_time": resource.modification_time if resource else None,
         "scientific_metadata": _metadata(session, resource_id, options.include_metadata),
-        "deletion_request": _deletion_request_payload(deletion_request),
+        "deletion_request": _deletion_request_payload(principal, deletion_request, acl_rows),
         "role": role.db_value if (role := record_role(principal, acl_rows)) is not None else None,
         "links": fetch_readable_links(
             session,
@@ -211,7 +212,7 @@ def load_sample_detail(
         "creation_time": resource.creation_time if resource else None,
         "modification_time": resource.modification_time if resource else None,
         "scientific_metadata": _metadata(session, resource_id, options.include_metadata),
-        "deletion_request": _deletion_request_payload(deletion_request),
+        "deletion_request": _deletion_request_payload(principal, deletion_request, acl_rows),
         "role": role.db_value if (role := record_role(principal, acl_rows)) is not None else None,
         "links": fetch_readable_links(
             session,
@@ -258,9 +259,9 @@ def load_instrument_detail(
         "modification_time": resource.modification_time if resource else None,
         "scientific_metadata": _metadata(session, resource_id, options.include_metadata),
         "capabilities": record_capabilities(session, principal, "instrument", resource_id, acl_rows=acl_rows, deletion_requested=deletion_request is not None),
-        "deletion_request": _deletion_request_payload(deletion_request),
+        "deletion_request": _deletion_request_payload(principal, deletion_request, acl_rows),
         "members": load_instrument_members(session, principal, resource_id)
-        if options.include_members and may_view_members(session, principal, resource_id) else None,
+        if options.include_members and may_view_members(principal, acl_rows) else None,
         "role": role.db_value if (role := record_role(principal, acl_rows)) is not None else None,
     })
 
@@ -282,23 +283,23 @@ def load_project_detail(
         raise HTTPException(status_code=404, detail="Project not found")
 
     resource = _resource(session, resource_id, resource)
-    is_member = has_global_permission(principal, Permission.MANAGE_ACL) or principal.role_in(project.unique_id) is not None
+    acl_rows = fetch_acl_rows(session, resource_id)
     lead = session.get(User, project.lead_user_id) if project.lead_user_id is not None else None
     deletion_request = get_active_deletion_request(session, resource_id)
     return ProjectWithLead(
         **project_fields(project, lead),
         lead=UserPublicRead.model_validate(lead) if lead else None,
         members=with_member_capabilities(session, principal, project.unique_id, load_project_members(session, project.project_id))
-        if options.include_members and is_member else None,
+        if options.include_members and may_view_members(principal, acl_rows) else None,
         creation_time=resource.creation_time if resource else None,
         modification_time=resource.modification_time if resource else None,
         scientific_metadata=_metadata(
             session,
             resource_id,
-            options.include_metadata and is_member,
+            options.include_metadata and has_permission(principal, acl_rows, Permission.READ),
         ),
-        capabilities=record_capabilities(session, principal, "project", resource_id, deletion_requested=deletion_request is not None),
-        deletion_request=_deletion_request_payload(deletion_request),
+        capabilities=record_capabilities(session, principal, "project", resource_id, acl_rows=acl_rows, deletion_requested=deletion_request is not None),
+        deletion_request=_deletion_request_payload(principal, deletion_request, acl_rows),
         role=role.db_value if (role := principal.role_in(project.unique_id)) is not None else None,
     )
 

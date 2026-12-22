@@ -15,9 +15,10 @@ from app.services.resources.settings import settings_response, update_settings
 from app.services.resources.pagination import (
     ResourcePaginationSpec, execute_resource_page, person_sort, prepare_resource_pagination)
 from app.auth.authentication import authorize_user, load_principal
-from app.auth.authorization import caller_row, access_selector_filter, is_platform_admin, project_member_filter, project_owner_affiliation_filter, require_grant, require_permission, require_platform_permission, resolve_access_principal
+from app.auth.authorization import caller_row, access_selector_filter, fetch_acl_rows, is_platform_admin, permission_filter, project_member_filter, project_owner_affiliation_filter, require_grant, require_permission, require_platform_permission, resolve_access_principal
 from app.auth.permissions import (
-    AccessGroupType, Permission, PlatformPermission, Principal, Role, has_global_permission, has_project_permission)
+    AccessGroupType, Permission, PlatformPermission, Principal, Role, has_global_permission, has_project_permission,
+    may_view_members)
 from app.utils.search_utils import NAME_SEARCHES, name_search
 from app.services.resources.rows import record_resource, touch_resource_modification_time
 from app.services.resources.pending_deletion import deletion_filter_for
@@ -273,6 +274,7 @@ def list_projects(
                 for smb in session.exec(
                     select(ScientificMetadataBinary)
                     .where(ScientificMetadataBinary.unique_id.in_([p.unique_id for p in props]))
+                    .where(permission_filter(auth_res, ScientificMetadataBinary, Permission.READ))
                 ).all()
             }
 
@@ -281,16 +283,16 @@ def list_projects(
         items = []
         for proj, resource in rows:
             caller_role = auth_res.role_in(proj.unique_id)
-            may_see_private_fields = has_project_permission(auth_res, proj.unique_id, Permission.READ)
+            may_see_members = has_project_permission(auth_res, proj.unique_id, Permission.READ)
             lead_user = leads.get(proj.lead_user_id)
             lead = UserPublicRead.model_validate(lead_user) if lead_user else None
-            members = _get_project_users(proj, session, auth_res) if include_members and may_see_private_fields else None
+            members = _get_project_users(proj, session, auth_res) if include_members and may_see_members else None
             items.append(ProjectWithLead(
                 **project_fields(proj, lead_user),
                 lead=lead,
                 creation_time=resource.creation_time if resource else None,
                 modification_time=resource.modification_time if resource else None,
-                scientific_metadata=metadata_by_mfid.get(proj.unique_id) if may_see_private_fields else None,
+                scientific_metadata=metadata_by_mfid.get(proj.unique_id),
                 members=members,
                 capabilities=_project_capabilities(session, auth_res, proj) if project_id is not None else None,
                 role=caller_role.db_value if caller_role is not None else None,
@@ -372,10 +374,10 @@ def read_project(
     Returns the project object for the provided MFID. Project slugs remain
     accepted temporarily for compatibility.
     Any authenticated user can read basic project info (project_id, organization,
-    status, title) to support discovery for join requests. Members and admins
-    Members and platform administrators additionally get scientific_metadata.
+    status, title) to support discovery for join requests. scientific_metadata is
+    returned to callers who can read the project, and members only to its members and
+    callers whose platform role reads every record; public access does not count.
     The lead and member profiles are always public-safe and never include email.
-    Non-members never get the member list, regardless of ?include_members=.
     '''
     with Session(get_engine()) as session:
         prop = resolve_project_reference(project_ref, session)
@@ -465,14 +467,15 @@ def read_users_on_project(project_ref: ProjectRef, auth_res: Annotated[Principal
                           offset: int = Query(default=0, ge=0)):
     '''
     Returns a paginated list of users associated with the project ID.
-    Accessible by admins and members of the project.
+    Readable by members of the project and callers whose platform role reads every record; public access does not count.
     '''
     with Session(get_engine()) as session:
         project = resolve_project_reference(project_ref, session)
         if project is None:
             raise HTTPException(status_code=404, detail="Project not found")
 
-        require_permission(session, auth_res, project.unique_id, Permission.READ)
+        if not may_view_members(auth_res, fetch_acl_rows(session, project.unique_id)):
+            raise HTTPException(status_code=403, detail="Access denied")
 
         all_users = _get_project_users(project, session, auth_res)
         return PaginatedResponse(total=len(all_users), limit=limit, offset=offset, items=all_users[offset:offset + limit])
@@ -649,19 +652,20 @@ def remove_user_from_project(
         return _get_project_users(proj, session, auth_res)
 
 
-def _project_for_settings(session, project_ref, principal, permission):
+def _project_mfid(session, project_ref) -> str:
     proj = resolve_project_reference(project_ref, session)
     if proj is None:
         raise HTTPException(status_code=404, detail=f"Project {project_ref} not found")
-    require_permission(session, principal, proj.unique_id, permission)
     return proj.unique_id
 
 
 @router.get("/projects/{project_ref}/settings", response_model=ResourceSettingsRead, responses={200: {"headers": {"ETag": {"description": "Current settings revision; send it as `If-Match` on PATCH", "schema": {"type": "string"}}}}})
 def read_project_settings(project_ref: ProjectRef, auth_res: Annotated[Principal, Depends(authorize_user)], response: Response):
-    '''The project's settings: `default_store_id`, the store uploads to its datasets use unless an upload names one. Members read them.'''
+    '''The project's settings: `default_store_id`, the store uploads to its datasets use unless an upload names one. Readable by members and callers whose platform role reads every record.'''
     with Session(get_engine()) as session:
-        mfid = _project_for_settings(session, project_ref, auth_res, Permission.READ)
+        mfid = _project_mfid(session, project_ref)
+        if not may_view_members(auth_res, fetch_acl_rows(session, mfid)):
+            raise HTTPException(status_code=403, detail="Access denied")
         return settings_response(session.get(ResourceSettings, mfid), response)
 
 
@@ -669,5 +673,6 @@ def read_project_settings(project_ref: ProjectRef, auth_res: Annotated[Principal
 def update_project_settings(project_ref: ProjectRef, auth_res: Annotated[Principal, Depends(authorize_user)], response: Response, patch: Annotated[Any, Body()], if_match: Annotated[Optional[str], Header()] = None):
     '''Merge a JSON Merge Patch (RFC 7396) into the project's settings; `null` removes a key. Requires admin on the project. Send `If-Match` with the ETag from GET to refuse the change when another write happened first.'''
     with Session(get_engine()) as session:
-        mfid = _project_for_settings(session, project_ref, auth_res, Permission.MANAGE_ACL)
+        mfid = _project_mfid(session, project_ref)
+        require_permission(session, auth_res, mfid, Permission.MANAGE_ACL)
     return settings_response(update_settings(get_engine(), mfid, ProjectSettings, patch, if_match), response)

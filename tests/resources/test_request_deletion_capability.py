@@ -2,7 +2,7 @@ import pytest
 from sqlmodel import Session
 
 from app.tables import Dataset, Resource, ResourceACL
-from tests.worlds.projects import ALICE, CONTRIBUTOR, EDITOR, OWNER, STRANGER
+from tests.worlds.projects import ALICE, BOB, CONTRIBUTOR, EDITOR, OWNER, STRANGER
 
 
 @pytest.fixture
@@ -28,13 +28,22 @@ def test_dataset_flag_matches_the_request_route(act, films_dataset, caller):  # 
 
 
 @pytest.mark.parametrize("assigned", [False, True])
-@pytest.mark.parametrize("caller", [OWNER, EDITOR, CONTRIBUTOR])
+@pytest.mark.parametrize("caller", [OWNER, BOB, EDITOR, CONTRIBUTOR])
 def test_project_flag_matches_the_request_route(act, team_projects, films_dataset, caller, assigned):  # noqa: F811
     slug = "films" if assigned else "bulk"
     _, mfid = team_projects[slug]
+    assert act(OWNER).post(f"/projects/{slug}/users/{BOB}", params={"role": "admin"}).status_code == 200
     flag = act(caller).get(f"/projects/{slug}").json()["capabilities"]["can_request_deletion"]
     accepted = act(caller).post(f"/resources/{mfid}/delete", params={"reason": "x"}).status_code == 200
     assert flag == accepted
-    assert accepted == (caller == OWNER and not assigned)
+    assert accepted == (caller in (OWNER, BOB) and not assigned)
     if accepted:
         assert act(OWNER).get(f"/projects/{slug}").json()["capabilities"]["can_request_deletion"] is False
+
+
+@pytest.mark.parametrize("caller, sees_who_and_why", [(CONTRIBUTOR, True), (OWNER, True), (EDITOR, False)])
+def test_only_the_requester_and_reviewers_see_who_asked_and_why(act, films_dataset, caller, sees_who_and_why):  # noqa: F811
+    assert act(CONTRIBUTOR).post(f"/resources/{films_dataset}/delete", params={"reason": "duplicate"}).status_code == 200
+    request = act(caller).get(f"/datasets/{films_dataset}").json()["deletion_request"]
+    assert request["status"] == "pending"
+    assert (request["requester_id"], request["reason"]) == ((CONTRIBUTOR, "duplicate") if sees_who_and_why else (None, None))

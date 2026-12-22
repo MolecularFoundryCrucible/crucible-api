@@ -10,6 +10,11 @@
 ### Changed
 
 - Adding, changing and removing other project members and reviewing join requests require `admin` in the project, instead of `editor`.
+- `deletion_request` in a record's detail returns `requester_id`, `reason`, `reviewer_id` and `reviewer_notes` only to the requester and those who can review the request, and null to other callers.
+- The members and settings of a public project or instrument are visible only to its members and to platform contributors and administrators; everyone can read the scientific metadata of a public project.
+- Platform contributors can list the members and service accounts of any instrument.
+- `GET /resources/{mfid}/metadata` returns an instrument's metadata to every caller.
+- Adding a thumbnail requires `contributor` on the dataset, instead of `editor`.
 - Sortable text fields of datasets, samples, projects and instruments accept at most 300 characters, first and last names at most 100 and email at most 254; longer values get 422.
 - JSON request bodies nested more than 64 levels deep get 422 `json_too_deep`.
 - The sign-in code page warns users not to share their code.
@@ -21,6 +26,9 @@
 
 ### Fixed
 
+- `can_request_deletion` is true for admins of an empty project or instrument.
+- `can_remove` is true on a project's public access entry for callers who can remove it.
+- `GET /users/{user_ref}/datasets/{dataset_mfid}` reports a platform contributor's own grant when it is higher than `contributor`.
 - API log messages escape carriage returns and line feeds.
 - `PATCH /ingestion_requests/{request_id}` refuses any body `id` that differs from the path, 0 included, and ignores a null one.
 - Reduced peak memory use when generating thumbnails from large images.

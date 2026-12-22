@@ -16,7 +16,7 @@ from app.models.datasets import (
     ThumbnailRead,
     ThumbnailUpdate,
 )
-from app.auth.permissions import PlatformRole, Principal
+from app.auth.permissions import PlatformRole, Principal, Role
 
 
 def _thumbnail_b64() -> str:
@@ -390,3 +390,12 @@ def test_thumbnail_update_verifies_dataset_ownership(db_engine):
 
     assert exc_info.value.status_code == 404
     assert exc_info.value.detail == "Thumbnail not found"
+
+
+@pytest.mark.parametrize("role, status", [(Role.CONTRIBUTOR, 200), (Role.VIEWER, 404)])
+def test_contributors_add_thumbnails(client, make, act_as, role, status):
+    owner, member = make.person("owner"), make.person("member")
+    dataset = make.dataset(owner=owner, project=make.project(owner=owner, members=[(member, role)])).unique_id
+    act_as(member)
+    body = {"thumbnail_name": "a.png", "thumbnail_b64str": _thumbnail_b64()}
+    assert client.post(f"/datasets/{dataset}/thumbnails", json=body).status_code == status

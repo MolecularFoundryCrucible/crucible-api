@@ -237,8 +237,19 @@ def has_global_permission(principal: Principal, permission: Permission) -> bool:
 
 
 def may_view_access(principal: Principal, acl_rows: Iterable[tuple[int, Role]]) -> bool:
-    """Whether the caller may see who has access to a record: its members or grants."""
+    """Whether the caller may see the grants on a record."""
     return has_global_permission(principal, Permission.MANAGE_ACL) or record_role(principal, acl_rows) is not None
+
+
+def may_view_members(principal: Principal, acl_rows: Iterable[tuple[int, Role]]) -> bool:
+    """Whether the caller may see the members and settings of a project or instrument: they hold a role
+    on it other than through public access, or a platform role that reads every record."""
+    return has_global_permission(principal, Permission.READ) or record_role(principal, acl_rows) is not None
+
+
+def may_read_deletion_request(principal: Principal, requester_user_id: Optional[int], acl_rows: Iterable[tuple[int, Role]]) -> bool:
+    """Whether the caller may see who requested a record's deletion and why: the requester and those who can review it."""
+    return principal.has_user_id(requester_user_id) or has_permission(principal, acl_rows, Permission.DELETE)
 
 
 def can_grant(actor_role: Optional[Role], target_role: Role, current_role: Optional[Role] = None) -> bool:

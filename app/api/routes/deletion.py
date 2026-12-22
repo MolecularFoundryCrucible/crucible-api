@@ -40,7 +40,7 @@ from app.models.users import UserPublicRead
 from app.models.response_schemas import DetailResponse
 from app.auth.authentication import authorize_user
 from app.auth.authorization import caller_row, is_caller, fetch_acl_rows, permission_filter, require_permission, require_platform_permission
-from app.auth.permissions import Permission, PlatformPermission, Principal, has_global_permission, has_permission
+from app.auth.permissions import Permission, PlatformPermission, Principal, has_global_permission, has_permission, may_read_deletion_request
 from app.utils.cursor_utils import (
     CursorError,
     cursor_primary_value,
@@ -475,7 +475,7 @@ def get_deletion_request(
         has_review_authority = has_permission(
             auth_res, acl_rows, Permission.DELETE
         )
-        if not auth_res.has_user_id(req.requester_user_id) and not has_review_authority:
+        if not may_read_deletion_request(auth_res, req.requester_user_id, acl_rows):
             raise HTTPException(status_code=403, detail="Access denied")
         resource = session.exec(
             select(Resource).where(Resource.mfid == req.resource_id)

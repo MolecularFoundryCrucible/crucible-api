@@ -98,8 +98,9 @@ class ProjectRead(SQLModel):
 
 
 class ProjectWithLead(ProjectRead):
-    '''ProjectRead extended with the owner's public profile. Project metadata and
-    members remain restricted to project members and platform administrators.'''
+    '''ProjectRead extended with the owner's public profile. `scientific_metadata` is returned
+    to callers who can read the project, and `members` only to its members and callers whose platform
+    role reads every record.'''
     owner: Optional[UserPublicRead] = None
     lead: Optional[UserPublicRead] = Field(default=None, deprecated=True, description="Deprecated: use owner.")
     scientific_metadata: Optional[dict] = None

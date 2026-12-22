@@ -26,14 +26,14 @@ from app.services.resources.settings import settings_response, update_settings
 from app.services.instrument_members import (
     create_members_group, load_members, member_filter, member_link,
     require_members_group)
-from app.services.resources.access import may_view_members, record_roles
+from app.services.resources.access import record_roles
 from app.services.resources.details import ResourceDetailOptions, load_instrument_detail
 from app.auth.authentication import authorize_user
 from app.auth.authorization import fetch_acl_rows, require_grant, require_permission, require_platform_permission
 from app.services.resources.pagination import (
     ResourcePaginationSpec, execute_resource_page, person_sort, prepare_resource_pagination)
 from app.services.resources.instruments import assert_instrument_id_available, get_instrument_or_404
-from app.auth.permissions import AccessGroupType, GroupMembership, Permission, PlatformPermission, Principal, Role, has_permission
+from app.auth.permissions import AccessGroupType, GroupMembership, Permission, PlatformPermission, Principal, Role, has_permission, may_view_members
 from app.utils.search_utils import NAME_SEARCHES, name_search
 from app.services.resources.rows import record_resource, touch_resource_modification_time
 from app.utils.sql_utils import add_or_update
@@ -139,7 +139,7 @@ def _instrument_response(instrument, resource=None, scientific_metadata=None, ow
 
 
 def _instrument_members(session, principal, instrument):
-    if not may_view_members(session, principal, instrument.unique_id):
+    if not may_view_members(principal, fetch_acl_rows(session, instrument.unique_id)):
         return None
     return load_members(session, principal, instrument.unique_id)
 
@@ -467,14 +467,14 @@ def list_instrument_service_accounts(
     '''
     List the service accounts bound to the instrument's operator group.
     Readable by anyone holding a role on the instrument other than through public
-    access, and by platform administrators; each entry's can_remove is true only
-    for callers who may unbind it (admin on the instrument).
+    access, and by callers whose platform role reads every record; each entry's
+    can_remove is true only for callers who may unbind it (admin on the instrument).
     '''
     with Session(get_engine()) as session:
         instrument = get_instrument_or_404(session, instrument_ref)
         instrument_mfid = instrument.unique_id
 
-        if not may_view_members(session, auth_res, instrument_mfid):
+        if not may_view_members(auth_res, fetch_acl_rows(session, instrument_mfid)):
             raise HTTPException(status_code=403, detail="Access denied")
         return _get_instrument_operators(instrument_mfid, session, auth_res)
 
@@ -565,11 +565,11 @@ def list_instrument_users(
 ):
     '''
     List the instrument's members, highest role first. Members read every dataset assigned to the instrument.
-    Readable by members and platform administrators.
+    Readable by members and callers whose platform role reads every record.
     '''
     with Session(get_engine()) as session:
         instrument_mfid = get_instrument_or_404(session, instrument_ref).unique_id
-        if not may_view_members(session, auth_res, instrument_mfid):
+        if not may_view_members(auth_res, fetch_acl_rows(session, instrument_mfid)):
             raise HTTPException(status_code=403, detail="Access denied")
         members = load_members(session, auth_res, instrument_mfid)
         return PaginatedResponse(total=len(members), limit=limit, offset=offset, items=members[offset:offset + limit])
@@ -672,10 +672,11 @@ def remove_instrument_user(
 
 @router.get("/instruments/{instrument_ref}/settings", response_model=ResourceSettingsRead, responses={200: {"headers": {"ETag": {"description": "Current settings revision; send it as `If-Match` on PATCH", "schema": {"type": "string"}}}}})
 def read_instrument_settings(instrument_ref: InstrumentRef, auth_res: Annotated[Principal, Depends(authorize_user)], response: Response):
-    '''The instrument's settings: `default_store_id`, the store uploads to its datasets use when neither the upload nor the dataset's project names one. Members read them.'''
+    '''The instrument's settings: `default_store_id`, the store uploads to its datasets use when neither the upload nor the dataset's project names one. Readable by members and callers whose platform role reads every record.'''
     with Session(get_engine()) as session:
         mfid = get_instrument_or_404(session, instrument_ref).unique_id
-        require_permission(session, auth_res, mfid, Permission.READ)
+        if not may_view_members(auth_res, fetch_acl_rows(session, mfid)):
+            raise HTTPException(status_code=403, detail="Access denied")
         return settings_response(session.get(ResourceSettings, mfid), response)
 
 

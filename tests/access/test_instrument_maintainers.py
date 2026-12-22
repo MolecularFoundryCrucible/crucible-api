@@ -16,7 +16,7 @@ SA = "0sa0000000000000000000000a"
 @pytest.fixture
 def people(make):
     named = {"olive": OWNER, "eddie": EDITOR, "adam": ADMIN, "stan": STRANGER}
-    return {uid: make.person(name, unique_id=uid) for name, uid in named.items()} | {SA: make.service_account(unique_id=SA)}
+    return {uid: make.person(name, unique_id=uid) for name, uid in named.items()} | {SA: make.service_account(unique_id=SA, platform_role=PlatformRole.NONE)}
 
 
 @pytest.fixture
@@ -161,3 +161,11 @@ class TestMaintainerAffiliation:
             sign_in(user_id)
             items = client.get("/instruments", params={"affiliation": "member"}).json()["items"]
             assert [i["unique_id"] for i in items] == [mfid]
+
+
+def test_everyone_reads_the_metadata_but_only_members_the_settings(client, db_engine, mfid, sign_in):
+    assert client.post(f"/resources/{mfid}/metadata", json={"voltage": 300}).status_code == 200
+    sign_in(STRANGER)
+    assert client.get(f"/resources/{mfid}/metadata").json()["scientific_metadata"] == {"voltage": 300}
+    _publish(db_engine, mfid)
+    assert client.get(f"/instruments/{mfid}/settings").status_code == 403

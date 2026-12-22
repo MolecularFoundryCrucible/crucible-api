@@ -31,7 +31,7 @@ def lineage(request, client, db_engine, auth_as):
         for name, record in records.items():
             session.refresh(record)
             session.add(Resource(mfid=name, resource_type=kind[:-1]))
-            session.add(ResourceACL(mfid=name, accessgroup_id=(hidden_group if name == "hidden" else group).id, read=True, write=True, permission=Role.EDITOR.db_value))
+            session.add(ResourceACL(mfid=name, accessgroup_id=(hidden_group if name == "hidden" else group).id, permission=Role.EDITOR.db_value))
         session.commit()
         ids = {name: record.id for name, record in records.items()}
         group_id = group.id

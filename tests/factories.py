@@ -45,7 +45,7 @@ def project(session, project_id="proj", *, owner, members=None, organization="MF
     session.add(row)
     group = sql_add_user_to_access_group(owner.unique_id, row.unique_id, session, role=Role.OWNER, group_type=AccessGroupType.PROJECT)
     record_resource(session, row.unique_id, "project")
-    sql_create_resource_acl(group, row.unique_id, read=True, write=True, session=session, permission=Role.OWNER)
+    sql_create_resource_acl(group, row.unique_id, session=session, permission=Role.OWNER)
     for member, role in members or ():
         sql_add_user_to_access_group(member.unique_id, row.unique_id, session, role=role, group_type=AccessGroupType.PROJECT)
     session.flush()
@@ -83,7 +83,7 @@ def _record(session, row, kind, *, owner, project, instrument, public):
     create_standard_acls(session, row.unique_id, owner_id=owner.unique_id, requestor_id=owner.unique_id, project_mfid=row.project_mfid)
     if instrument is not None:
         operators = session.exec(select(AccessGroup).where(AccessGroup.group_name == instrument.unique_id, AccessGroup.group_type == AccessGroupType.INSTRUMENT.value)).one()
-        sql_create_resource_acl(operators, row.unique_id, read=True, write=True, session=session, permission=Role.CONTRIBUTOR)
+        sql_create_resource_acl(operators, row.unique_id, session=session, permission=Role.CONTRIBUTOR)
         grant_dataset(session, row.unique_id, instrument.unique_id)
     session.flush()
     return row
@@ -91,7 +91,7 @@ def _record(session, row, kind, *, owner, project, instrument, public):
 
 def dataset(session, name="ds", *, owner, project=None, instrument=None, public=False, **fields) -> Dataset:
     """A dataset as POST /datasets creates it, in project and from instrument when given."""
-    row = Dataset(dataset_name=name, public=public, instrument_mfid=instrument.unique_id if instrument is not None else None, **fields)
+    row = Dataset(dataset_name=name, instrument_mfid=instrument.unique_id if instrument is not None else None, **fields)
     return _record(session, row, "dataset", owner=owner, project=project, instrument=instrument, public=public)
 
 
@@ -118,4 +118,4 @@ def grant(session, mfid, to, role=Role.VIEWER):
     from app.services.users import identity_group_of
 
     group = identity_group_of(session, to.id) if isinstance(to, User) else to
-    return sql_create_resource_acl(group, mfid, read=True, write=role >= Role.CONTRIBUTOR, session=session, permission=role)
+    return sql_create_resource_acl(group, mfid, session=session, permission=role)

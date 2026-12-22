@@ -1,9 +1,12 @@
 from fastapi import HTTPException
+from sqlalchemy import Text, case, delete, exists, func, literal, union_all
+from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlmodel import Session, select
 
 from app.models.access import AccessGrantRead, EntryCapabilities
-from app.tables import AccessGroup, Dataset, Instrument, Project, Resource, ResourceACL, Sample, User
-from app.auth.permissions import PUBLIC_GROUP_NAME, AccessGroupType, Principal, Role, access_role, record_role
+from app.tables import RESOURCE_ROLE, AccessGroup, Dataset, Instrument, Project, Resource, ResourceACL, Sample, User
+from app.auth.permissions import (
+    PUBLIC_GROUP_NAME, PUBLIC_GROUP_NAMES, PUBLIC_PROJECT_GROUP_NAME, AccessGroupType, Principal, Role, access_role, record_role)
 
 
 def access_grant_reads(session, grants) -> list[AccessGrantRead]:
@@ -27,12 +30,12 @@ def access_grant_read(session, access_group: AccessGroup, permission: str) -> Ac
 def _grant_read(access_group: AccessGroup, permission: str, users, projects, instruments) -> AccessGrantRead:
     group_name = access_group.group_name
     group_type = access_group.group_type
-    if group_type == AccessGroupType.SYSTEM.value and group_name == PUBLIC_GROUP_NAME:
+    if group_type == AccessGroupType.SYSTEM.value and group_name in PUBLIC_GROUP_NAMES:
         return AccessGrantRead(
-            principal_id=PUBLIC_GROUP_NAME,
+            principal_id=group_name,
             principal_type="public",
             permission=permission,
-            display_name="All authenticated users",
+            display_name="All authenticated users" + (", through the project" if group_name == PUBLIC_PROJECT_GROUP_NAME else ""),
         )
     if group_type == AccessGroupType.SYSTEM.value:
         return AccessGrantRead(
@@ -106,6 +109,7 @@ def with_grant_capabilities(session: Session, principal: Principal, mfid: str, g
             (resource_type == "project" and kind != "public")
             or kind not in ("user", "service_account", "project", "public")
             or (kind == "project" and grant.principal_id == owning_project)
+            or grant.principal_id == PUBLIC_PROJECT_GROUP_NAME
         )
         capabilities = entry_capabilities(actor, Role.from_db(grant.permission.value), fixed=fixed)
         if kind == "public":
@@ -136,9 +140,8 @@ def record_roles(session: Session, principal: Principal, mfids) -> dict[str, str
     }
 
 
-def sql_create_resource_acl(ag, mfid, read, write, session, permission):
-    """Create an ACL entry. `permission` is the granted role; read/write are
-    the pre-role columns, kept in step until they are dropped in phase 5."""
+def sql_create_resource_acl(ag, mfid, session, permission):
+    """Create an ACL entry. `permission` is the granted role."""
     if ag is None:
         raise ValueError(f"Access group not found: cannot create ACL for resource '{mfid}'")
     acl = session.exec(
@@ -147,8 +150,7 @@ def sql_create_resource_acl(ag, mfid, read, write, session, permission):
         .where(ResourceACL.mfid == mfid)
     ).one_or_none()
     if not acl:
-        acl = ResourceACL(accessgroup_id=ag.id, mfid=mfid, read=read, write=write,
-                          permission=permission.db_value)
+        acl = ResourceACL(accessgroup_id=ag.id, mfid=mfid, permission=permission.db_value)
         session.add(acl)
         session.flush()
     elif acl.permission is None:
@@ -163,6 +165,7 @@ def create_standard_acls(session, mfid, owner_id, requestor_id, project_mfid=Non
     Create the standard set of ResourceACL entries for a newly created resource.
     - owner's ORCID group gets `owner`
     - project group gets `admin`, so project roles apply at face value
+    - the `public_project` group gets `viewer` when the project is public
     Extra resource-specific ACLs (e.g. instrument group for datasets) should be added by the caller.
 
     No admin or read_only rows: platform admins bypass the ACL entirely and
@@ -184,8 +187,7 @@ def create_standard_acls(session, mfid, owner_id, requestor_id, project_mfid=Non
                 status_code=409,
                 detail=f"Owner '{owner_id}' has no personal access group",
             )
-        sql_create_resource_acl(owner_ag, mfid, read=True, write=True,
-                                session=session, permission=Role.OWNER)
+        sql_create_resource_acl(owner_ag, mfid, session=session, permission=Role.OWNER)
 
     if project_mfid:
         proj_ag = session.exec(select(AccessGroup).where(
@@ -197,79 +199,80 @@ def create_standard_acls(session, mfid, owner_id, requestor_id, project_mfid=Non
                 status_code=409,
                 detail=f"Project '{project_mfid}' has no access group",
             )
-        sql_create_resource_acl(proj_ag, mfid, read=True, write=True,
-                                session=session, permission=Role.ADMIN)
+        sql_create_resource_acl(proj_ag, mfid, session=session, permission=Role.ADMIN)
+        sync_public_project_grants(session, project_mfid, mfid)
+
+
+def _system_group_id(session, name: str) -> int:
+    group_id = session.exec(select(AccessGroup.id).where(
+        AccessGroup.group_name == name, AccessGroup.group_type == AccessGroupType.SYSTEM.value)).one_or_none()
+    if group_id is None:
+        raise HTTPException(status_code=409, detail="Public access group is not provisioned")
+    return group_id
 
 
 def set_public(session, mfid: str, is_public: bool):
-    """Add or remove the resource's ACL entry against the virtual public group, which is what
-    "public" means. The only writer of public state, called when a record is created and by
-    PUT and DELETE /resources/{mfid}/access/public."""
-    from sqlalchemy import update
-    from app.auth.permissions import PUBLIC_GROUP_NAME, AccessGroupType, Role
-
-    pub = session.exec(
-        select(AccessGroup).where(
-            AccessGroup.group_name == PUBLIC_GROUP_NAME,
-            AccessGroup.group_type == AccessGroupType.SYSTEM.value,
-        )
-    ).one_or_none()
-    if pub is None:
-        if is_public:
-            raise HTTPException(
-                status_code=409,
-                detail="Public access group is not provisioned",
-            )
-    # Older pods read these columns during a rollout, and Dataset.public overwrites the grant there.
-    session.exec(update(Resource).where(Resource.mfid == mfid).values(public=is_public))
-    session.exec(update(Dataset).where(Dataset.unique_id == mfid).values(public=is_public))
-    if pub is None:
-        return
-
-    existing = session.exec(
-        select(ResourceACL)
-        .where(ResourceACL.mfid == mfid)
-        .where(ResourceACL.accessgroup_id == pub.id)
-    ).one_or_none()
-
+    """Add or remove the record's own grant for the virtual public group. The only writer of that
+    grant, called when a record is created and by PUT and DELETE /resources/{mfid}/access/public."""
+    group_id = _system_group_id(session, PUBLIC_GROUP_NAME)
     if is_public:
-        if existing is None:
-            existing = ResourceACL(
-                mfid=mfid,
-                accessgroup_id=pub.id,
-                read=True,
-                write=False,
-                permission=Role.VIEWER.db_value,
-            )
-        else:
-            existing.read = True
-            existing.write = False
-            existing.permission = Role.VIEWER.db_value
-        session.add(existing)
-    elif not is_public and existing is not None:
-        session.delete(existing)
+        session.exec(insert(ResourceACL).values(mfid=mfid, accessgroup_id=group_id, permission=Role.VIEWER.db_value).on_conflict_do_nothing())
+    else:
+        session.exec(delete(ResourceACL).where(ResourceACL.mfid == mfid, ResourceACL.accessgroup_id == group_id))
+
+
+def sync_public_project_grants(session, project_mfid: str, mfid: str | None = None):
+    """Make the `public_project` grants of a project's datasets and samples match whether the project
+    is public; `mfid` limits it to one record. The only writer of those grants. The caller holds a lock
+    on the project's resource row, so that no record enters or leaves the project meanwhile."""
+    group_id = _system_group_id(session, PUBLIC_PROJECT_GROUP_NAME)
+    records = union_all(*(select(model.unique_id).where(model.project_mfid == project_mfid) for model in (Dataset, Sample)))
+    in_project = [Resource.mfid.in_(records)] + ([Resource.mfid == mfid] if mfid else [])
+    if is_public(session, project_mfid):
+        # Locked first, as the foreign key would: a record deleted meanwhile is then skipped instead of failing it.
+        locked = select(Resource.mfid).where(*in_project).order_by(Resource.mfid).with_for_update(read=True, key_share=True).subquery()
+        session.exec(
+            insert(ResourceACL)
+            .from_select(["mfid", "accessgroup_id", "permission"],
+                         select(locked.c.mfid, literal(group_id), literal(Role.VIEWER.db_value, RESOURCE_ROLE)))
+            .on_conflict_do_nothing()
+        )
+    else:
+        session.exec(delete(ResourceACL).where(
+            ResourceACL.accessgroup_id == group_id, ResourceACL.mfid.in_(select(Resource.mfid).where(*in_project))))
+
+
+def _public_grants_of(mfid_column):
+    return (ResourceACL.mfid == mfid_column, ResourceACL.accessgroup_id == AccessGroup.id,
+            AccessGroup.group_name.in_(PUBLIC_GROUP_NAMES), AccessGroup.group_type == AccessGroupType.SYSTEM.value)
 
 
 def public_grant_exists(mfid_column):
-    """SQL expression for whether a record is public: an ACL entry for the virtual public group.
-    Every response and filter reads this, never a `public` column."""
-    from sqlalchemy import exists
-    from app.auth.permissions import PUBLIC_GROUP_NAME, AccessGroupType
+    """SQL expression for whether a record is public, on its own or through its project."""
+    return exists().where(*_public_grants_of(mfid_column)).correlate_except(ResourceACL, AccessGroup)
 
-    return exists().where(
-        ResourceACL.mfid == mfid_column,
-        ResourceACL.accessgroup_id == (
-            select(AccessGroup.id).where(
-                AccessGroup.group_name == PUBLIC_GROUP_NAME,
-                AccessGroup.group_type == AccessGroupType.SYSTEM.value,
-            ).scalar_subquery()
-        ),
+
+def public_sources_column(mfid_column):
+    """SQL expression for why a record is public: a list of `direct` and `project`, empty when private."""
+    source = case((AccessGroup.group_name == PUBLIC_GROUP_NAME, "direct"), else_="project")
+    return func.array(
+        select(source).where(*_public_grants_of(mfid_column)).order_by(source)
+        .correlate_except(ResourceACL, AccessGroup).scalar_subquery(),
+        type_=ARRAY(Text),
     )
 
 
+def public_sources_of(session, mfid: str) -> list[str]:
+    return session.exec(select(public_sources_column(literal(mfid)))).one()
+
+
+def public_fields(sources: list[str]) -> dict:
+    """The `public` and `public_sources` response fields."""
+    return {"public": bool(sources), "public_sources": sources}
+
+
 def is_public(session, mfid: str) -> bool:
-    from sqlalchemy import literal
-    return bool(session.exec(select(public_grant_exists(literal(mfid)))).one())
+    return bool(public_sources_of(session, mfid))
 
 
 def visibility_filter_for(resource_model, visibility: str):
@@ -277,7 +280,7 @@ def visibility_filter_for(resource_model, visibility: str):
     Returns a SQLAlchemy filter narrowing to public or private resources.
     `visibility` is 'public' or 'private'; callers skip this entirely for 'all'.
 
-    Public means an ACL entry exists for the virtual public group.
+    Public means on its own or through its project.
     """
     is_public = public_grant_exists(resource_model.unique_id)
     return is_public if visibility == "public" else ~is_public

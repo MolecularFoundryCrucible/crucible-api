@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from app.tables import AccessGroup, Resource, ResourceACL
+from app.tables import AccessGroup, ResourceACL
 from app.auth.permissions import AccessGroupType, PUBLIC_GROUP_NAME, PlatformRole, Role
 
 
@@ -262,16 +262,12 @@ def test_publish_and_unpublish_resource(client, db_engine, world, act_as):
     assert resp.json()["principal_type"] == "public"
 
     with Session(db_engine) as session:
-        resource = session.exec(select(Resource).where(Resource.mfid == "ds_1")).one()
-        assert resource.public is True
         public_acl = session.exec(
             select(ResourceACL)
             .join(AccessGroup, AccessGroup.id == ResourceACL.accessgroup_id)
             .where(ResourceACL.mfid == "ds_1", AccessGroup.group_name == PUBLIC_GROUP_NAME)
         ).one()
         assert public_acl.permission == Role.VIEWER.db_value
-        assert public_acl.read is True
-        assert public_acl.write is False
 
     resp = client.put("/resources/ds_1/access/public")
     assert resp.status_code == 200, resp.text
@@ -288,8 +284,6 @@ def test_publish_and_unpublish_resource(client, db_engine, world, act_as):
     assert resp.status_code == 200, resp.text
 
     with Session(db_engine) as session:
-        resource = session.exec(select(Resource).where(Resource.mfid == "ds_1")).one()
-        assert resource.public is False
         public_acl = session.exec(
             select(ResourceACL)
             .join(AccessGroup, AccessGroup.id == ResourceACL.accessgroup_id)
@@ -306,8 +300,6 @@ def test_database_rejects_null_acl_permission(db_engine, world):
         session.add(ResourceACL(
             mfid="ds_1",
             accessgroup_id=public_group.id,
-            read=False,
-            write=True,
             permission=None,
         ))
         with pytest.raises(IntegrityError):
@@ -322,8 +314,6 @@ def test_database_rejects_multiple_owner_acls(db_engine, world):
         session.add(ResourceACL(
             mfid="ds_1",
             accessgroup_id=grantee_group.id,
-            read=True,
-            write=True,
             permission=Role.OWNER.db_value,
         ))
         with pytest.raises(IntegrityError):

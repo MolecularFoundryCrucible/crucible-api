@@ -21,7 +21,7 @@ def upload_dataset(db_engine):
         session.add_all([user, group, Resource(mfid="ds", resource_type="dataset"), Dataset(unique_id="ds", dataset_name="data")])
         session.commit()
         session.add(UserAccessGroupLink(user_id=user.id, accessgroup_id=group.id, role="owner"))
-        session.add(ResourceACL(mfid="ds", accessgroup_id=group.id, read=True, write=True, permission="owner"))
+        session.add(ResourceACL(mfid="ds", accessgroup_id=group.id, permission="owner"))
         session.commit()
 
 

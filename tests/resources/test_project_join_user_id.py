@@ -22,7 +22,7 @@ def _setup(db_engine):
         session.flush()
         session.add(UserAccessGroupLink(user_id=lead.id, accessgroup_id=group.id, role="owner"))
         session.add(Resource(mfid=project.unique_id, resource_type="project"))
-        session.add(ResourceACL(mfid=project.unique_id, accessgroup_id=group.id, read=True, write=True, permission="owner"))
+        session.add(ResourceACL(mfid=project.unique_id, accessgroup_id=group.id, permission="owner"))
         session.commit()
         return project.unique_id
 

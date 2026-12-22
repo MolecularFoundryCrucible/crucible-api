@@ -97,7 +97,7 @@ def test_the_server_engine_hides_statement_parameters(monkeypatch):
 
 def test_api_key_authentication_records_activity(use_engine, people, monkeypatch):
     use_engine(people)
-    monkeypatch.setattr(authentication, "_PUBLIC_GROUP_ID", None)
+    monkeypatch.setattr(authentication, "_PUBLIC_MEMBERSHIPS", ())
     authentication.authenticate_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=KEY))
     assert user_field(people, ALICE) is not None
     assert key_last_used(people) is not None

@@ -10,7 +10,7 @@ Both fields are PostgreSQL `TIMESTAMPTZ` columns of the resource table (`idtype`
 
 - Create and update requests do not accept either field.
 - A database trigger sets both on creation, rejects changes to `creation_time`, and advances `modification_time` on every update of the resource row.
-- The API updates that row on edits to the record and on changes to its files, thumbnails, keywords, links, access grants, visibility, owner, project, instrument, status or members, and when a deletion request is created, rejected or withdrawn.
+- The API updates that row on edits to the record and on changes to its files, thumbnails, keywords, links, access grants, own visibility, owner, project, instrument, status or members, and when a deletion request is created, rejected or withdrawn.
 - Responses serialize values in UTC with a `Z` suffix. Both fields are nullable; older records may have null values.
 
 ## Dataset timestamp

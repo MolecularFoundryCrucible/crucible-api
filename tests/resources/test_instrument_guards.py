@@ -40,7 +40,7 @@ def op(session, role):
 
 def granted(session, role):
     session.add(ResourceACL(mfid=MFID, accessgroup_id=gid(session),
-                            read=True, write=True, permission=role.db_value))
+                            permission=role.db_value))
     session.commit()
 
 

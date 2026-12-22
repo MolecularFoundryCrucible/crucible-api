@@ -1,9 +1,14 @@
+import threading
+import time
+
 import pytest
+from sqlalchemy import text
 from sqlmodel import Session, select
 
-from app.tables import AccessGroup, Dataset, Resource, ResourceACL, Sample
+from app.tables import AccessGroup, Resource, ResourceACL
 from app.auth.permissions import PUBLIC_GROUP_NAME, AccessGroupType, PlatformRole, Role
 from app.services.resources.access import is_public
+from tests.worlds import projects as people
 
 OWNER = "0000-0000-0000-0001"
 KINDS = {"datasets": {"dataset_name": "x"}, "samples": {"sample_name": "x"}}
@@ -72,33 +77,6 @@ def test_creation_defaults_to_private(client, setup, db_engine, kind):
     assert state(db_engine, response.json()["unique_id"]) is False
 
 
-def test_detail_and_list_read_the_grant_not_a_column(client, setup, db_engine, kind):
-    mfid = create(client, kind, False)
-    with Session(db_engine) as session:
-        session.exec(select(Resource).where(Resource.mfid == mfid)).one().public = True
-        session.commit()
-    assert client.get(f"/{kind}/{mfid}").json()["public"] is False
-    assert {item["unique_id"]: item["public"] for item in client.get(f"/{kind}").json()["items"]}[mfid] is False
-    client.put(f"/resources/{mfid}/access/public")
-    with Session(db_engine) as session:
-        session.exec(select(Resource).where(Resource.mfid == mfid)).one().public = False
-        session.commit()
-    assert client.get(f"/{kind}/{mfid}").json()["public"] is True
-    assert {item["unique_id"]: item["public"] for item in client.get(f"/{kind}").json()["items"]}[mfid] is True
-
-
-def test_access_routes_keep_the_old_columns_in_step_for_older_pods(client, setup, db_engine):
-    mfid = create(client, "datasets", True)
-    client.delete(f"/resources/{mfid}/access/public")
-    with Session(db_engine) as session:
-        assert session.exec(select(Resource.public).where(Resource.mfid == mfid)).one() is False
-        assert session.exec(select(Dataset.public).where(Dataset.unique_id == mfid)).one() is False
-    client.put(f"/resources/{mfid}/access/public")
-    with Session(db_engine) as session:
-        assert session.exec(select(Resource.public).where(Resource.mfid == mfid)).one() is True
-        assert session.exec(select(Dataset.public).where(Dataset.unique_id == mfid)).one() is True
-
-
 def test_is_public_helper(client, setup, db_engine):
     mfid = create(client, "samples", True)
     with Session(db_engine) as session:
@@ -115,10 +93,6 @@ def test_editor_cannot_publish_through_any_route(client, make, act_as, setup, db
     assert client.put(f"/resources/{mfid}/access/public").status_code == 403
     assert client.patch(f"/{kind}/{mfid}", json=RENAME[kind]).status_code == 200
     assert state(db_engine, mfid) is False
-
-
-def test_sample_table_has_no_public_column_to_drift():
-    assert "public" not in Sample.model_fields
 
 
 @pytest.fixture
@@ -159,8 +133,8 @@ def test_public_state_is_read_once_per_write(client, setup, kind, monkeypatch, c
     mfid = create(client, kind, False)
     route = importlib.import_module(f"app.api.routes.{kind}")
     calls = []
-    real = route.is_public
-    monkeypatch.setattr(route, "is_public", lambda session, value: calls.append(value) or real(session, value))
+    real = route.public_sources_of
+    monkeypatch.setattr(route, "public_sources_of", lambda session, value: calls.append(value) or real(session, value))
     response = client.post(f"/{kind}", json=KINDS[kind]) if call == "create" else client.patch(f"/{kind}/{mfid}", json=RENAME[kind])
     assert response.status_code in (200, 201), response.text
     assert len(calls) == 1
@@ -170,10 +144,6 @@ def test_public_state_is_read_once_per_write(client, setup, kind, monkeypatch, c
 
 def test_public_filter_reads_the_public_grant(client, setup, db_engine, kind):
     public, private = create(client, kind, True), create(client, kind, False)
-    with Session(db_engine) as session:
-        if kind == "datasets":
-            session.get(Dataset, session.exec(select(Dataset.id).where(Dataset.unique_id == public)).one()).public = False
-        session.commit()
 
     def listed(value):
         response = client.get(f"/{kind}", params={"public": value})
@@ -182,3 +152,108 @@ def test_public_filter_reads_the_public_grant(client, setup, db_engine, kind):
 
     assert listed("true") == {public}
     assert listed("false") == {private}
+
+
+@pytest.fixture
+def films(act, team_projects):
+    """A project with a private dataset and sample, and a record of another project that is shared with it."""
+    client = act(people.OWNER)
+    mfid = team_projects["films"][1]
+    made = {kind: client.post(f"/{kind}", json={**body, "project_mfid": mfid}).json()["unique_id"] for kind, body in KINDS.items()}
+    made["shared"] = client.post("/datasets", json={"dataset_name": "x", "project_mfid": team_projects["bulk"][1]}).json()["unique_id"]
+    assert client.put(f"/resources/{made['shared']}/access/projects/{mfid}", json={"permission": "viewer"}).status_code == 200
+    return {"project": mfid, "bulk": team_projects["bulk"][1], **made}
+
+
+def sources(client, kind, mfid):
+    """What the caller sees in the detail and in the list, which must agree; None without access."""
+    detail = client.get(f"/{kind}/{mfid}")
+    listed = {item["unique_id"]: item["public_sources"] for item in client.get(f"/{kind}").json()["items"]}.get(mfid)
+    assert (detail.json()["public_sources"] if detail.status_code == 200 else None) == listed
+    return listed
+
+
+def test_publishing_a_project_publishes_its_records_and_nothing_else(act, films, kind):
+    act(people.OWNER).put(f"/resources/{films['project']}/access/public")
+    later = act(people.CONTRIBUTOR).post(f"/{kind}", json={**KINDS[kind], "project_mfid": films["project"]}).json()
+    assert (later["public"], later["public_sources"]) == (True, ["project"])
+
+    stranger = act(people.STRANGER)
+    assert sources(stranger, kind, films[kind]) == sources(stranger, kind, later["unique_id"]) == ["project"]
+    assert sources(stranger, "datasets", films["shared"]) is None
+    assert stranger.get(f"/projects/{films['project']}/users").status_code == 403
+    assert stranger.get(f"/resources/{films[kind]}/access").status_code == 403
+    assert films[kind] not in [r["unique_id"] for r in stranger.get(f"/{kind}", params={"affiliation": "member"}).json()["items"]]
+
+    act(people.OWNER).delete(f"/resources/{films['project']}/access/public")
+    assert sources(act(people.STRANGER), kind, films[kind]) is None
+
+
+def test_a_record_published_itself_stays_public_when_its_project_becomes_private(act, films, kind):
+    owner, mfid = act(people.OWNER), films[kind]
+    for target in (mfid, films["project"]):
+        assert owner.put(f"/resources/{target}/access/public").status_code == 200
+    assert sources(owner, kind, mfid) == ["direct", "project"]
+    grants = {g["principal_id"]: g["capabilities"]["can_remove"] for g in owner.get(f"/resources/{mfid}/access").json() if g["principal_type"] == "public"}
+    assert grants == {"public": True, "public_project": False}
+
+    owner.delete(f"/resources/{films['project']}/access/public")
+    assert sources(act(people.STRANGER), kind, mfid) == ["direct"]
+
+
+def test_withdrawing_a_records_own_access_says_when_its_project_keeps_it_public(act, films):
+    owner = act(people.OWNER)
+    owner.put(f"/resources/{films['project']}/access/public")
+    assert "its project is public" in owner.delete(f"/resources/{films['datasets']}/access/public").json()["detail"]
+    assert sources(owner, "datasets", films["datasets"]) == ["project"]
+
+
+def test_a_move_follows_the_new_projects_visibility(act, films, kind, stored_records):
+    owner, mfid = act(people.OWNER), films[kind]
+    owner.put(f"/resources/{films['project']}/access/public")
+    for project, expected in ((films["bulk"], []), (films["project"], ["project"])):
+        assert owner.post(f"/resources/{mfid}/project", params={"confirm": True}, json={"project_mfid": project}).status_code == 200
+        assert sources(owner, kind, mfid) == expected
+    assert [(record[0], record[1]) for record in stored_records] == [(mfid, False), (mfid, True)]
+
+
+def in_flight(db_engine, statements, request):
+    """Run `request` while another transaction holds `statements` uncommitted; it must wait for that one."""
+    responses = []
+    thread = threading.Thread(target=lambda: responses.append(request()))
+    with db_engine.connect() as other, db_engine.connect() as monitor:
+        for statement, values in statements:
+            other.execute(text(statement), values)
+        thread.start()
+        waiting = text("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
+        deadline = time.monotonic() + 10
+        while not monitor.execute(waiting).scalar() and time.monotonic() < deadline:
+            monitor.rollback()
+            time.sleep(0.02)
+        assert monitor.execute(waiting).scalar() == 1
+        other.commit()
+        thread.join(10)
+    assert [r.status_code for r in responses] == [200], responses[0].text
+
+
+def test_a_record_created_while_its_project_is_published_becomes_public(act, films, db_engine):
+    owner = act(people.OWNER)
+    in_flight(db_engine, [
+        ("SELECT 1 FROM idtype WHERE mfid = :project FOR SHARE", {"project": films["project"]}),
+        ("INSERT INTO idtype (mfid, resource_type) VALUES ('ds-new', 'dataset')", {}),
+        ("INSERT INTO dataset (unique_id, project_mfid) VALUES ('ds-new', :project)", {"project": films["project"]}),
+    ], lambda: owner.put(f"/resources/{films['project']}/access/public"))
+    with Session(db_engine) as session:
+        assert is_public(session, "ds-new") is True
+
+
+def test_the_second_of_two_simultaneous_moves_sees_the_first(act, films, team_projects, make, team, db_engine):
+    third = make.project("third", owner=team[people.OWNER]).unique_id
+    owner, mfid = act(people.OWNER), films["datasets"]
+    groups = {"dataset": mfid, "old": team_projects["films"][0], "new": team_projects["bulk"][0], "project": films["bulk"]}
+    in_flight(db_engine, [
+        ("UPDATE dataset SET project_mfid = :project WHERE unique_id = :dataset", groups),
+        ("UPDATE resourceacl SET accessgroup_id = :new WHERE mfid = :dataset AND accessgroup_id = :old", groups),
+    ], lambda: owner.post(f"/resources/{mfid}/project", params={"confirm": True}, json={"project_mfid": third}))
+    held = {g["principal_id"] for g in owner.get(f"/resources/{mfid}/access").json() if g["principal_type"] == "project"}
+    assert held == {third}

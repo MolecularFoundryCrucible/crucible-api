@@ -6,13 +6,20 @@
 
 - If a worker deployment's pods now use a different service account than the one that registered it, move them as [Deployments](docs/workers.md#deployments) describes.
 - To delegate membership management in a project without an admin or owner, promote a member to `admin`.
+- Stop the API before running migration `c4a91e7d52b6` and start this release after it: the previous release cannot use the migrated database.
+- Projects that are public before the migration become private; tell their admins to publish them again if their datasets and samples may be public.
 
 ### Added
 
+- `public_sources` on datasets and samples says why a record is public: `direct`, `project` or both.
 - `POST /deletion_requests/{request_id}/withdraw` withdraws the caller's own pending deletion request, whose status becomes `withdrawn`; `capabilities.can_withdraw` says whether the caller may.
 
 ### Changed
 
+- Publishing a project makes its datasets and samples public, including those added later; their `modification_time` does not change. Needs migration `c4a91e7d52b6`.
+- Access lists show public access that comes from the project as an entry with `principal_id` `public_project`, which cannot be removed from the record.
+- `access_group_ids` in `GET /account` leaves out the public groups.
+- `public_project` is no longer accepted as a `project_id`.
 - Adding, changing and removing other project members and reviewing join requests require `admin` in the project, instead of `editor`.
 - `deletion_request` in a record's detail returns `requester_id`, `reason`, `reviewer_id` and `reviewer_notes` only to the requester and those who can review the request, and null to other callers.
 - The members and settings of a public project or instrument are visible only to its members and to platform contributors and administrators; everyone can read the scientific metadata of a public project.
@@ -30,6 +37,8 @@
 
 ### Fixed
 
+- Two simultaneous moves of a dataset or sample no longer leave the first project with access.
+- Moving a dataset or sample to another project updates its stored `record.json`.
 - Reviewing a deletion request and deleting the same record directly can no longer deadlock.
 - `can_request_deletion` is true for admins of an empty project or instrument.
 - `can_remove` is true on a project's public access entry for callers who can remove it.

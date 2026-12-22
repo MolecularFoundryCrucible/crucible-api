@@ -10,7 +10,7 @@ def dataset(team_projects, db_engine):
     group_id, mfid = team_projects["films"]
     with Session(db_engine) as session:
         session.add_all([Resource(mfid="ds-films", resource_type="dataset"), Dataset(unique_id="ds-films", dataset_name="d", project_mfid=mfid)])
-        session.add(ResourceACL(mfid="ds-films", accessgroup_id=group_id, read=True, write=True, permission="admin"))
+        session.add(ResourceACL(mfid="ds-films", accessgroup_id=group_id, permission="admin"))
         session.commit()
     return "ds-films"
 

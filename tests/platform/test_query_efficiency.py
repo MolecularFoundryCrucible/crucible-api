@@ -161,8 +161,6 @@ def test_file_detail_uses_authorized_dataset_without_lazy_load(db_engine):
             ResourceACL(
                 mfid="file-dataset",
                 accessgroup_id=group.id,
-                read=True,
-                write=False,
                 permission=Role.VIEWER.db_value,
             ),
             AssociatedFile(store_id="mf-storage-prod", 
@@ -203,7 +201,7 @@ def _grants_world(db_engine, people, projects):
             group = AccessGroup(group_name=orcid, group_type=AccessGroupType.IDENTITY.value)
             session.add(group)
             session.flush()
-            session.add(ResourceACL(mfid="shared-ds", accessgroup_id=group.id, read=True, write=False, permission="viewer"))
+            session.add(ResourceACL(mfid="shared-ds", accessgroup_id=group.id, permission="viewer"))
         for n in range(projects):
             project = Project(project_id=f"grant-proj-{n}", organization="MF")
             session.add(project)
@@ -211,7 +209,7 @@ def _grants_world(db_engine, people, projects):
             group = AccessGroup(group_name=project.unique_id, group_type=AccessGroupType.PROJECT.value)
             session.add(group)
             session.flush()
-            session.add(ResourceACL(mfid="shared-ds", accessgroup_id=group.id, read=True, write=False, permission="viewer"))
+            session.add(ResourceACL(mfid="shared-ds", accessgroup_id=group.id, permission="viewer"))
         session.commit()
 
 

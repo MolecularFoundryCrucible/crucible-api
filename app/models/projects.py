@@ -16,7 +16,7 @@ _PROJECT_ID_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]{2,24}$')
 # Access-group names that are not derived from an entity. A project taking one
 # of these would BE that group, because create_project reuses an existing group
 # rather than failing.
-RESERVED_PROJECT_IDS = frozenset({"admin", "read_only", "public"})
+RESERVED_PROJECT_IDS = frozenset({"admin", "read_only", "public", "public_project"})
 
 def validate_project_id(project_id: str) -> str:
     """Check a project_id is well-formed and not a reserved group name.

@@ -36,7 +36,7 @@ from app.services.resources.projects import (
     resolve_project_mfids_to_references,
 )
 from app.utils.search_utils import NAME_SEARCHES, name_search
-from app.services.resources.access import is_public, public_grant_exists, create_standard_acls, set_public
+from app.services.resources.access import public_fields, public_grant_exists, public_sources_column, public_sources_of, create_standard_acls, set_public
 from app.services.resources.rows import record_resource, assert_mfid_available, touch_resource_modification_time
 from app.services.resources.pending_deletion import assert_parent_accepts_assignment, deletion_filter_for
 from app.services.resources.queries import select_active
@@ -189,8 +189,8 @@ def update_sample(auth_res: Annotated[Principal, Depends(authorize_user)], sampl
         session.add(sample)
         session.commit()
         session.refresh(sample)
-        public = is_public(session, sample.unique_id)
-        background_tasks.add_task(write_record, sample.unique_id, sample_record(sample, ri, public, record_owner_orcid(session, sample)), user_unique_id, "update")
+        public_sources = public_sources_of(session, sample.unique_id)
+        background_tasks.add_task(write_record, sample.unique_id, sample_record(sample, ri, bool(public_sources), record_owner_orcid(session, sample)), user_unique_id, "update")
         project_references = resolve_project_mfids_to_references([sample.project_mfid], session)
         project_reference = project_references.get(sample.project_mfid)
         return SampleResponse.model_validate({
@@ -198,7 +198,7 @@ def update_sample(auth_res: Annotated[Principal, Depends(authorize_user)], sampl
             **owner_fields(sample, owners_of(session, [sample])),
             "project_id": project_reference.project_id if project_reference else None,
             "project": project_reference,
-            "public": public,
+            **public_fields(public_sources),
             "creation_time": ri.creation_time if ri else None,
             "modification_time": ri.modification_time if ri else None,
         })
@@ -261,7 +261,8 @@ def create_sample(auth_res: Annotated[Principal, Depends(authorize_user)], S: Sa
         session.flush()
 
         ri = record_resource(session, sample.unique_id, "sample")
-        set_public(session, sample.unique_id, bool(S.public))
+        if S.public:
+            set_public(session, sample.unique_id, True)
 
         create_standard_acls(session, sample.unique_id,
                              owner_id=owner_user.unique_id,
@@ -271,8 +272,8 @@ def create_sample(auth_res: Annotated[Principal, Depends(authorize_user)], S: Sa
         session.add(sample)
         session.commit()
         session.refresh(sample)
-        public = is_public(session, sample.unique_id)
-        background_tasks.add_task(write_record, sample.unique_id, sample_record(sample, ri, public, record_owner_orcid(session, sample)), user_unique_id, "create")
+        public_sources = public_sources_of(session, sample.unique_id)
+        background_tasks.add_task(write_record, sample.unique_id, sample_record(sample, ri, bool(public_sources), record_owner_orcid(session, sample)), user_unique_id, "create")
         project_references = resolve_project_mfids_to_references([sample.project_mfid], session)
         project_reference = project_references.get(sample.project_mfid)
         return SampleResponse.model_validate({
@@ -280,7 +281,7 @@ def create_sample(auth_res: Annotated[Principal, Depends(authorize_user)], S: Sa
             **owner_fields(sample, owners_of(session, [sample])),
             "project_id": project_reference.project_id if project_reference else None,
             "project": project_reference,
-            "public": public,
+            **public_fields(public_sources),
             "creation_time": ri.creation_time if ri else None,
             "modification_time": ri.modification_time if ri else None,
         })
@@ -428,7 +429,7 @@ def list_samples(
 
         if include_metadata:
             samp_cmd = (
-                select(Sample, Resource.creation_time, Resource.modification_time, public_grant_exists(Sample.unique_id),
+                select(Sample, Resource.creation_time, Resource.modification_time, public_sources_column(Sample.unique_id),
                        ScientificMetadataBinary.scientific_metadata, Project.unique_id,
                        Project.project_id, Project.title)
                 .join(Resource, Resource.mfid == Sample.unique_id, isouter=True)
@@ -437,7 +438,7 @@ def list_samples(
             )
         else:
             samp_cmd = (
-                select(Sample, Resource.creation_time, Resource.modification_time, public_grant_exists(Sample.unique_id),
+                select(Sample, Resource.creation_time, Resource.modification_time, public_sources_column(Sample.unique_id),
                        Project.unique_id, Project.project_id, Project.title)
                 .join(Resource, Resource.mfid == Sample.unique_id, isouter=True)
                 .outerjoin(Project, Project.unique_id == Sample.project_mfid)
@@ -497,9 +498,9 @@ def list_samples(
         items = []
         for row in rows:
             if include_metadata:
-                samp, creation_time, modification_time, public, sci_md, resolved_project_mfid, resolved_project_id, project_title = row
+                samp, creation_time, modification_time, public_sources, sci_md, resolved_project_mfid, resolved_project_id, project_title = row
             else:
-                samp, creation_time, modification_time, public, resolved_project_mfid, resolved_project_id, project_title = row
+                samp, creation_time, modification_time, public_sources, resolved_project_mfid, resolved_project_id, project_title = row
                 sci_md = None
             project_reference = ProjectReferenceRead(
                 unique_id=resolved_project_mfid,
@@ -520,7 +521,7 @@ def list_samples(
                 **samp.model_dump(),
                 "project_id": resolved_project_id,
                 "project": project_reference,
-                "public": public,
+                **public_fields(public_sources),
                 "creation_time": creation_time,
                 "modification_time": modification_time,
                 "scientific_metadata": sci_md,
@@ -549,7 +550,7 @@ def _sample_base_query(principal):
     auth_filter = permission_filter(principal, Sample, Permission.READ)
     deletion_filter = deletion_filter_for(Sample)
     return (
-        select(Sample, Resource.creation_time, Resource.modification_time, public_grant_exists(Sample.unique_id),
+        select(Sample, Resource.creation_time, Resource.modification_time, public_sources_column(Sample.unique_id),
                Project.unique_id, Project.project_id, Project.title)
         .join(Resource, Resource.mfid == Sample.unique_id, isouter=True)
         .outerjoin(Project, Project.unique_id == Sample.project_mfid)
@@ -605,13 +606,13 @@ def search_samples(
                 project_id=resolved_project_id,
                 title=project_title,
             ) if project_mfid is not None else None,
-            "public": public,
+            **public_fields(public_sources),
             "creation_time": creation_time,
             "modification_time": modification_time,
             "project_relation": (
                 "assigned" if samp.project_mfid == filter_project_mfid else "shared"
             ) if filter_project_mfid is not None else None,
-        }) for samp, creation_time, modification_time, public, project_mfid, resolved_project_id, project_title in results]
+        }) for samp, creation_time, modification_time, public_sources, project_mfid, resolved_project_id, project_title in results]
         return PaginatedResponse(limit=limit, items=items)
 
 

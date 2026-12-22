@@ -27,7 +27,7 @@ def _setup(db_engine, grantee_role):
         session.refresh(ag)
 
         session.add(UserAccessGroupLink(user_id=user.id, accessgroup_id=ag.id, role="owner"))
-        session.add(ResourceACL(mfid="ds_1", accessgroup_id=ag.id, read=True, write=True,
+        session.add(ResourceACL(mfid="ds_1", accessgroup_id=ag.id,
                                 permission=grantee_role.db_value))
         session.commit()
         return ag.id

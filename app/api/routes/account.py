@@ -26,6 +26,7 @@ from app.models.users import (
 from app.auth.authentication import authorize_user, security
 from app.auth.authorization import caller_row, permission_filter
 from app.auth.permissions import (
+    PUBLIC_GROUP_NAMES,
     Permission,
     PlatformPermission,
     PlatformRole,
@@ -58,7 +59,7 @@ def _self_user_read(user: User) -> UserRead:
 def get_account_info(auth_res: Annotated[Principal, Depends(authorize_user)]):
     """Return auth context for the authenticated caller: ORCID, access groups, and profile."""
     user_unique_id, ag_list = auth_res.user_id, auth_res.groups
-    ag_ids = [ag.id for ag in ag_list]
+    ag_ids = [ag.id for ag in ag_list if ag.group_name not in PUBLIC_GROUP_NAMES]
     with Session(get_engine()) as session:
         user = session.exec(select(User).where(User.unique_id == user_unique_id)).one_or_none()
         user_info = _self_user_read(user) if user else None

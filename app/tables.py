@@ -197,7 +197,6 @@ class Dataset(SQLModel, table=True):
 
     id: Optional[int] = Field(default=None, primary_key=True)
     unique_id: str = Field(default_factory = get_mfid_value, index=True, unique=True)
-    public: bool = Field(default = False, index = True)
     dataset_name: Optional[str] = Field(default = "")   
     owner_user_id: Optional[int] = Field(default=None, index=True, foreign_key="user.id")
     project_mfid: Optional[str] = Field(default=None, index=True, foreign_key="project.unique_id")
@@ -254,13 +253,10 @@ class ResourceACL(SQLModel, table=True):
     accessgroup_id: Optional[int] = Field(
         default=None, foreign_key="accessgroup.id", primary_key=True
     )
-    read: bool = Field(index=True)
-    write: bool = Field(index=True)
     # What the group was granted on this resource -- distinct from a user's
     # standing within the group (UserAccessGroupLink.role). Postgres enum
     # resource_role, shared with that column. Converted with
-    # Role.from_db on read. read/write stay until phase 5 — see
-    # docs/permissions.md.
+    # Role.from_db on read. See docs/permissions.md.
     permission: str = Field(sa_type=RESOURCE_ROLE)
 
     accessgroup: "AccessGroup" = Relationship(back_populates="acl")
@@ -667,7 +663,6 @@ class Resource(SQLModel, table=True):
         default_factory=get_utc_datetime,
         sa_column=Column(DateTime(timezone=True), nullable=True, server_default=func.now()),
     )
-    public: bool = Field(default=False)
     created_with_api_version: Optional[str] = Field(default=None)
     api_version_githash: Optional[str] = Field(default=None)
    # last_modified_by_user_id: Optional[int] = Field(default=None, index=True, foreign_key="user.unique_id")

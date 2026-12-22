@@ -184,8 +184,7 @@ def create_project(auth_res: Annotated[Principal, Depends(authorize_user)], P: P
                                           group_type=AccessGroupType.PROJECT)
 
         record_resource(session, prop.unique_id, "project")
-        sql_create_resource_acl(ag, prop.unique_id, read=True, write=True,
-                                session=session, permission=Role.OWNER)
+        sql_create_resource_acl(ag, prop.unique_id, session=session, permission=Role.OWNER)
 
         session.commit()
         session.refresh(prop)

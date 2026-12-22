@@ -159,8 +159,6 @@ def _seed_facets(db_engine):
                 ResourceACL(
                     mfid=item.unique_id,
                     accessgroup_id=bob_group.id if item.owner_user_id == bob_id else identity_group.id,
-                    read=True,
-                    write=True,
                     permission=Role.OWNER.db_value,
                 )
             )
@@ -169,8 +167,6 @@ def _seed_facets(db_engine):
                     ResourceACL(
                         mfid=item.unique_id,
                         accessgroup_id=identity_group.id,
-                        read=True,
-                        write=False,
                         permission=Role.VIEWER.db_value,
                     )
                 )
@@ -179,8 +175,6 @@ def _seed_facets(db_engine):
             ResourceACL(
                 mfid=hidden.unique_id,
                 accessgroup_id=bob_group.id,
-                read=True,
-                write=True,
                 permission=Role.OWNER.db_value,
             )
         )

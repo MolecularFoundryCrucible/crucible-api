@@ -33,7 +33,7 @@ def _setup(db_engine, *, assigned=True):
             instrument_mfid=instrument.unique_id if assigned else None,
         )
         session.add(dataset)
-        session.add(Resource(mfid=dataset.unique_id, resource_type="dataset", public=False))
+        session.add(Resource(mfid=dataset.unique_id, resource_type="dataset"))
         session.commit()
 
 

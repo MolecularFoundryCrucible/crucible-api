@@ -136,9 +136,9 @@ def test_metadata_search_member_affiliation_narrows_only_datasets_and_samples(db
                 session.add(Instrument(unique_id=mfid, instrument_id=mfid, instrument_name=mfid, owner="0000-0008-0000-0009", location="lab", manufacturer="m", model="m", other_id="o", other_id_source="o", description="d", instrument_type="t"))
             session.add(ScientificMetadataBinary(unique_id=mfid, scientific_metadata={"material": "perovskite"}))
             if "public" in mfid:
-                session.add(ResourceACL(mfid=mfid, accessgroup_id=public.id, read=True, write=False, permission="viewer"))
+                session.add(ResourceACL(mfid=mfid, accessgroup_id=public.id, permission="viewer"))
             if "mine" in mfid:
-                session.add(ResourceACL(mfid=mfid, accessgroup_id=project.id, read=True, write=True, permission="admin"))
+                session.add(ResourceACL(mfid=mfid, accessgroup_id=project.id, permission="admin"))
         session.commit()
         caller = Principal(user_id="0000-0008-0000-0001", groups=(
             GroupMembership(id=public.id, group_name=PUBLIC_GROUP_NAME, role=Role.VIEWER),

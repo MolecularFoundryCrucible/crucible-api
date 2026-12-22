@@ -9,8 +9,7 @@ from app.models.datasets import AssociatedFileCreate, AssociatedFileRead, Associ
 def grant_public(session, mfid):
     """Make a resource publicly readable and return the public group's id.
 
-    Public is an ACL grant against the virtual group now, not just the
-    Resource.public boolean. The caller also needs the group id: load_principal
+    Public is a grant to the virtual group. The caller also needs the group id: load_principal
     injects public-group membership into every principal in production, but the
     auth_as fixture does not.
     """
@@ -23,7 +22,7 @@ def grant_public(session, mfid):
         session.commit()
         session.refresh(pub)
     session.add(ResourceACL(mfid=mfid, accessgroup_id=pub.id,
-                            read=True, write=False, permission="viewer"))
+                            permission="viewer"))
     session.commit()
     return pub.id
 
@@ -31,8 +30,8 @@ def grant_public(session, mfid):
 def _make_public_dataset_with_file(db_engine, dsid, storage_path="mf-storage-prod/x/f.txt"):
     """Returns (file_mfid, public_group_id)."""
     with Session(db_engine) as session:
-        session.add(Resource(mfid=dsid, resource_type="dataset", public=True))
-        ds = Dataset(unique_id=dsid, dataset_name="test", public=True, owner_orcid="0000-0000-0000-0001")
+        session.add(Resource(mfid=dsid, resource_type="dataset"))
+        ds = Dataset(unique_id=dsid, dataset_name="test", owner_orcid="0000-0000-0000-0001")
         session.add(ds)
         session.commit()
         session.refresh(ds)
@@ -63,7 +62,7 @@ def test_stored_file_download_link_is_signed(client, db_engine, auth_as):
 
 def test_stored_file_storage_backend_column_defaults_to_gcs(db_engine):
     with Session(db_engine) as session:
-        session.add(Resource(mfid="ds_model_1", resource_type="dataset", public=True))
+        session.add(Resource(mfid="ds_model_1", resource_type="dataset"))
         ds = Dataset(unique_id="ds_model_1", dataset_name="test", owner_orcid="0000-0000-0000-0001")
         session.add(ds)
         session.commit()
@@ -117,14 +116,14 @@ def test_associated_file_read_and_update_schemas_have_new_fields():
 
 def _grant_write_access(db_engine, dsid, user_id):
     with Session(db_engine) as session:
-        session.add(Resource(mfid=dsid, resource_type="dataset", public=False))
+        session.add(Resource(mfid=dsid, resource_type="dataset"))
         session.add(Dataset(unique_id=dsid, dataset_name="test", owner_orcid=user_id))
         ag = AccessGroup(group_name=dsid)
         session.add(ag)
         session.commit()
         session.refresh(ag)
         # role, not just read/write: the checks read the role column now.
-        session.add(ResourceACL(mfid=dsid, accessgroup_id=ag.id, read=True, write=True,
+        session.add(ResourceACL(mfid=dsid, accessgroup_id=ag.id,
                                 permission="owner"))
         session.commit()
         return ag.id
@@ -163,8 +162,8 @@ def test_create_update_and_read_remote_file_round_trip(client, db_engine, auth_a
 
 def test_catalog_file_download_link_is_null_without_signing(client, db_engine, auth_as):
     with Session(db_engine) as session:
-        session.add(Resource(mfid="ds_pub_2", resource_type="dataset", public=True))
-        ds = Dataset(unique_id="ds_pub_2", dataset_name="test", public=True, owner_orcid="0000-0000-0000-0001")
+        session.add(Resource(mfid="ds_pub_2", resource_type="dataset"))
+        ds = Dataset(unique_id="ds_pub_2", dataset_name="test", owner_orcid="0000-0000-0000-0001")
         session.add(ds)
         session.commit()
         session.refresh(ds)
@@ -191,13 +190,13 @@ def test_catalog_file_download_link_is_null_without_signing(client, db_engine, a
 
 def test_catalog_file_in_batch_download_links_is_null(client, db_engine, auth_as):
     with Session(db_engine) as session:
-        session.add(Resource(mfid="ds_pub_3", resource_type="dataset", public=True))
-        ds = Dataset(unique_id="ds_pub_3", dataset_name="test", public=True, owner_orcid="0000-0000-0000-0001")
+        session.add(Resource(mfid="ds_pub_3", resource_type="dataset"))
+        ds = Dataset(unique_id="ds_pub_3", dataset_name="test", owner_orcid="0000-0000-0000-0001")
         session.add(ds)
         # Public is an ACL grant now, not just the boolean.
         pub = session.exec(select(AccessGroup).where(AccessGroup.group_name == PUBLIC_GROUP_NAME)).one()
         session.add(ResourceACL(mfid="ds_pub_3", accessgroup_id=pub.id,
-                                read=True, write=False, permission="viewer"))
+                                permission="viewer"))
         session.commit()
         public_gid = pub.id
         session.refresh(ds)
@@ -233,8 +232,8 @@ def test_catalog_file_in_batch_download_links_is_null(client, db_engine, auth_as
 
 def test_ingest_rejects_catalog_file(client, db_engine, auth_as):
     with Session(db_engine) as session:
-        session.add(Resource(mfid="ds_pub_4", resource_type="dataset", public=True))
-        ds = Dataset(unique_id="ds_pub_4", dataset_name="test", public=True, owner_orcid="0000-0000-0000-0001")
+        session.add(Resource(mfid="ds_pub_4", resource_type="dataset"))
+        ds = Dataset(unique_id="ds_pub_4", dataset_name="test", owner_orcid="0000-0000-0000-0001")
         session.add(ds)
         session.commit()
         session.refresh(ds)
@@ -258,7 +257,7 @@ def test_ingest_rejects_catalog_file(client, db_engine, auth_as):
 
 def test_viewer_cannot_request_ingestion(client, db_engine, auth_as):
     with Session(db_engine) as session:
-        session.add(Resource(mfid="ds_ingest_viewer", resource_type="dataset", public=False))
+        session.add(Resource(mfid="ds_ingest_viewer", resource_type="dataset"))
         ds = Dataset(unique_id="ds_ingest_viewer", dataset_name="test", owner_orcid="0000-0000-0000-0001")
         group = AccessGroup(group_name="ingest-viewers")
         session.add_all([ds, group])
@@ -268,8 +267,6 @@ def test_viewer_cannot_request_ingestion(client, db_engine, auth_as):
         session.add(ResourceACL(
             mfid=ds.unique_id,
             accessgroup_id=group.id,
-            read=True,
-            write=False,
             permission=Role.VIEWER.db_value,
         ))
         af = AssociatedFile(
@@ -295,7 +292,7 @@ def test_viewer_cannot_request_ingestion(client, db_engine, auth_as):
 
 def test_contributor_can_reach_ingestion_request_validation(client, db_engine, auth_as):
     with Session(db_engine) as session:
-        session.add(Resource(mfid="ds_ingest_contributor", resource_type="dataset", public=False))
+        session.add(Resource(mfid="ds_ingest_contributor", resource_type="dataset"))
         ds = Dataset(unique_id="ds_ingest_contributor", dataset_name="test", owner_orcid="0000-0000-0000-0001")
         group = AccessGroup(group_name="ingest-contributors")
         session.add_all([ds, group])
@@ -305,8 +302,6 @@ def test_contributor_can_reach_ingestion_request_validation(client, db_engine, a
         session.add(ResourceACL(
             mfid=ds.unique_id,
             accessgroup_id=group.id,
-            read=True,
-            write=True,
             permission=Role.CONTRIBUTOR.db_value,
         ))
         af = AssociatedFile(

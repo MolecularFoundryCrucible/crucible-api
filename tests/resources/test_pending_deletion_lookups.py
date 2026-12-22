@@ -24,7 +24,7 @@ def records(client, db_engine, auth_as):
         for entity in entities:
             session.refresh(entity)
             session.add(Resource(mfid=entity.unique_id, resource_type="dataset" if isinstance(entity, Dataset) else "sample"))
-            session.add(ResourceACL(mfid=entity.unique_id, accessgroup_id=readers_id, read=True, write=False, permission=Role.VIEWER.db_value))
+            session.add(ResourceACL(mfid=entity.unique_id, accessgroup_id=readers_id, permission=Role.VIEWER.db_value))
         by_mfid = {e.unique_id: e.id for e in entities}
         for sample in ("sm", "sm-pending"):
             session.add(SampleLink(parent_sample_id=by_mfid["sm-parent"], sample_id=by_mfid[sample]))
@@ -104,7 +104,6 @@ def writer(records, db_engine, auth_as, monkeypatch):
     with Session(db_engine) as session:
         for acl in session.exec(select(ResourceACL)).all():
             acl.permission = Role.ADMIN.db_value
-            acl.write = True
             session.add(acl)
         me = session.exec(select(User).where(User.unique_id == ME)).one()
         readers = session.exec(select(AccessGroup).where(AccessGroup.group_name == "readers")).one()

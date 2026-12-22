@@ -43,7 +43,7 @@ def create_members_group(session: Session, instrument_mfid: str, owner: User) ->
     session.add(group)
     session.flush()
     session.add(UserAccessGroupLink(user_id=owner.id, accessgroup_id=group.id, role=Role.OWNER.db_value))
-    sql_create_resource_acl(group, instrument_mfid, read=True, write=True, session=session, permission=Role.OWNER)
+    sql_create_resource_acl(group, instrument_mfid, session=session, permission=Role.OWNER)
     return group
 
 
@@ -52,7 +52,7 @@ def grant_dataset(session: Session, dataset_mfid: str, instrument_mfid: str) -> 
     from app.services.resources.access import sql_create_resource_acl
 
     sql_create_resource_acl(require_members_group(session, instrument_mfid), dataset_mfid,
-                            read=True, write=False, session=session, permission=Role.VIEWER)
+                            session=session, permission=Role.VIEWER)
 
 
 def revoke_dataset(session: Session, dataset_mfid: str, instrument_mfid: str) -> None:

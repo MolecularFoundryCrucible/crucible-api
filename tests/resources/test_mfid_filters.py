@@ -13,7 +13,7 @@ def _resource(session, group_id, mfid, resource_type, readable=True, **fields):
     model = {"dataset": Dataset, "sample": Sample, "project": Project, "instrument": Instrument}[resource_type]
     session.add(model(unique_id=mfid, **fields))
     if readable:
-        session.add(ResourceACL(mfid=mfid, accessgroup_id=group_id, read=True, write=False, permission=Role.VIEWER.db_value))
+        session.add(ResourceACL(mfid=mfid, accessgroup_id=group_id, permission=Role.VIEWER.db_value))
 
 
 def _project(session, group_id, mfid, slug):

@@ -13,7 +13,7 @@ from tests.worlds.projects import ALICE, BOB, CONTRIBUTOR, EDITOR, OWNER, STRANG
 def films_dataset(team_projects, db_engine):  # noqa: F811
     with Session(db_engine) as session:
         session.add_all([Resource(mfid="ds-films", resource_type="dataset"), Dataset(unique_id="ds-films", dataset_name="d", project_mfid=team_projects["films"][1]),
-                         ResourceACL(mfid="ds-films", accessgroup_id=team_projects["films"][0], read=True, write=True, permission="admin")])
+                         ResourceACL(mfid="ds-films", accessgroup_id=team_projects["films"][0], permission="admin")])
         session.commit()
     return "ds-films"
 

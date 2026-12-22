@@ -30,7 +30,7 @@ An access group (`AccessGroup`) has a `group_name` and a `group_type`. Membershi
 | `project` | The project's MFID | Project members, each at their project role. |
 | `instrument` | The instrument's MFID | Service accounts bound to the instrument (the operator group). |
 | `instrument_member` | The instrument's MFID followed by `:members` | The instrument's members, each at their instrument role. |
-| `system` | A reserved name; `public` is the only one in use | No members are stored. Every caller is placed in `public` at `viewer` when the principal is built. |
+| `system` | A reserved name: `public` or `public_project` | No members are stored. Every caller is placed in both at `viewer` when the principal is built. See [public records](#public-records). |
 | `custom` | A name chosen by a platform administrator | Groups created by earlier releases. No route creates or fills them any more. |
 
 The group type, not the format of the name, determines what a group is, because projects, instruments and service accounts all use MFIDs. Lookups always match `group_name` together with `group_type`.
@@ -78,6 +78,7 @@ access role = the higher of  effective role (at most contributor for a service a
 | Instrument operator group | `contributor` | A dataset is assigned to an instrument |
 | Instrument members group | `viewer` | A dataset is assigned to an instrument |
 | `public` | `viewer` | The request specifies `public: true` |
+| `public_project` | `viewer` | The project is public |
 
 - The owner is the caller unless `owner` names another identity. Only a caller with platform role `contributor` or `admin` may create a record for another identity.
 - An ordinary caller who names a project must hold `contributor` or higher in it. The project is optional: a record without one is accessible only to its owner and through explicit grants.
@@ -109,7 +110,7 @@ The lead is the member holding `owner` in the project group. Authorization reads
 
 ### Project identity: MFID and `project_id`
 
-A project has two identifiers. The MFID (`unique_id`) is immutable and is used for all internal references: the project group's name, the project's own grant, and `project_mfid` on datasets and samples. `project_id` is the human-readable slug used in URLs and responses. It is unique case-insensitively, consists of 3 to 25 letters, digits, `_` or `-`, and cannot be `admin`, `read_only`, `public` or the name of any existing access group. An `editor` can rename it with `PATCH /projects/{project_ref}`; no other update is required because responses resolve the slug from the MFID. See [resource identifier routes](resource_identifiers.md).
+A project has two identifiers. The MFID (`unique_id`) is immutable and is used for all internal references: the project group's name, the project's own grant, and `project_mfid` on datasets and samples. `project_id` is the human-readable slug used in URLs and responses. It is unique case-insensitively, consists of 3 to 25 letters, digits, `_` or `-`, and cannot be `admin`, `read_only`, `public`, `public_project` or the name of any existing access group. An `editor` can rename it with `PATCH /projects/{project_ref}`; no other update is required because responses resolve the slug from the MFID. See [resource identifier routes](resource_identifiers.md).
 
 ## Instruments and service accounts
 
@@ -139,9 +140,22 @@ Routes ask for a `PlatformPermission` with `require_platform_permission` or `Pri
 
 ## Public records
 
-A record is public when it has a grant for the `public` group, and that is the only definition: `is_public` and `public_grant_exists` read the grant, and `set_public` is the only writer. Since every caller is in `public` at `viewer`, a public record is readable by every authenticated caller and is never more than readable, even if the grant row specified a higher role.
+A public record is readable by every signed-in user. It is public for one or both of these reasons, listed in `public_sources`:
 
-`public: true` is accepted when creating a dataset or sample. After creation, visibility changes only through `PUT` and `DELETE /resources/{mfid}/access/public`, which require `admin` on the record; `PATCH` on a dataset or sample rejects `public`. Public access is visibility, not a role: it does not count toward reading the grant list or toward the `role` field in responses.
+| `public_sources` | Group with the grant | Written by |
+|---|---|---|
+| `direct` | `public` | `set_public`: `public: true` at creation, and `PUT` and `DELETE /resources/{mfid}/access/public` |
+| `project` | `public_project` | `sync_public_project_grants`: when the project is published or made private, and when a record is created in it or moved |
+
+- Every caller is in both groups at `viewer`, so a public record is never more than readable, even if the grant row specified a higher role. `public`, `is_public` and `public_grant_exists` cover both.
+- Publishing a project publishes all its datasets and samples, including records added or moved in later and records created with `public: false`. To keep a record private, keep it out of the project. Records of other projects that are only shared with the project are not affected.
+- Making the project private, or moving a record out of it, removes only the `public_project` grant: records published on their own stay public.
+- Publishing or making a project private does not change the `modification_time` of its records.
+- The project's members and settings stay visible only to its members and to platform roles that read every record. Publishing an instrument does not publish its datasets.
+- The routes require `admin` on the record; `PATCH` on a dataset or sample rejects `public`. Public access is visibility, not a role: it does not count toward reading the grant list or toward the `role` field in responses.
+- The stored `record.json` holds the value at the record's last write.
+
+Which records belong to a project comes from `project_mfid`, never from grants. Creating, moving and publishing lock the project's resource row, so a record cannot miss a change of its project.
 
 ## Changing access
 
@@ -152,7 +166,7 @@ Grants on a dataset or sample (projects and instruments are shared through membe
 | `GET /resources/{mfid}/access` | Any role on the record other than through `public`, or an elevated administrator | Each entry carries `capabilities` for the caller. |
 | `PUT /resources/{mfid}/access/{kind}/{principal}` | `admin` | `kind` is `users` or `projects`; body `{"permission": "viewer"}`. Idempotent. |
 | `DELETE /resources/{mfid}/access/{kind}/{principal}` | `admin` | 404 when the principal holds no grant. |
-| `PUT`, `DELETE /resources/{mfid}/access/public` | `admin` | Publish and unpublish. |
+| `PUT`, `DELETE /resources/{mfid}/access/public` | `admin` | Publish and unpublish. On a project this includes its datasets and samples. |
 
 A caller cannot grant a role above their own, nor change or revoke a grant above their own (`can_grant`). `owner` is never granted or revoked through these routes (409; use transfer). Service accounts cannot manage grants. Two cases return 409 and refer to another route: any grant on a project record (use membership), and a dataset's or sample's grant for its own project (use the move route).
 
@@ -170,9 +184,9 @@ The same cap applies: both the new role and the member's current role must be at
 Ownership and project are not editable fields. `PATCH` rejects them, and two routes in `app/api/routes/resources.py` perform the change in one transaction. Both return a preview unless called with `?confirm=true`.
 
 - `POST /resources/{mfid}/transfer_ownership` requires `owner`. For a dataset or sample, the previous owner's grant is removed and the new owner's identity group receives `owner`, because a remaining grant on a personal group would have no meaning. For a project or instrument, the previous owner is demoted to `admin` and remains a member, and the new owner is added to the group if needed; an instrument cannot be owned by a service account. The owner columns on the record are updated in the same step.
-- `POST /resources/{mfid}/project` (datasets and samples) requires `admin` on the record and `contributor` in the target project. The previous project's grant is removed, the new project receives `admin`, and `project_mfid` is updated.
+- `POST /resources/{mfid}/project` (datasets and samples) requires `admin` on the record and `contributor` in the target project. The previous project's grant is removed, the new project receives `admin`, and `project_mfid` is updated. The record becomes public if the new project is, and loses public access that came from the previous one.
 
-A move or transfer revokes nothing other than the one grant it replaces. Explicit shares with users or other projects, the public grant, the instrument grant and the owner (on a move) are all retained. After a move, review the grant list if the old project's members were also given access by another grant. `PUT /datasets/{dataset_mfid}/instrument` follows the same rule: it moves only the outgoing instrument's two grants.
+A move or transfer revokes nothing other than the one grant it replaces. Explicit shares with users or other projects, the record's own public grant, the instrument grant and the owner (on a move) are all retained. After a move, review the grant list if the old project's members were also given access by another grant. `PUT /datasets/{dataset_mfid}/instrument` follows the same rule: it moves only the outgoing instrument's two grants.
 
 ## Non-obvious rules
 
@@ -184,5 +198,5 @@ A move or transfer revokes nothing other than the one grant it replaces. Explici
 - The project's grant on its records is `admin`, so project admins can share project data outside the project and delete files.
 - Requesting deletion of a dataset or sample requires only `contributor`; approving it requires `admin`; direct deletion requires `owner`.
 - A role listed on a grant is a ceiling. To determine a user's access, combine it with the user's role in that group, or query `GET /users/{user_ref}/datasets/{dataset_mfid}`.
-- Any listing of a caller's own groups must skip the injected `public` membership.
+- Any listing of a caller's own groups must skip the injected public groups (`PUBLIC_GROUP_NAMES`).
 - A caller's platform role and group memberships are read on every request, so membership and role changes, including a creator becoming owner of a new project or instrument, take effect on the next request. An API key and its account are read with them, so a request authenticated after a revocation or account disablement commits, or after the key expires, is refused on every worker; requests already running finish.

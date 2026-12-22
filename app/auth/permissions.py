@@ -15,6 +15,10 @@ from typing import Iterable, Optional
 from app.auth.catalog import PLATFORM_ROLES, THRESHOLDS, Permission, PlatformPermission, PlatformRole, PlatformRoleDefinition, Role
 
 PUBLIC_GROUP_NAME = "public"
+# Holds the grants that a published project gives its records. A group of its own, so that making the
+# project private leaves records published on their own public.
+PUBLIC_PROJECT_GROUP_NAME = "public_project"
+PUBLIC_GROUP_NAMES = (PUBLIC_GROUP_NAME, PUBLIC_PROJECT_GROUP_NAME)
 
 
 class PrivilegeMode(str, Enum):
@@ -198,7 +202,7 @@ def effective_role(
 def record_role(principal: Principal, acl_rows: Iterable[tuple[int, Role]]) -> Optional[Role]:
     """The caller's own role on a record, for display: effective_role without public access, which is
     visibility rather than a role."""
-    public_ids = {m.id for m in principal.groups if m.group_name == PUBLIC_GROUP_NAME}
+    public_ids = {m.id for m in principal.groups if m.group_name in PUBLIC_GROUP_NAMES}
     return effective_role(principal, [(gid, role) for gid, role in acl_rows if gid not in public_ids])
 
 

@@ -87,7 +87,7 @@ from app.utils.search_utils import NAME_SEARCHES, name_search
 from app.models.query_params import requested_owners
 from app.services.users import owned_by_any, owner_fields, record_owner_orcid, owners_of, resolve_create_owner
 from app.services.resources.rows import record_resource, assert_mfid_available, touch_resource_modification_time
-from app.services.resources.access import is_public, public_grant_exists, sql_create_resource_acl, create_standard_acls, set_public
+from app.services.resources.access import is_public, public_fields, public_grant_exists, public_sources_column, public_sources_of, sql_create_resource_acl, create_standard_acls, set_public
 from app.utils.sql_utils import add_or_update, offset_page
 from app.services.resources.pending_deletion import assert_not_pending_deletion, assert_parent_accepts_assignment, deletion_filter_for
 from app.services.resources.queries import select_active, generate_kw_query, dataset_or_404, file_named
@@ -189,9 +189,8 @@ def create_dataset(auth_res: Annotated[Principal, Depends(authorize_user)],
         session.flush()
 
         ri = record_resource(session, ds.unique_id, "dataset")
-        set_public(session, ds.unique_id, bool(ds.public))
-        
-        session.flush()
+        if dataset.public:
+            set_public(session, ds.unique_id, True)
 
         create_standard_acls(session, ds.unique_id,
                              owner_id=owner_user.unique_id,
@@ -207,8 +206,7 @@ def create_dataset(auth_res: Annotated[Principal, Depends(authorize_user)],
                 raise HTTPException(
                     status_code=500,
                     detail=f"Instrument '{instrument.instrument_name}' has no operator group provisioned")
-            sql_create_resource_acl(inst_ag, ds.unique_id, read=True, write=True,
-                                    session=session, permission=Role.CONTRIBUTOR)
+            sql_create_resource_acl(inst_ag, ds.unique_id, session=session, permission=Role.CONTRIBUTOR)
             grant_instrument_members(session, ds.unique_id, instrument.unique_id)
 
         session.commit()
@@ -233,8 +231,8 @@ def create_dataset(auth_res: Annotated[Principal, Depends(authorize_user)],
                 instrument.instrument_id,
                 instrument.unique_id,
             )
-        public = is_public(session, ds.unique_id)
-        background_tasks.add_task(write_record, ds.unique_id, dataset_record(ds, ri, public, record_owner_orcid(session, ds)), user_unique_id, "create")
+        public_sources = public_sources_of(session, ds.unique_id)
+        background_tasks.add_task(write_record, ds.unique_id, dataset_record(ds, ri, bool(public_sources), record_owner_orcid(session, ds)), user_unique_id, "create")
         project_references = resolve_project_mfids_to_references([ds.project_mfid], session)
         return DatasetResponse.model_validate({
             **ds.model_dump(),
@@ -242,7 +240,7 @@ def create_dataset(auth_res: Annotated[Principal, Depends(authorize_user)],
             **dataset_instrument_fields(ds, InstrumentReferenceRead.model_validate(instrument) if instrument else None),
             "project_id": project_references[ds.project_mfid].project_id if ds.project_mfid in project_references else None,
             "project": project_references.get(ds.project_mfid),
-            "public": public,
+            **public_fields(public_sources),
             "creation_time": ri.creation_time,
             "modification_time": ri.modification_time,
         })
@@ -303,8 +301,8 @@ def update_dataset(auth_res: Annotated[Principal, Depends(authorize_user)], dsid
 
         session.commit()
         session.refresh(upds)
-        public = is_public(session, upds.unique_id)
-        background_tasks.add_task(write_record, upds.unique_id, dataset_record(upds, ri, public, record_owner_orcid(session, upds)), user_unique_id, "update")
+        public_sources = public_sources_of(session, upds.unique_id)
+        background_tasks.add_task(write_record, upds.unique_id, dataset_record(upds, ri, bool(public_sources), record_owner_orcid(session, upds)), user_unique_id, "update")
         instrument_references = resolve_instrument_mfids_to_references([upds.instrument_mfid], session)
         project_references = resolve_project_mfids_to_references([upds.project_mfid], session)
         instrument_reference = instrument_references.get(upds.instrument_mfid)
@@ -315,7 +313,7 @@ def update_dataset(auth_res: Annotated[Principal, Depends(authorize_user)], dsid
             **dataset_instrument_fields(upds, instrument_reference),
             "project_id": project_reference.project_id if project_reference else None,
             "project": project_reference,
-            "public": public,
+            **public_fields(public_sources),
             "creation_time": ri.creation_time if ri else None,
             "modification_time": ri.modification_time if ri else None,
         })
@@ -394,8 +392,7 @@ def assign_dataset_instrument(auth_res: Annotated[Principal, Depends(authorize_u
                     session.flush()
             revoke_instrument_members(session, dsid, previous_instrument.unique_id)
 
-        sql_create_resource_acl(new_ag, dsid, read=True, write=True,
-                                session=session, permission=Role.CONTRIBUTOR)
+        sql_create_resource_acl(new_ag, dsid, session=session, permission=Role.CONTRIBUTOR)
         grant_instrument_members(session, dsid, instrument.unique_id)
 
         ds.instrument_mfid = instrument.unique_id
@@ -564,7 +561,7 @@ def list_datasets(
         if include_metadata:
             query = (
                 select(Dataset, Resource.creation_time, Resource.modification_time,
-                       public_grant_exists(Dataset.unique_id), ScientificMetadataBinary.scientific_metadata,
+                       public_sources_column(Dataset.unique_id), ScientificMetadataBinary.scientific_metadata,
                        Project.unique_id, Project.project_id, Project.title,
                        Instrument.unique_id, Instrument.instrument_id, Instrument.instrument_name)
                 .join(Resource, Resource.mfid == Dataset.unique_id, isouter=True)
@@ -574,7 +571,7 @@ def list_datasets(
             )
         else:
             query = (
-                select(Dataset, Resource.creation_time, Resource.modification_time, public_grant_exists(Dataset.unique_id),
+                select(Dataset, Resource.creation_time, Resource.modification_time, public_sources_column(Dataset.unique_id),
                        Project.unique_id, Project.project_id, Project.title,
                        Instrument.unique_id, Instrument.instrument_id, Instrument.instrument_name)
                 .join(Resource, Resource.mfid == Dataset.unique_id, isouter=True)
@@ -634,9 +631,9 @@ def list_datasets(
         items = []
         for row in results:
             if include_metadata:
-                dataset, creation_time, modification_time, public, sci_md, resolved_project_mfid, project_id, project_title, instrument_mfid, instrument_id, instrument_name = row
+                dataset, creation_time, modification_time, public_sources, sci_md, resolved_project_mfid, project_id, project_title, instrument_mfid, instrument_id, instrument_name = row
             else:
-                dataset, creation_time, modification_time, public, resolved_project_mfid, project_id, project_title, instrument_mfid, instrument_id, instrument_name = row
+                dataset, creation_time, modification_time, public_sources, resolved_project_mfid, project_id, project_title, instrument_mfid, instrument_id, instrument_name = row
                 sci_md = None
             instrument_reference = InstrumentReferenceRead(
                 unique_id=instrument_mfid,
@@ -660,7 +657,7 @@ def list_datasets(
                 **dataset_instrument_fields(dataset, instrument_reference),
                 "project_id": project_id,
                 "project": project_reference,
-                "public": public,
+                **public_fields(public_sources),
                 "creation_time": creation_time,
                 "modification_time": modification_time,
                 "scientific_metadata": sci_md,
@@ -687,7 +684,7 @@ def _dataset_base_query(principal):
     auth_filter = permission_filter(principal, Dataset, Permission.READ)
     deletion_filter = deletion_filter_for(Dataset)
     return (
-        select(Dataset, Resource.creation_time, Resource.modification_time, public_grant_exists(Dataset.unique_id),
+        select(Dataset, Resource.creation_time, Resource.modification_time, public_sources_column(Dataset.unique_id),
                Project.unique_id, Project.project_id, Project.title,
                Instrument.unique_id, Instrument.instrument_id, Instrument.instrument_name)
         .join(Resource, Resource.mfid == Dataset.unique_id, isouter=True)
@@ -750,13 +747,13 @@ def search_datasets(
                 project_id=resolved_project_id,
                 title=project_title,
             ) if resolved_project_mfid else None,
-            "public": public,
+            **public_fields(public_sources),
             "creation_time": creation_time,
             "modification_time": modification_time,
             "project_relation": (
                 "assigned" if dataset.project_mfid == filter_project_mfid else "shared"
             ) if filter_project_mfid is not None else None,
-        }) for dataset, creation_time, modification_time, public, resolved_project_mfid, resolved_project_id, project_title, instrument_mfid, instrument_id, instrument_name in results]
+        }) for dataset, creation_time, modification_time, public_sources, resolved_project_mfid, resolved_project_id, project_title, instrument_mfid, instrument_id, instrument_name in results]
         return PaginatedResponse(limit=limit, items=items)
 
 

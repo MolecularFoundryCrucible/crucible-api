@@ -20,7 +20,7 @@ def records(client, db_engine, auth_as, monkeypatch):
         session.add_all([
             Resource(mfid=DS, resource_type="dataset"),
             Dataset(unique_id=DS, dataset_name="merge"),
-            ResourceACL(mfid=DS, accessgroup_id=group_id, read=True, write=True, permission=Role.OWNER.db_value),
+            ResourceACL(mfid=DS, accessgroup_id=group_id, permission=Role.OWNER.db_value),
         ])
         session.commit()
     auth_as("0000-0005-0000-0003", groups=[("test_group", group_id, Role.OWNER)])

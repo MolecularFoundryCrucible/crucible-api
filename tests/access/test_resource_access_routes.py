@@ -124,7 +124,7 @@ class TestManageAclCap:
     def test_a_mere_editor_cannot_manage_acls_at_all(self, session):
         from app.auth.authorization import require_grant
         session.add(ResourceACL(mfid=MFID, accessgroup_id=proj_gid(session),
-                                read=True, write=True, permission=Role.EDITOR.db_value))
+                                permission=Role.EDITOR.db_value))
         session.commit()
         p = Principal(user_id="x",
                       groups=(GroupMembership(proj_gid(session), PROJ, Role.EDITOR),))

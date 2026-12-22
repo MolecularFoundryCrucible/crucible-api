@@ -68,10 +68,10 @@ def _metadata(session: Session, resource_id: str, include_metadata: bool) -> dic
     return row.scientific_metadata if row else None
 
 
-def _deletion_request_payload(principal: Principal, deletion_request: DeletionRequest | None, acl_rows) -> dict | None:
+def _deletion_request_payload(principal: Principal, deletion_request: DeletionRequest | None, resource_type: str, acl_rows) -> dict | None:
     if deletion_request is None:
         return None
-    private = set() if may_read_deletion_request(principal, deletion_request.requester_user_id, acl_rows) else {
+    private = set() if may_read_deletion_request(principal, deletion_request.requester_user_id, resource_type, acl_rows) else {
         "requester_id", "reason", "reviewer_id", "reviewer_notes"}
     return {**deletion_request.model_dump(exclude=private), "resource_mfid": deletion_request.resource_id}
 
@@ -152,7 +152,7 @@ def load_dataset_detail(
         "creation_time": resource.creation_time if resource else None,
         "modification_time": resource.modification_time if resource else None,
         "scientific_metadata": _metadata(session, resource_id, options.include_metadata),
-        "deletion_request": _deletion_request_payload(principal, deletion_request, acl_rows),
+        "deletion_request": _deletion_request_payload(principal, deletion_request, "dataset", acl_rows),
         "role": role.db_value if (role := record_role(principal, acl_rows)) is not None else None,
         "links": fetch_readable_links(
             session,
@@ -212,7 +212,7 @@ def load_sample_detail(
         "creation_time": resource.creation_time if resource else None,
         "modification_time": resource.modification_time if resource else None,
         "scientific_metadata": _metadata(session, resource_id, options.include_metadata),
-        "deletion_request": _deletion_request_payload(principal, deletion_request, acl_rows),
+        "deletion_request": _deletion_request_payload(principal, deletion_request, "sample", acl_rows),
         "role": role.db_value if (role := record_role(principal, acl_rows)) is not None else None,
         "links": fetch_readable_links(
             session,
@@ -259,7 +259,7 @@ def load_instrument_detail(
         "modification_time": resource.modification_time if resource else None,
         "scientific_metadata": _metadata(session, resource_id, options.include_metadata),
         "capabilities": record_capabilities(session, principal, "instrument", resource_id, acl_rows=acl_rows, deletion_requested=deletion_request is not None),
-        "deletion_request": _deletion_request_payload(principal, deletion_request, acl_rows),
+        "deletion_request": _deletion_request_payload(principal, deletion_request, "instrument", acl_rows),
         "members": load_instrument_members(session, principal, resource_id)
         if options.include_members and may_view_members(principal, acl_rows) else None,
         "role": role.db_value if (role := record_role(principal, acl_rows)) is not None else None,
@@ -299,7 +299,7 @@ def load_project_detail(
             options.include_metadata and has_permission(principal, acl_rows, Permission.READ),
         ),
         capabilities=record_capabilities(session, principal, "project", resource_id, acl_rows=acl_rows, deletion_requested=deletion_request is not None),
-        deletion_request=_deletion_request_payload(principal, deletion_request, acl_rows),
+        deletion_request=_deletion_request_payload(principal, deletion_request, "project", acl_rows),
         role=role.db_value if (role := principal.role_in(project.unique_id)) is not None else None,
     )
 

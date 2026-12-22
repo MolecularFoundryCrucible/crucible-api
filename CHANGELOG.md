@@ -7,8 +7,13 @@
 - If a worker deployment's pods now use a different service account than the one that registered it, move them as [Deployments](docs/workers.md#deployments) describes.
 - To delegate membership management in a project without an admin or owner, promote a member to `admin`.
 
+### Added
+
+- `POST /deletion_requests/{request_id}/withdraw` withdraws the caller's own pending deletion request, whose status becomes `withdrawn`; `capabilities.can_withdraw` says whether the caller may.
+
 ### Changed
 
+- Reviewing a deletion request for a project or instrument requires `owner`, instead of `admin`.
 - Adding, changing and removing other project members and reviewing join requests require `admin` in the project, instead of `editor`.
 - `deletion_request` in a record's detail returns `requester_id`, `reason`, `reviewer_id` and `reviewer_notes` only to the requester and those who can review the request, and null to other callers.
 - The members and settings of a public project or instrument are visible only to its members and to platform contributors and administrators; everyone can read the scientific metadata of a public project.

@@ -56,6 +56,21 @@ THRESHOLDS: Mapping[Permission, Role] = MappingProxyType({
 })
 
 
+@dataclass(frozen=True)
+class DeletionRule:
+    """What requesting a record's deletion takes, and what approving or rejecting the request takes."""
+    request: Permission
+    review: Permission
+
+
+DELETION_RULES: Mapping[str, DeletionRule] = MappingProxyType({
+    "dataset": DeletionRule(request=Permission.CREATE, review=Permission.DELETE),
+    "sample": DeletionRule(request=Permission.CREATE, review=Permission.DELETE),
+    "project": DeletionRule(request=Permission.DELETE, review=Permission.HARD_DELETE),
+    "instrument": DeletionRule(request=Permission.DELETE, review=Permission.HARD_DELETE),
+})
+
+
 class PlatformPermission(str, Enum):
     """An action that no single record decides."""
     CREATE_PROJECT = "create_project"

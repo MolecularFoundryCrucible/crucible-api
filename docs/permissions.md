@@ -13,8 +13,8 @@ A single ordered set of five roles (`Role`, Postgres enum `resource_role`) is us
 | `viewer` | Read the record, its metadata, files and links. |
 | `contributor` | Add to the record: files and uploads, thumbnails, first scientific metadata, keywords, links to records in the same project. Create datasets and samples in a project. Request deletion of a dataset or sample. |
 | `editor` | Change existing values: record fields, metadata overwrite, links across projects, unlinking. Edit the details of a project or instrument and change its status. |
-| `admin` | Manage grants and the members of a project or instrument, publish and unpublish, move the record to another project, assign a dataset's instrument, delete files, review deletion requests, request deletion of a project or instrument, change an instrument's service-account bindings. |
-| `owner` | Transfer ownership and delete directly with `DELETE /resources/{mfid}?force=true`. An owner's grant cannot be changed or revoked by any caller, only transferred. |
+| `admin` | Manage grants and the members of a project or instrument, publish and unpublish, move the record to another project, assign a dataset's instrument, delete files, review deletion requests for a dataset or sample, request deletion of a project or instrument, change an instrument's service-account bindings. |
+| `owner` | Transfer ownership, review deletion requests for a project or instrument, and delete directly with `DELETE /resources/{mfid}?force=true`. An owner's grant cannot be changed or revoked by any caller, only transferred. |
 
 Routes require a `Permission`, and `THRESHOLDS` maps each permission to the lowest role that satisfies it: `read` to `viewer`, `create` to `contributor`, `edit` to `editor`, `delete` and `manage_acl` to `admin`, `hard_delete` and `transfer` to `owner`. Deletion is described in the [database deletion contract](deletion.md).
 
@@ -63,6 +63,7 @@ access role = the higher of  effective role (at most contributor for a service a
 | May the caller give this role? | `require_grant`, or `entry_capabilities` for a response |
 | May the caller see the grants on this record? | `may_view_access` |
 | May the caller see the members and settings of this project or instrument? | `may_view_members` |
+| May the caller approve or reject a deletion? | `may_review_deletion`, or `deletion_review_filter` in a query |
 | May the caller see who requested a deletion and why? | `may_read_deletion_request` |
 | What role does the caller hold, for display? | `record_role`: real grants only, without public access or a platform role |
 | May the caller do this to every record? | `has_global_permission`, only where no single record is involved |
@@ -99,7 +100,7 @@ A project's members are the `UserAccessGroupLink` rows of its project group, and
 | `contributor` | The same | Create records, add to existing ones |
 | `editor` | Edit details, rename | Edit all |
 | `admin` | Add, change and remove members up to `admin`, review join requests | Manage grants, move, review deletion |
-| `owner` (the lead) | Transfer the project, delete it directly | Same as `admin` |
+| `owner` (the lead) | Transfer the project, review its deletion, delete it directly | Same as `admin` |
 
 Any authenticated caller can read a project's basic details. Its scientific metadata is returned to callers who can read the project, which includes everyone when the project is public. Its members and settings are returned only to members and to callers whose platform role gives a role on every record; public access does not count. Instruments follow the same rule for members and settings, and every caller can read their scientific metadata.
 
@@ -182,7 +183,7 @@ A move or transfer revokes nothing other than the one grant it replaces. Explici
 - Owners editing their own records is a consequence of the maximum in the formula, not a special case. An ownership shortcut would diverge from it.
 - A record that exists but that the caller cannot read returns 403 on direct reads of datasets and samples. Lists, searches, links and graphs omit it without an error, and a few nested lookups (thumbnails, linking by MFID) return 404 "not found or access denied".
 - The project's grant on its records is `admin`, so project admins can share project data outside the project and delete files.
-- Requesting deletion of a dataset or sample requires only `contributor`; approving it requires `admin`; direct deletion requires `owner`.
+- Requesting deletion of a dataset or sample requires only `contributor` and approving it requires `admin`; for a project or instrument these are `admin` and `owner`. Direct deletion requires `owner`.
 - A role listed on a grant is a ceiling. To determine a user's access, combine it with the user's role in that group, or query `GET /users/{user_ref}/datasets/{dataset_mfid}`.
 - Any listing of a caller's own groups must skip the injected `public` membership.
 - A caller's platform role and group memberships are read on every request, so membership and role changes, including a creator becoming owner of a new project or instrument, take effect on the next request. An API key and its account are read with them, so a request authenticated after a revocation or account disablement commits, or after the key expires, is refused on every worker; requests already running finish.

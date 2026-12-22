@@ -774,7 +774,7 @@ def test_deletion_request_openapi_publishes_scope_and_capabilities():
     assert "project_mfid" in request_schema["properties"]
     assert "requester" in request_schema["required"]
     assert "reviewer" in request_schema["required"]
-    assert status_schema["enum"] == ["pending", "approved", "rejected"]
+    assert status_schema["enum"] == ["pending", "approved", "rejected", "withdrawn"]
     assert decision_schema["enum"] == ["approved", "rejected"]
     assert sort_schema["enum"] == [
         "request_time",

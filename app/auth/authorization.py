@@ -8,6 +8,7 @@ from sqlalchemy.sql import and_
 from sqlmodel import select
 
 from app.auth.authentication import load_principal
+from app.auth.catalog import DELETION_RULES
 from app.auth.permissions import (
     PUBLIC_GROUP_NAME, SESSION, THRESHOLDS, AccessGroupType, Permission, PlatformPermission, PlatformRole,
     Principal, Role, access_role, can_grant, has_global_permission, has_permission, has_project_permission)
@@ -107,6 +108,23 @@ def permission_filter(principal: Principal, resource_model, permission: Permissi
         .select_from(ResourceACL)
         .correlate(resource_model)
     )
+
+
+def deletion_review_filter(principal: Principal):
+    """SQL filter for the deletion requests the caller may approve or reject: may_review_deletion for a list."""
+    from sqlalchemy import or_
+    from sqlalchemy.orm import aliased
+    from app.tables import DeletionRequest, Resource
+
+    record = aliased(Resource)
+    return or_(*(
+        and_(
+            permission_filter(principal, DeletionRequest, permission, DeletionRequest.resource_id),
+            DeletionRequest.resource_id.in_(select(record.mfid).where(
+                record.resource_type.in_([kind for kind, rule in DELETION_RULES.items() if rule.review is permission]))),
+        )
+        for permission in {rule.review: None for rule in DELETION_RULES.values()}
+    ))
 
 
 def owner_affiliation_filter(principal: Principal, resource_model):

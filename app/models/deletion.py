@@ -31,6 +31,7 @@ class DeletionRequestStatus(str, Enum):
     PENDING = "pending"
     APPROVED = "approved"
     REJECTED = "rejected"
+    WITHDRAWN = "withdrawn"
 
 
 class DeletionReviewDecision(str, Enum):
@@ -91,6 +92,7 @@ class DeletionRequestCapabilities(SQLModel):
     can_review: bool = Field(
         description="Whether the caller may approve or reject this pending request.",
     )
+    can_withdraw: bool = Field(description="Whether the caller may withdraw this pending request.")
 
 
 class DeletionRequestRead(SQLModel):

@@ -47,3 +47,31 @@ def test_only_the_requester_and_reviewers_see_who_asked_and_why(act, films_datas
     request = act(caller).get(f"/datasets/{films_dataset}").json()["deletion_request"]
     assert request["status"] == "pending"
     assert (request["requester_id"], request["reason"]) == ((CONTRIBUTOR, "duplicate") if sees_who_and_why else (None, None))
+
+
+def test_only_the_owner_reviews_a_project_deletion(act, team_projects):  # noqa: F811
+    _, mfid = team_projects["bulk"]
+    assert act(OWNER).post(f"/projects/bulk/users/{BOB}", params={"role": "admin"}).status_code == 200
+    request_id = act(BOB).post(f"/resources/{mfid}/delete").json()["id"]
+    for caller, may_review in ((BOB, False), (OWNER, True)):
+        reviewable = act(caller).get("/deletion_requests", params={"scope": "reviewable"}).json()["items"]
+        assert [r["id"] for r in reviewable] == ([request_id] if may_review else [])
+        assert act(caller).get(f"/deletion_requests/{request_id}").json()["capabilities"]["can_review"] is may_review
+    assert act(BOB).patch(f"/deletion_requests/{request_id}", params={"status": "approved"}).status_code == 403
+    assert act(OWNER).patch(f"/deletion_requests/{request_id}", params={"status": "approved"}).status_code == 200
+
+
+def test_the_requester_withdraws_a_pending_request(act, films_dataset):  # noqa: F811
+    request = act(CONTRIBUTOR).post(f"/resources/{films_dataset}/delete").json()
+    assert request["capabilities"]["can_withdraw"] is True
+    url = f"/deletion_requests/{request['id']}"
+    refused = act(OWNER).post(f"{url}/withdraw")
+    assert (refused.status_code, refused.json()["detail"]["code"]) == (403, "withdraw_not_allowed")
+
+    withdrawn = act(CONTRIBUTOR).post(f"{url}/withdraw")
+    assert withdrawn.status_code == 200, withdrawn.text
+    assert (withdrawn.json()["status"], withdrawn.json()["capabilities"]) == ("withdrawn", {"can_review": False, "can_withdraw": False})
+    assert films_dataset in [d["unique_id"] for d in act(OWNER).get("/datasets").json()["items"]]
+    assert act(CONTRIBUTOR).post(f"{url}/withdraw").json()["detail"]["code"] == "deletion_request_closed"
+    assert act(OWNER).patch(url, params={"status": "approved"}).status_code == 409
+    assert act(CONTRIBUTOR).post(f"/resources/{films_dataset}/delete").status_code == 200

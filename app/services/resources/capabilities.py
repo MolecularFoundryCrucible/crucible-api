@@ -6,23 +6,23 @@ from sqlmodel import Session
 
 from app.models.resource import ResourceCapabilities
 from app.auth.authorization import fetch_acl_rows
+from app.auth.catalog import DELETION_RULES
 from app.auth.permissions import Permission, Principal, Role, access_role, can_grant, has_permission, may_view_access
 
 
 @dataclass(frozen=True)
 class CapabilityPolicy:
     status_permission: Optional[Permission]
-    request_deletion_with: Permission
     holds_files: bool = False
     has_assigned_records: bool = False
     grant_roles: tuple = (Role.ADMIN, Role.EDITOR, Role.CONTRIBUTOR, Role.VIEWER)
 
 
 POLICIES = {
-    "dataset": CapabilityPolicy(None, Permission.CREATE, holds_files=True),
-    "sample": CapabilityPolicy(None, Permission.CREATE),
-    "project": CapabilityPolicy(Permission.EDIT, Permission.DELETE, has_assigned_records=True),
-    "instrument": CapabilityPolicy(Permission.EDIT, Permission.DELETE, has_assigned_records=True,
+    "dataset": CapabilityPolicy(None, holds_files=True),
+    "sample": CapabilityPolicy(None),
+    "project": CapabilityPolicy(Permission.EDIT, has_assigned_records=True),
+    "instrument": CapabilityPolicy(Permission.EDIT, has_assigned_records=True,
                                    grant_roles=(Role.ADMIN, Role.EDITOR, Role.VIEWER)),
 }
 
@@ -41,7 +41,7 @@ def record_capabilities(session: Session, principal: Principal, resource_type: s
 
     actor = access_role(principal, acl_rows)
     max_grant_role = next((role.db_value for role in policy.grant_roles if can_grant(actor, role)), None)
-    may_delete, may_request_deletion = may(Permission.HARD_DELETE), may(policy.request_deletion_with)
+    may_delete, may_request_deletion = may(Permission.HARD_DELETE), may(DELETION_RULES[resource_type].request)
     if may_request_deletion and policy.has_assigned_records and has_deletion_blockers(session, resource_type, mfid):
         may_delete = may_request_deletion = False
     may_delete_files = policy.holds_files and may(Permission.DELETE)

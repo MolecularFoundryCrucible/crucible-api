@@ -31,7 +31,7 @@ from app.services.instrument_members import load_members as load_instrument_memb
 from app.services.resources.access import may_view_members, record_role
 from app.services.resources.instruments import dataset_instrument_fields, resolve_instrument_mfids_to_references
 from app.services.resources.links import fetch_readable_links, fetch_readable_sample_datasets
-from app.auth.permissions import Permission, Principal, Role, effective_role
+from app.auth.permissions import Permission, Principal, Role, effective_role, has_global_permission
 from app.services.resources.projects import project_fields, resolve_project_mfids_to_references
 from app.services.users import owner_fields, owners_of
 from app.services.resources.access import is_public
@@ -282,7 +282,7 @@ def load_project_detail(
         raise HTTPException(status_code=404, detail="Project not found")
 
     resource = _resource(session, resource_id, resource)
-    is_member = principal.is_platform_admin or principal.role_in(project.unique_id) is not None
+    is_member = has_global_permission(principal, Permission.MANAGE_ACL) or principal.role_in(project.unique_id) is not None
     lead = session.get(User, project.lead_user_id) if project.lead_user_id is not None else None
     deletion_request = get_active_deletion_request(session, resource_id)
     return ProjectWithLead(

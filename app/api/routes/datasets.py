@@ -69,7 +69,7 @@ from app.services.thumbnails import InvalidThumbnailImage, ThumbnailTooLarge, no
 from app.auth.authentication import authorize_user
 from app.auth.authorization import permission_filter, project_scope_filter, require_permission, resource_affiliation_filter
 from app.auth.permissions import (
-    AccessGroupType, Permission, Principal, Role, has_global_permission)
+    AccessGroupType, Permission, PlatformPermission, Principal, Role, has_global_permission)
 from app.services.resources.projects import (
     project_not_found,
     project_standing_by_mfid,
@@ -161,17 +161,16 @@ def create_dataset(auth_res: Annotated[Principal, Depends(authorize_user)],
         if project is None and (requested_project_id is not None or requested_project_mfid is not None):
             raise project_not_found(requested_project_id, requested_project_mfid)
 
-        if not has_global_permission(auth_res, Permission.CREATE):
-            if not auth_res.is_user(owner_user):
+        if not auth_res.is_user(owner_user) and not auth_res.may(PlatformPermission.CREATE_RECORD_FOR_OTHERS):
+            raise HTTPException(
+                status_code=403,
+                detail="Only platform contributors and administrators may create a dataset on behalf of another user")
+        if project is not None and not has_global_permission(auth_res, Permission.CREATE):
+            standing = project_standing_by_mfid(auth_res.internal_user_id, project.unique_id, session)
+            if standing is None or standing < Role.CONTRIBUTOR:
                 raise HTTPException(
                     status_code=403,
-                    detail="Only platform contributors and administrators may create a dataset on behalf of another user")
-            if project is not None:
-                standing = project_standing_by_mfid(auth_res.internal_user_id, project.unique_id, session)
-                if standing is None or standing < Role.CONTRIBUTOR:
-                    raise HTTPException(
-                        status_code=403,
-                        detail=f"Caller '{user_unique_id}' must be contributor or above in project '{project.project_id}' to create there")
+                    detail=f"Caller '{user_unique_id}' must be contributor or above in project '{project.project_id}' to create there")
 
         if project is not None:
             assert_parent_accepts_assignment(session, project.unique_id)

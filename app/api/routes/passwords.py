@@ -21,9 +21,9 @@ from app.api.errors import feature_disabled_response
 from app.config import FeatureDisabled, get_secret, get_settings
 from app.models.identities import PasswordChange, PasswordLinkRead
 from app.auth.authentication import authorize_user
-from app.auth.authorization import caller_row, require_credential_change, require_human_admin_safeguard, require_platform_admin, require_recent_authentication
+from app.auth.authorization import caller_row, require_credential_change, require_human_admin_safeguard, require_platform_permission, require_recent_authentication
 from app.auth.login_transactions import SignInUnavailable, public_api_url
-from app.auth.permissions import Principal
+from app.auth.permissions import PlatformPermission, Principal
 from app.services.users import resolve_user_by_identifier
 
 router = APIRouter(tags=["users"])
@@ -49,7 +49,7 @@ def issue_password_link(user_ref: UserRef, response: Response, auth_res: Annotat
     """A one-time link for the person to set a password, or choose a new one, shown only here.
     It replaces any earlier link, works once, and lasts CRUCIBLE_AUTH_PASSWORD_LINK_HOURS. Using it
     ends the person's sessions and does not sign them in. Platform administrators only."""
-    require_platform_admin(auth_res)
+    require_platform_permission(auth_res, PlatformPermission.UPDATE_USER_SIGN_IN)
     require_recent_authentication(auth_res)
     _passwords_on()
     try:

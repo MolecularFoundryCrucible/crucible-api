@@ -2,8 +2,8 @@
 import pytest
 from fastapi import HTTPException
 
-from app.auth.authorization import require_platform_admin
-from app.auth.permissions import GroupMembership, PlatformRole, Principal, Role
+from app.auth.authorization import require_platform_permission
+from app.auth.permissions import GroupMembership, PlatformPermission, PlatformRole, Principal, Role
 
 
 def principal(*, platform_role=PlatformRole.NONE, groups=(), is_sa=False):
@@ -17,11 +17,11 @@ PROJECT_GROUP = GroupMembership(2, "proj_x", Role.OWNER)
 
 class TestAllows:
     def test_platform_role_admin(self):
-        require_platform_admin(principal(platform_role=PlatformRole.ADMIN))
+        require_platform_permission(principal(platform_role=PlatformRole.ADMIN), PlatformPermission.UPDATE_USER)
 
     def test_service_account_with_platform_role(self):
         """The promoted service accounts must keep working."""
-        require_platform_admin(principal(platform_role=PlatformRole.ADMIN, is_sa=True))
+        require_platform_permission(principal(platform_role=PlatformRole.ADMIN, is_sa=True), PlatformPermission.UPDATE_USER)
 
 
 class TestDenies:
@@ -34,7 +34,7 @@ class TestDenies:
     ])
     def test_rejects(self, p, why):
         with pytest.raises(HTTPException) as exc:
-            require_platform_admin(p)
+            require_platform_permission(p, PlatformPermission.UPDATE_USER)
         assert exc.value.status_code == 403, why
 
     def test_owner_of_everything_is_still_not_a_platform_admin(self):
@@ -42,20 +42,33 @@ class TestDenies:
         p = principal(groups=[GroupMembership(3, "proj_y", Role.OWNER),
                               GroupMembership(4, "proj_z", Role.OWNER)])
         with pytest.raises(HTTPException):
-            require_platform_admin(p)
+            require_platform_permission(p, PlatformPermission.UPDATE_USER)
 
     def test_service_account_admin_group_does_not_bypass_contributor_ceiling(self):
         with pytest.raises(HTTPException):
-            require_platform_admin(principal(groups=[ADMIN_GROUP], is_sa=True))
+            require_platform_permission(principal(groups=[ADMIN_GROUP], is_sa=True), PlatformPermission.UPDATE_USER)
 
     @pytest.mark.parametrize("name", ["admins", "Admin", "ADMIN", "admin2", "read_only"])
     def test_group_named_like_admin_does_not_count(self, name):
         """Exact match only."""
         with pytest.raises(HTTPException):
-            require_platform_admin(principal(groups=[GroupMembership(9, name, Role.OWNER)]))
+            require_platform_permission(principal(groups=[GroupMembership(9, name, Role.OWNER)]), PlatformPermission.UPDATE_USER)
 
 
 def test_returns_none_rather_than_a_truthy_value():
-    """It is a guard, not a predicate — `if require_platform_admin(p):` would
+    """It is a guard, not a predicate — `if require_platform_permission(...):` would
     silently never fire."""
-    assert require_platform_admin(principal(platform_role=PlatformRole.ADMIN)) is None
+    assert require_platform_permission(principal(platform_role=PlatformRole.ADMIN), PlatformPermission.UPDATE_USER) is None
+
+
+def test_routes_follow_what_the_catalog_gives_a_role(client, make, act_as, monkeypatch):
+    from app.auth import permissions
+    from app.auth.catalog import PLATFORM_ROLES, PlatformRoleDefinition
+
+    act_as(make.person("sam", platform_role=PlatformRole.SUPPORT))
+    assert client.get("/service_accounts").status_code == 403
+    monkeypatch.setattr(permissions, "PLATFORM_ROLES", {**PLATFORM_ROLES, PlatformRole.SUPPORT: PlatformRoleDefinition(frozenset({PlatformPermission.READ_SERVICE_ACCOUNT}))})
+    assert client.get("/service_accounts").status_code == 200
+    assert client.post("/service_accounts", json={"username": "robot-2"}).status_code == 403
+    assert client.get("/workers").status_code == 403
+    assert client.post("/projects", json={"project_id": "films", "organization": "MF", "owner_ref": "sam"}).status_code == 403

@@ -14,6 +14,7 @@ from app.auth.permissions import (
     PUBLIC_GROUP_NAME,
     GroupMembership,
     Permission,
+    PlatformPermission,
     PlatformRole,
     Principal,
     Role,
@@ -322,10 +323,15 @@ class TestPlatformAdmin:
         sa = principal(platform_role=PlatformRole.ADMIN, is_sa=True)
         assert has_permission(sa, [], permission)
 
-    def test_is_platform_admin_only_true_for_admin(self):
-        assert principal(platform_role=PlatformRole.ADMIN).is_platform_admin
-        assert not principal(platform_role=PlatformRole.SUPPORT).is_platform_admin
-        assert not principal().is_platform_admin
+    def test_other_roles_hold_only_their_own_platform_permissions(self):
+        basic = {PlatformPermission.CREATE_PROJECT, PlatformPermission.CREATE_INSTRUMENT}
+        held = {role: {p for p in PlatformPermission if principal(platform_role=role).may(p)} for role in PlatformRole}
+        assert held == {
+            PlatformRole.NONE: basic,
+            PlatformRole.CONTRIBUTOR: basic | {PlatformPermission.CREATE_RECORD_FOR_OTHERS},
+            PlatformRole.SUPPORT: basic | {PlatformPermission.READ_WORKER},
+            PlatformRole.ADMIN: set(PlatformPermission),
+        }
 
 
 class TestInstrumentServiceAccount:

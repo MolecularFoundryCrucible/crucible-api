@@ -11,9 +11,9 @@ from app.tables import AuthEvent, User
 from app.models.identities import AuthEventRead, SessionRead
 from app.models.pagination import PaginatedResponse
 from app.auth.authentication import authorize_user
-from app.auth.authorization import caller_row, require_human_admin_safeguard, require_platform_admin, require_recent_session
+from app.auth.authorization import caller_row, require_human_admin_safeguard, require_platform_permission, require_recent_session
 from app.utils.cursor_utils import CursorError, cursor_primary_value, filter_fingerprint, new_cursor, validate_cursor
-from app.auth.permissions import Principal
+from app.auth.permissions import PlatformPermission, Principal
 from app.services.users import person_by_reference, resolve_user_by_identifier
 
 router = APIRouter(tags=["account"])
@@ -89,7 +89,7 @@ def end_other_account_sessions(auth_res: Annotated[Principal, Depends(authorize_
 @router.get("/users/{user_ref}/sessions", response_model=PaginatedResponse[SessionRead], responses={403: {"description": "Not a platform administrator"}, 422: {"description": "Invalid cursor"}})
 def list_user_sessions(user_ref: UserRef, auth_res: Annotated[Principal, Depends(authorize_user)], limit: PageLimit = 50, cursor: PageCursor = None):
     """A person's signed-in sessions. Platform administrators only."""
-    require_platform_admin(auth_res)
+    require_platform_permission(auth_res, PlatformPermission.UPDATE_USER_SIGN_IN)
     with Session(get_engine()) as session:
         return _page(session, auth_res, resolve_user_by_identifier(session, user_ref).id, limit, cursor)
 
@@ -97,7 +97,7 @@ def list_user_sessions(user_ref: UserRef, auth_res: Annotated[Principal, Depends
 @router.delete("/users/{user_ref}/sessions/{session_id}", status_code=204, responses={403: {"description": "Not a platform administrator, or `hub_session_required` for another human administrator"}, 404: {"description": "Not one of this person's active sessions"}})
 def end_user_session(user_ref: UserRef, session_id: str, auth_res: Annotated[Principal, Depends(authorize_user)]):
     """End one of a person's sessions (ASVS V7.4.5). Another human administrator's needs a recent sign-in."""
-    require_platform_admin(auth_res)
+    require_platform_permission(auth_res, PlatformPermission.UPDATE_USER_SIGN_IN)
     with Session(get_engine()) as session, session.begin():
         user = resolve_user_by_identifier(session, user_ref)
         if not auth_res.is_user(user):
@@ -110,7 +110,7 @@ def end_user_session(user_ref: UserRef, session_id: str, auth_res: Annotated[Pri
 @router.delete("/users/{user_ref}/sessions", status_code=204, responses={403: {"description": "Not a platform administrator, or `hub_session_required` for another human administrator"}})
 def end_all_user_sessions(user_ref: UserRef, auth_res: Annotated[Principal, Depends(authorize_user)]):
     """End all of a person's sessions (ASVS V7.4.5). Another human administrator's needs a recent sign-in."""
-    require_platform_admin(auth_res)
+    require_platform_permission(auth_res, PlatformPermission.UPDATE_USER_SIGN_IN)
     with Session(get_engine()) as session, session.begin():
         user = resolve_user_by_identifier(session, user_ref)
         if not auth_res.is_user(user):
@@ -155,7 +155,7 @@ def list_account_auth_events(auth_res: Annotated[Principal, Depends(authorize_us
 def list_user_auth_events(user_ref: UserRef, auth_res: Annotated[Principal, Depends(authorize_user)], limit: PageLimit = 50, cursor: PageCursor = None):
     """A person's sign-in history, as GET /account/auth-events shows their own. Platform administrators
     only; waiting accounts included."""
-    require_platform_admin(auth_res)
+    require_platform_permission(auth_res, PlatformPermission.UPDATE_USER_SIGN_IN)
     with Session(get_engine()) as session:
         user = person_by_reference(session, user_ref, include_pending=True) or resolve_user_by_identifier(session, user_ref)
         return _history(session, auth_res, user.id, limit, cursor)

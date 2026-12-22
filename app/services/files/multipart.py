@@ -1,7 +1,6 @@
 import hashlib
 import json
 import logging
-from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -20,7 +19,7 @@ from app.services.files.store_choice import choose_store
 from app.services.files.downloads import multipart_prefix
 from app.auth.authentication import load_principal
 from app.auth.authorization import caller_row, is_caller, require_permission
-from app.auth.permissions import Permission, PlatformRole
+from app.auth.permissions import Permission
 from app.services.resources.pending_deletion import assert_not_pending_deletion, get_active_deletion_request
 from app.services.resources.queries import file_named
 from app.services.resources.rows import touch_resource_modification_time
@@ -56,9 +55,7 @@ def save(session, upload):
 
 def demoted(session, principal):
     current = load_principal(session, principal.internal_user_id)
-    if current.is_platform_admin and not principal.is_platform_admin:
-        current = replace(current, platform_role=PlatformRole.NONE)
-    return current
+    return current if principal.has_elevated_role else current.in_normal_mode()
 
 
 def authorize(session, principal, dsid):

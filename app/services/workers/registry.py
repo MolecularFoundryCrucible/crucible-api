@@ -9,6 +9,7 @@ from sqlalchemy import delete
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
+from app.auth.permissions import PlatformPermission
 from app.config import get_settings
 from app.models.ingestion import INGESTION_CLASS_PATTERN
 from app.models.pipelines import PIPELINE_NAME_PATTERN
@@ -95,10 +96,10 @@ def _running(session: Session, name: str) -> int:
 
 
 def deregister(engine, principal, worker_id: str) -> None:
-    """Remove one worker's registration, if the caller registered it or is a platform administrator; what its
+    """Remove one worker's registration, if the caller registered it or may delete any; what its
     deployment declares stays."""
     query = delete(Worker).where(Worker.worker_id == worker_id)
-    if not principal.is_platform_admin:
+    if not principal.may(PlatformPermission.DELETE_WORKER):
         query = query.where(Worker.registered_by == principal.user_id)
     with Session(engine) as session:
         session.execute(query)

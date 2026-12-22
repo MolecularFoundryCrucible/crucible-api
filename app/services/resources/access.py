@@ -3,7 +3,7 @@ from sqlmodel import Session, select
 
 from app.models.access import AccessGrantRead, EntryCapabilities
 from app.tables import AccessGroup, Dataset, Instrument, Project, Resource, ResourceACL, Sample, User
-from app.auth.permissions import PUBLIC_GROUP_NAME, AccessGroupType, Principal, Role, effective_role
+from app.auth.permissions import PUBLIC_GROUP_NAME, AccessGroupType, Permission, Principal, Role, effective_role, has_global_permission
 
 
 def access_grant_reads(session, grants) -> list[AccessGrantRead]:
@@ -146,7 +146,7 @@ def record_roles(session: Session, principal: Principal, mfids) -> dict[str, str
 def may_view_members(session: Session, principal: Principal, mfid: str) -> bool:
     """Platform administrators and callers holding any role on the resource
     other than through public access."""
-    if principal.is_platform_admin:
+    if has_global_permission(principal, Permission.MANAGE_ACL):
         return True
     from app.auth.authorization import fetch_acl_rows
     return record_role(principal, fetch_acl_rows(session, mfid)) is not None

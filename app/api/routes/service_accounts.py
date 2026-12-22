@@ -18,8 +18,8 @@ from app.models.users import (
 from app.auth.api_keys import DEFAULT_KEY_NAME, create_key, key_status, newest_key, replace_keys
 from app.auth.events import AuthEventType, record_event
 from app.auth.authentication import authorize_user
-from app.auth.authorization import caller_row, require_platform_admin, require_recent_authentication, require_recent_session
-from app.auth.permissions import AccessGroupType, PlatformRole, Principal, Role
+from app.auth.authorization import caller_row, require_platform_permission, require_recent_authentication, require_recent_session
+from app.auth.permissions import AccessGroupType, PlatformPermission, PlatformRole, Principal, Role
 from app.utils.sql_utils import offset_page
 from app.services.users import assert_username_available, resolve_service_account_reference, sql_add_user_to_access_group
 
@@ -48,7 +48,7 @@ def list_service_accounts(
     offset: int = Query(default=0, ge=0),
 ):
     """List service accounts for platform administration."""
-    require_platform_admin(auth_res)
+    require_platform_permission(auth_res, PlatformPermission.READ_SERVICE_ACCOUNT)
     query = select(User).where(User.is_service_account == True)
     if q is not None:
         normalized = " ".join(q.lower().split())
@@ -80,7 +80,7 @@ def get_service_account(
     auth_res: Annotated[Principal, Depends(authorize_user)],
 ):
     """Return administrator-visible service-account details without a secret."""
-    require_platform_admin(auth_res)
+    require_platform_permission(auth_res, PlatformPermission.READ_SERVICE_ACCOUNT)
     with Session(get_engine()) as session:
         user = resolve_service_account_reference(session, service_account_ref)
         return _service_account_admin_detail(session, user)
@@ -94,7 +94,7 @@ def update_service_account_platform_role(
 ):
     """Update a service account's platform role. Making one an administrator needs a browser
     session with a recent sign-in, not an API key. The change is recorded as `role_changed`."""
-    require_platform_admin(auth_res)
+    require_platform_permission(auth_res, PlatformPermission.UPDATE_PLATFORM_ROLE)
     if auth_res.is_service_account:
         raise HTTPException(
             status_code=403,
@@ -126,7 +126,7 @@ def create_service_account(
     unique_id is optional and must be an MFID; if omitted the server generates one.
     Admin only.
     '''
-    require_platform_admin(auth_res)
+    require_platform_permission(auth_res, PlatformPermission.CREATE_SERVICE_ACCOUNT)
     require_recent_authentication(auth_res)
 
     with Session(get_engine()) as session:
@@ -189,7 +189,7 @@ def rotate_service_account_key(
     The new key is only returned once — store it securely.
     Admin only.
     '''
-    require_platform_admin(auth_res)
+    require_platform_permission(auth_res, PlatformPermission.ROTATE_SERVICE_ACCOUNT_KEY)
     require_recent_authentication(auth_res)
 
     with Session(get_engine()) as session:

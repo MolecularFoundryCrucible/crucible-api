@@ -2,7 +2,7 @@
 
 Every dataset, sample, project and instrument is a record with an MFID. A record carries a list of grants, each stating that an access group holds a role on that record. Users and service accounts are members of access groups, with a role in each group. A caller's access to a record derives only from the caller's groups: for each group that holds a grant, the caller receives the lower of the caller's role in the group and the group's role on the record, and the highest result across all groups is the effective role. There are no deny rules, so adding a grant never reduces any caller's access.
 
-The pure model is in `app/auth/permissions.py` (`Role`, `Permission`, `Principal`, `effective_role`, `can_grant`). Resolving the caller is in `app/auth/authentication.py` (`authorize_user`, `load_principal`); the database layer of the checks is in `app/auth/authorization.py` (`require_permission`, `require_grant`, `permission_filter`).
+Every role and what it allows is declared in `app/auth/catalog.py`. The pure model is in `app/auth/permissions.py` (`Principal`, `effective_role`, `can_grant`). Resolving the caller is in `app/auth/authentication.py` (`authorize_user`, `load_principal`); the database layer of the checks is in `app/auth/authorization.py` (`require_permission`, `require_grant`, `permission_filter`).
 
 ## Roles
 
@@ -101,9 +101,21 @@ A project has two identifiers. The MFID (`unique_id`) is immutable and is used f
 - A service account without platform role `admin` is capped at `contributor` on every record, regardless of its grants or group roles. It cannot edit, delete, manage grants, transfer ownership, or hold a project role above `contributor`. Like any account, it can register an instrument.
 - Granting a service account administrator rights (`PATCH /service_accounts/{service_account_ref}`) requires a human administrator in a recently authenticated browser session, never an API key. The change is recorded in the sign-in history as `role_changed`.
 
+## Platform roles
+
+`User.platform_role` is a property of the account, not a group, and is never written as grants. `PLATFORM_ROLES` in `app/auth/catalog.py` gives what each role allows:
+
+| Platform role | Role on every record | Also allows |
+|---|---|---|
+| `none` | none | Create projects and register instruments |
+| `contributor` | `contributor` | The same, and create datasets and samples owned by someone else |
+| `support` | none | The same as `none`, and see workers and their deployments |
+| `admin` | `owner` | Everything, in elevated mode |
+
+Routes ask for a `PlatformPermission` with `require_platform_permission` or `Principal.may` and never test a role's name, so changing what a role allows is one edit in the catalog. A role on every record is not membership: it does not count toward the `role` field, member lists or affiliation filters.
+
 ## Platform administrators and elevated mode
 
-- `User.platform_role` is `none`, `contributor`, `support` or `admin`. It is a property of the user, not a group, and is never written as grants. `admin` passes every check; `contributor` passes `read` and `create` checks everywhere; `support` is reserved and grants nothing.
 - The `Crucible-Privilege-Mode` header determines whether an administrator's bypass applies to a request. With `normal` the administrator is treated as an ordinary caller with only their own groups. `elevated` is accepted only from a human administrator; any other caller receives 403.
 - Without the header, an administrator's API key acts elevated and a browser session acts normal.
 - Details, response headers and audit logging are described in [explicit privilege mode](explicit_privilege_mode.md).

@@ -29,11 +29,11 @@ from app.services.instrument_members import (
 from app.services.resources.access import may_view_members, record_roles
 from app.services.resources.details import ResourceDetailOptions, load_instrument_detail
 from app.auth.authentication import authorize_user
-from app.auth.authorization import fetch_acl_rows, require_grant, require_permission
+from app.auth.authorization import fetch_acl_rows, require_grant, require_permission, require_platform_permission
 from app.services.resources.pagination import (
     ResourcePaginationSpec, execute_resource_page, person_sort, prepare_resource_pagination)
 from app.services.resources.instruments import assert_instrument_id_available, get_instrument_or_404
-from app.auth.permissions import AccessGroupType, GroupMembership, Permission, Principal, Role, has_permission
+from app.auth.permissions import AccessGroupType, GroupMembership, Permission, PlatformPermission, Principal, Role, has_permission
 from app.utils.search_utils import NAME_SEARCHES, name_search
 from app.services.resources.rows import record_resource, touch_resource_modification_time
 from app.utils.sql_utils import add_or_update
@@ -307,6 +307,7 @@ def create_instrument(auth_res: Annotated[Principal, Depends(authorize_user)], i
     '''
     Register a new instrument in the database.
     '''
+    require_platform_permission(auth_res, PlatformPermission.CREATE_INSTRUMENT)
     user_unique_id = auth_res.user_id
     with Session(get_engine()) as session:
         assert_instrument_id_available(session, instrument.instrument_id)
@@ -320,7 +321,7 @@ def create_instrument(auth_res: Annotated[Principal, Depends(authorize_user)], i
         )
         if (
             owner_user.unique_id != user_unique_id
-            and not auth_res.is_platform_admin
+            and not auth_res.may(PlatformPermission.CREATE_INSTRUMENT_FOR_OTHERS)
         ):
             raise HTTPException(
                 status_code=403,

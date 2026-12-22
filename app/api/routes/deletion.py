@@ -39,8 +39,8 @@ from app.models.query_params import SortDirection
 from app.models.users import UserPublicRead
 from app.models.response_schemas import DetailResponse
 from app.auth.authentication import authorize_user
-from app.auth.authorization import caller_row, is_caller, fetch_acl_rows, permission_filter, require_permission, require_platform_admin
-from app.auth.permissions import Permission, Principal, has_permission
+from app.auth.authorization import caller_row, is_caller, fetch_acl_rows, permission_filter, require_permission, require_platform_permission
+from app.auth.permissions import Permission, PlatformPermission, Principal, has_global_permission, has_permission
 from app.utils.cursor_utils import (
     CursorError,
     cursor_primary_value,
@@ -297,7 +297,7 @@ def list_deletion_requests(
             "scope": scope.value,
             "status": status.value if status is not None else None,
             "project_mfid": project_mfid,
-            "platform_admin": auth_res.is_platform_admin,
+            "platform_admin": has_global_permission(auth_res, Permission.DELETE),
         })
         decoded_cursor = None
         decoded_position = None
@@ -382,7 +382,7 @@ def list_deletion_requests(
         elif scope is DeletionRequestScope.REVIEWABLE:
             count_query = count_query.where(can_review)
             data_query = data_query.where(can_review)
-        elif not auth_res.is_platform_admin:
+        elif not has_global_permission(auth_res, Permission.DELETE):
             visible = (
                 is_caller(DeletionRequest.requester_user_id, auth_res)
                 | review_authority
@@ -879,7 +879,7 @@ def list_deletion_audit(
     if auth_res.is_service_account:
         raise HTTPException(status_code=403, detail="Deletion audit is available only to human users")
     if scope is DeletionAuditScope.ALL:
-        require_platform_admin(auth_res)
+        require_platform_permission(auth_res, PlatformPermission.READ_DELETION_AUDIT)
     elif requester_id is not None and requester_id != auth_res.user_id:
         raise HTTPException(status_code=403, detail="Access denied")
     with Session(get_engine()) as session:
@@ -896,7 +896,7 @@ def list_deletion_audit(
             "project_mfid": project_mfid,
             "requester_id": effective_requester_id,
             "reviewer_id": reviewer_id,
-            "platform_admin": auth_res.is_platform_admin,
+            "platform_admin": auth_res.may(PlatformPermission.READ_DELETION_AUDIT),
         })
         cursor_deleted_at = None
         cursor_audit_id = None
@@ -1030,5 +1030,5 @@ def get_deletion_audit(
         if row is None:
             raise HTTPException(status_code=404, detail="Audit log entry not found.")
         if not auth_res.has_user_id(row[0].requester_user_id):
-            require_platform_admin(auth_res)
+            require_platform_permission(auth_res, PlatformPermission.READ_DELETION_AUDIT)
         return _audit_to_read(*row)

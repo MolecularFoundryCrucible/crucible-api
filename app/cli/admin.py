@@ -209,8 +209,8 @@ def _run_create(args: argparse.Namespace) -> int:
 
 def _set_role(user_ref: str, role: str) -> tuple[str, str]:
     from app.api.dependencies import get_engine
+    from app.auth.authorization import is_last_active_admin, is_platform_admin
     from app.auth.events import AuthEventType, record_event
-    from app.tables import User
     from app.services.users import person_by_reference
 
     with Session(get_engine()) as session:
@@ -222,12 +222,8 @@ def _set_role(user_ref: str, role: str) -> tuple[str, str]:
         previous = user.platform_role
         if previous == role:
             return user.username or user.unique_id, previous
-        if previous == PlatformRole.ADMIN.value:
-            active_admins = session.exec(
-                select(User.id).where(User.platform_role == PlatformRole.ADMIN.value, User.is_service_account == False, User.disabled_at == None).order_by(User.id).with_for_update()  # noqa: E711, E712
-            ).all()
-            if not [admin_id for admin_id in active_admins if admin_id != user.id]:
-                raise Refused("Cannot demote the last active human platform administrator; nothing changed")
+        if is_platform_admin(user) and is_last_active_admin(session, user):
+            raise Refused("Cannot demote the last active human platform administrator; nothing changed")
         user.platform_role = role
         session.add(user)
         record_event(session, AuthEventType.ROLE_CHANGED, user=user)

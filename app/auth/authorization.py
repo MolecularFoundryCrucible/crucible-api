@@ -9,7 +9,7 @@ from sqlmodel import select
 
 from app.auth.authentication import load_principal
 from app.auth.permissions import (
-    PUBLIC_GROUP_NAME, SESSION, THRESHOLDS, AccessGroupType, Permission, PlatformRole,
+    PUBLIC_GROUP_NAME, SESSION, THRESHOLDS, AccessGroupType, Permission, PlatformPermission, PlatformRole,
     Principal, Role, can_grant, effective_role, has_global_permission, has_permission)
 from app.models.resource import ResourceCapabilities
 from app.tables import User
@@ -46,7 +46,7 @@ def resource_capabilities(session, principal: Principal, mfid: str, *,
     actor_role = effective_role(principal, acl_rows)
 
     max_grant_role = None
-    if principal.is_platform_admin:
+    if has_global_permission(principal, Permission.MANAGE_ACL):
         max_grant_role = grant_roles[0].db_value
     elif not principal.is_service_account:
         for target in grant_roles:
@@ -82,7 +82,7 @@ def resource_capabilities(session, principal: Principal, mfid: str, *,
         can_edit=_has_resource_permission(
             principal, acl_rows, Permission.EDIT),
         can_manage_access=max_grant_role is not None,
-        can_view_access=principal.is_platform_admin or record_role(principal, acl_rows) is not None,
+        can_view_access=has_global_permission(principal, Permission.MANAGE_ACL) or record_role(principal, acl_rows) is not None,
         can_change_status=(
             status_permission is not None
             and _has_resource_permission(
@@ -111,7 +111,7 @@ def require_permission(session, principal: Principal, mfid: str,
         acl_rows = fetch_acl_rows(session, mfid)
     if not _has_resource_permission(principal, acl_rows, permission):
         raise HTTPException(status_code=403, detail="Access denied")
-    if principal.is_platform_admin:
+    if has_global_permission(principal, Permission.TRANSFER):
         return None
     return effective_role(principal, acl_rows)
 
@@ -126,7 +126,7 @@ def entry_capabilities(principal: Principal, actor: Optional[Role], current: Opt
 
     if fixed or current is Role.OWNER:
         return {"can_remove": False, "can_change_role": False, "assignable_roles": []}
-    if principal.is_platform_admin:
+    if has_global_permission(principal, Permission.MANAGE_ACL):
         assignable = list(roles)
         may_remove = True
     elif principal.is_service_account:
@@ -151,7 +151,7 @@ def require_grant(session, principal: Principal, mfid: str, target: Role,
     that authority.
     """
 
-    if principal.is_platform_admin:
+    if has_global_permission(principal, Permission.MANAGE_ACL):
         return
     if principal.is_service_account:
         raise HTTPException(status_code=403, detail="Access denied")
@@ -366,9 +366,9 @@ def project_scope_filter(session, caller: Principal, resource_model,
     return project_access
 
 
-def require_platform_admin(principal: Principal) -> None:
-    """Raise 403 unless the caller has platform-wide administrator authority."""
-    if principal.is_platform_admin:
+def require_platform_permission(principal: Principal, permission: PlatformPermission) -> None:
+    """Raise 403 unless the caller's platform role allows `permission`."""
+    if principal.may(permission):
         return
     raise HTTPException(status_code=403, detail="Not authorized")
 
@@ -392,12 +392,29 @@ def require_recent_authentication(principal: Principal) -> None:
     )
 
 
+def is_platform_admin(user) -> bool:
+    """Whether `user`, a User row, holds the administrator role, in whatever mode they act."""
+    return user.platform_role == PlatformRole.ADMIN.value
+
+
+def is_last_active_admin(session, user) -> bool:
+    """Whether no active human administrator other than `user` remains. Locks every one of their rows,
+    so two administrators removing each other cannot both succeed."""
+    active_admins = session.exec(
+        select(User.id)
+        .where(User.platform_role == PlatformRole.ADMIN.value, User.is_service_account == False, User.disabled_at == None)  # noqa: E711, E712
+        .order_by(User.id)
+        .with_for_update()
+    ).all()
+    return not any(admin_id != user.id for admin_id in active_admins)
+
+
 def require_human_admin_safeguard(principal: Principal, target, *, makes_admin: bool = False) -> None:
     """Changes to a human administrator, or that make someone one, need a person at a browser: an
     API key is refused, even the administrator's own, and a session needs a recent sign-in."""
     if target is None or target.is_service_account:
         return
-    if target.platform_role != PlatformRole.ADMIN.value and not makes_admin:
+    if not is_platform_admin(target) and not makes_admin:
         return
     require_recent_session(principal, "Changing a human administrator needs a browser sign-in, not an API key")
 
@@ -416,16 +433,16 @@ def require_credential_change(principal: Principal, *, target) -> None:
     if principal.is_user(target):
         require_recent_session(principal, "Changing how you sign in needs a browser session with a recent sign-in, not an API key")
         return
-    require_platform_admin(principal)
+    require_platform_permission(principal, PlatformPermission.UPDATE_USER_SIGN_IN)
     require_recent_authentication(principal)
     require_human_admin_safeguard(principal, target)
 
 
-def require_self_or_platform_admin(principal: Principal, user) -> None:
-    """Raise 403 unless the caller is `user`, a User row or None, or a platform admin."""
+def require_self_or_permission(principal: Principal, user, permission: PlatformPermission) -> None:
+    """Raise 403 unless the caller is `user`, a User row or None, or their platform role allows `permission`."""
     if principal.is_user(user):
         return
-    require_platform_admin(principal)
+    require_platform_permission(principal, permission)
 
 
 def caller_row(session, principal: Principal, *, for_update: bool = False):
@@ -471,7 +488,7 @@ def resolve_access_principal(
         allow_global_contributor
         and has_global_permission(caller, Permission.READ)
     ):
-        require_self_or_platform_admin(caller, user)
+        require_self_or_permission(caller, user, PlatformPermission.READ_USER)
     if caller.is_user(user):
         return caller
     return load_principal(session, user.id)

@@ -2,44 +2,19 @@
 
 Everything here is a plain value or a function over plain values, which is what
 makes the combinatorial matrix in tests/access/test_permissions.py cheap to run
-exhaustively. The fetch-and-raise layer lives in app.auth.authorization.
+exhaustively. What each role allows is declared in app.auth.catalog, and the
+fetch-and-raise layer lives in app.auth.authorization.
 
 Design reference: docs/permissions.md
 """
 from dataclasses import dataclass, replace
 from datetime import datetime
-from enum import Enum, IntEnum
-from types import MappingProxyType
-from typing import Iterable, Mapping, Optional
+from enum import Enum
+from typing import Iterable, Optional
+
+from app.auth.catalog import PLATFORM_ROLES, THRESHOLDS, Permission, PlatformPermission, PlatformRole, PlatformRoleDefinition, Role
 
 PUBLIC_GROUP_NAME = "public"
-
-
-class Role(IntEnum):
-    """Mirrors the Postgres `resource_role` enum. Ascending order is load-bearing:
-    comparisons and min() are the model."""
-    VIEWER = 1
-    CONTRIBUTOR = 2
-    EDITOR = 3
-    ADMIN = 4
-    OWNER = 5
-
-    @property
-    def db_value(self) -> str:
-        return self.name.lower()
-
-    @classmethod
-    def from_db(cls, value) -> "Role":
-        if isinstance(value, cls):
-            return value
-        return cls[str(value).upper()]
-
-
-class PlatformRole(str, Enum):
-    NONE = "none"
-    CONTRIBUTOR = "contributor"
-    SUPPORT = "support"
-    ADMIN = "admin"
 
 
 class PrivilegeMode(str, Enum):
@@ -60,31 +35,6 @@ class AccessGroupType(str, Enum):
     INSTRUMENT_MEMBER = "instrument_member"
     CUSTOM = "custom"
     SYSTEM = "system"
-
-
-class Permission(str, Enum):
-    READ = "read"
-    CREATE = "create"
-    EDIT = "edit"
-    DELETE = "delete"
-    HARD_DELETE = "hard_delete"
-    MANAGE_ACL = "manage_acl"
-    TRANSFER = "transfer"
-
-
-_THRESHOLDS: dict[Permission, Role] = {
-    Permission.READ: Role.VIEWER,
-    Permission.CREATE: Role.CONTRIBUTOR,
-    Permission.EDIT: Role.EDITOR,
-    Permission.DELETE: Role.ADMIN,
-    Permission.HARD_DELETE: Role.OWNER,
-    Permission.MANAGE_ACL: Role.ADMIN,
-    Permission.TRANSFER: Role.OWNER,
-}
-
-# Read-only view: a mutable module-level dict of security thresholds is one
-# stray assignment away from silently lowering every check in the process.
-THRESHOLDS: Mapping[Permission, Role] = MappingProxyType(_THRESHOLDS)
 
 
 @dataclass(frozen=True)
@@ -127,8 +77,28 @@ class Principal:
         return self.internal_user_id is not None and user_id == self.internal_user_id
 
     @property
-    def is_platform_admin(self) -> bool:
-        return self.platform_role is PlatformRole.ADMIN
+    def _platform(self) -> PlatformRoleDefinition:
+        return PLATFORM_ROLES[self.platform_role]
+
+    def may(self, permission: PlatformPermission) -> bool:
+        return permission in self._platform.permissions
+
+    @property
+    def record_role_everywhere(self) -> Optional[Role]:
+        """The role the caller's platform role gives on every record."""
+        return self._platform.record_role
+
+    @property
+    def has_elevated_role(self) -> bool:
+        """Whether a role that applies only in elevated mode is in effect."""
+        return self._platform.needs_elevation
+
+    @property
+    def can_elevate(self) -> bool:
+        return self.has_elevated_role and not self.is_service_account
+
+    def in_normal_mode(self) -> "Principal":
+        return replace(self, platform_role=PlatformRole.NONE) if self.has_elevated_role else self
 
     def role_in(self, group_name: str) -> Optional[Role]:
         for m in self.groups:
@@ -159,19 +129,18 @@ class AuthorizationContext:
 
     @property
     def can_elevate(self) -> bool:
-        return self.actor.is_platform_admin and not self.actor.is_service_account
+        return self.actor.can_elevate
 
 
 def resolve_authorization_context(
     actor: Principal,
     requested_mode: Optional[PrivilegeMode],
 ) -> AuthorizationContext:
-    can_elevate = actor.is_platform_admin and not actor.is_service_account
-    if requested_mode is PrivilegeMode.ELEVATED and not can_elevate:
+    if requested_mode is PrivilegeMode.ELEVATED and not actor.can_elevate:
         raise PermissionError("Caller is not eligible for elevated mode")
 
     if requested_mode is None:
-        if actor.is_platform_admin and actor.credential != SESSION:
+        if actor.has_elevated_role and actor.credential != SESSION:
             return AuthorizationContext(
                 actor=actor,
                 principal=actor,
@@ -180,28 +149,15 @@ def resolve_authorization_context(
             )
         return AuthorizationContext(
             actor=actor,
-            principal=replace(actor, platform_role=PlatformRole.NONE) if actor.is_platform_admin else actor,
+            principal=actor.in_normal_mode(),
             privilege_mode=PrivilegeMode.NORMAL,
             mode_source=PrivilegeModeSource.DEFAULT,
         )
 
-    if requested_mode is PrivilegeMode.NORMAL:
-        principal = (
-            replace(actor, platform_role=PlatformRole.NONE)
-            if actor.is_platform_admin
-            else actor
-        )
-        return AuthorizationContext(
-            actor=actor,
-            principal=principal,
-            privilege_mode=PrivilegeMode.NORMAL,
-            mode_source=PrivilegeModeSource.EXPLICIT,
-        )
-
     return AuthorizationContext(
         actor=actor,
-        principal=actor,
-        privilege_mode=PrivilegeMode.ELEVATED,
+        principal=actor.in_normal_mode() if requested_mode is PrivilegeMode.NORMAL else actor,
+        privilege_mode=requested_mode,
         mode_source=PrivilegeModeSource.EXPLICIT,
     )
 
@@ -217,7 +173,7 @@ def effective_role(
 
     MIN keeps sharing safe (everyone is `owner` of their own ORCID group, so a
     viewer share must cap). MAX makes ownership survive leaving a project.
-    Platform admin is deliberately not considered here — bypass is never an
+    A platform role is deliberately not considered here — bypass is never an
     effective role.
     """
     grants: dict[int, Role] = {}
@@ -263,12 +219,9 @@ def has_permission(
 
 
 def has_global_permission(principal: Principal, permission: Permission) -> bool:
-    if principal.is_platform_admin:
-        return True
-    return (
-        principal.platform_role is PlatformRole.CONTRIBUTOR
-        and THRESHOLDS[permission] <= Role.CONTRIBUTOR
-    )
+    """Whether the caller's platform role allows `permission` on every record."""
+    everywhere = principal.record_role_everywhere
+    return everywhere is not None and everywhere >= THRESHOLDS[permission]
 
 
 def can_grant(

@@ -33,7 +33,7 @@ from app.services.resources.links import fetch_readable_links, fetch_readable_sa
 from app.auth.permissions import Permission, Principal, Role, access_role, has_permission, may_read_deletion_request, may_view_members, record_role
 from app.services.resources.projects import project_fields, resolve_project_mfids_to_references
 from app.services.users import owner_fields, owners_of
-from app.services.resources.access import public_fields, public_sources_of
+from app.services.resources.access import is_public
 from app.services.resources.pending_deletion import get_active_deletion_request
 
 
@@ -148,7 +148,7 @@ def load_dataset_detail(
         **dataset_instrument_fields(dataset, instrument_reference),
         "project_id": project_reference.project_id if project_reference else None,
         "project": project_reference,
-        **public_fields(public_sources_of(session, dataset.unique_id)),
+        "public": is_public(session, dataset.unique_id),
         "creation_time": resource.creation_time if resource else None,
         "modification_time": resource.modification_time if resource else None,
         "scientific_metadata": _metadata(session, resource_id, options.include_metadata),
@@ -207,7 +207,7 @@ def load_sample_detail(
         **owner_fields(sample, owners_of(session, [sample]), options.include_owner),
         "project_id": project_references[sample.project_mfid].project_id if sample.project_mfid in project_references else None,
         "project": project_references.get(sample.project_mfid),
-        **public_fields(public_sources_of(session, sample.unique_id)),
+        "public": is_public(session, sample.unique_id),
         "datasets": dataset_responses(session, principal, readable_datasets) if options.include_datasets else None,
         "creation_time": resource.creation_time if resource else None,
         "modification_time": resource.modification_time if resource else None,

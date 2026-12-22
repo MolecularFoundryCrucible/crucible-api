@@ -7,7 +7,7 @@ from sqlmodel import Session, select
 from app.cli.__main__ import main
 from app.auth.api_keys import key_hash
 from app.tables import AccessGroup, ApiKey, User, UserAccessGroupLink
-from app.auth.permissions import PUBLIC_GROUP_NAMES, AccessGroupType, PlatformRole, Role
+from app.auth.permissions import AccessGroupType, PlatformRole, Role
 from app.utils.general import is_valid_mfid
 
 
@@ -130,7 +130,7 @@ def test_user_and_key_are_created_together(db_engine, monkeypatch):
         _create("--first-name", "A", "--last-name", "B")
     with Session(db_engine) as session:
         assert session.exec(select(User)).all() == []
-        assert session.exec(select(AccessGroup).where(AccessGroup.group_name.not_in(PUBLIC_GROUP_NAMES))).all() == []
+        assert session.exec(select(AccessGroup).where(AccessGroup.group_name != "public")).all() == []
 
 
 def test_admin_service_account_does_not_block_the_first_person(db_engine):

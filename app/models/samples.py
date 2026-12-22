@@ -4,7 +4,7 @@ from sqlmodel import SQLModel
 
 from app.utils.general import fold_owner_ref, refuse_public_change
 from app.utils.general import blank_to_none, is_valid_mfid
-from app.models.access import AccessPermission, PublicSource
+from app.models.access import AccessPermission
 from app.models.resource import RECORD_ROLE_DESCRIPTION, ActiveDeletionRequestRead
 from app.models.datasets import DatasetResponse
 from app.models.fields import NonBlankSortableText, SortableText
@@ -117,7 +117,6 @@ class SampleRead(SQLModel):
     description: Optional[str] = None
     timestamp: Optional[str] = None
     public: bool = False
-    public_sources: list[PublicSource] = Field(default_factory=list, description="Why the record is public: `direct` when it was published itself, `project` when its project is public. Empty when it is private.")
 
 
 class SampleResponse(SampleRead):

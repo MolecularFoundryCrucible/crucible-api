@@ -183,7 +183,7 @@ def test_tokens_are_stored_hashed(engine):
 
 def test_hub_and_legacy_credentials_both_authorize(use_engine, engine, monkeypatch):
     use_engine(engine)
-    monkeypatch.setattr(authentication, "_PUBLIC_MEMBERSHIPS", ())
+    monkeypatch.setattr(authentication, "_PUBLIC_GROUP_ID", None)
     pair = issue_tokens(engine, internal_id(engine, "0000-0000-0000-0001"), "crucible-hub")
     legacy_key = "a" * 64
     with Session(engine) as session:
@@ -358,7 +358,7 @@ def test_auth_time_flows_from_handoff_code_to_hub_principal(use_engine, engine, 
     import base64
     import hashlib
     use_engine(engine)
-    monkeypatch.setattr(authentication, "_PUBLIC_MEMBERSHIPS", ())
+    monkeypatch.setattr(authentication, "_PUBLIC_GROUP_ID", None)
     config = hub_login_config()
     verifier = "v" * 43
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()

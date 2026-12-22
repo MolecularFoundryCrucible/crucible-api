@@ -7,7 +7,7 @@ from app.utils.general import blank_to_none, is_valid_mfid
 from app.models.fields import NonEmptyStr, SortableText
 from app.models.links import LinkedResource
 from app.models.instrument import InstrumentReferenceRead
-from app.models.access import AccessPermission, PublicSource
+from app.models.access import AccessPermission
 from app.models.projects import ProjectReferenceRead, ProjectRelation
 from app.models.resource import RECORD_ROLE_DESCRIPTION, ActiveDeletionRequestRead
 from app.models.resource import ResourceCapabilities
@@ -192,7 +192,6 @@ class DatasetRead(SQLModel):
     '''Response model for Dataset. Includes all server-generated fields.'''
     unique_id: str
     public: bool
-    public_sources: list[PublicSource] = Field(default_factory=list, description="Why the record is public: `direct` when it was published itself, `project` when its project is public. Empty when it is private.")
     dataset_name: Optional[str] = None
    # file_to_upload: Optional[str] = None
     owner_orcid: Optional[str] = Field(default=None, deprecated=True, description="Deprecated: the owner's ORCID login, null without one; use owner.")

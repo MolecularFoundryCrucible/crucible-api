@@ -91,7 +91,7 @@ def test_hub_principal_carries_its_token_family(engine, use_engine, monkeypatch)
     from tests.people import internal_id
 
     use_engine(engine)
-    monkeypatch.setattr(authentication, "_PUBLIC_MEMBERSHIPS", ())
+    monkeypatch.setattr(authentication, "_PUBLIC_GROUP_ID", None)
     pair = issue_tokens(engine, internal_id(engine, "0000-0000-0000-0001"), "crucible-hub")
     principal = authentication.authenticate_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=pair.access_token))
     with Session(engine) as session:

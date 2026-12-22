@@ -166,7 +166,7 @@ def fresh_settings(monkeypatch):
     for cached in caches:
         cached.cache_clear()
     providers.forget_clients()
-    monkeypatch.setattr(authentication, "_PUBLIC_MEMBERSHIPS", None)
+    monkeypatch.setattr(authentication, "_PUBLIC_GROUP_ID", authentication._UNSET)
     yield
     for cached in caches:
         cached.cache_clear()

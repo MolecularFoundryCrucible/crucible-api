@@ -16,7 +16,7 @@ from app.auth.tokens import ACCESS_PREFIX, DEVICE_CODE, InvalidGrant, access_tok
 from app.auth.api_keys import active, presented_hash
 from app.services.activity import record_caller_activity
 from app.auth.permissions import (
-    PUBLIC_GROUP_NAMES, SESSION, AccessGroupType, GroupMembership, PlatformRole,
+    PUBLIC_GROUP_NAME, SESSION, AccessGroupType, GroupMembership, PlatformRole,
     Principal, PrivilegeMode, PrivilegeModeSource, Role, resolve_authorization_context)
 from sqlmodel import Session, select
 
@@ -24,8 +24,10 @@ from sqlmodel import Session, select
 security = HTTPBearer()
 PRIVILEGE_MODE_HEADER = "Crucible-Privilege-Mode"
 
-# Read once per process: migrations create the public groups and they never change.
-_PUBLIC_MEMBERSHIPS: Optional[tuple[GroupMembership, ...]] = None
+# Resolved once per process: the public group row is created by the phase 1
+# migration and never changes.
+_UNSET = object()
+_PUBLIC_GROUP_ID = _UNSET
 
 
 def _standing(value) -> Role:
@@ -156,10 +158,14 @@ def _principal(session, user, active_only: bool) -> Principal:
         for gid, name, role, group_type in rows
     ]
 
-    # Every caller is in the public groups, always at viewer, so a grant to them is never more than
-    # readable. The membership is not stored: anything listing the caller's own groups must skip it.
-    held = {g.id for g in groups}
-    groups.extend(m for m in _public_memberships(session) if m.id not in held)
+    # Inject the virtual public group. Membership is never stored — every
+    # principal is in it, always at viewer, so min() caps any grant at viewer
+    # and world-writable stays unrepresentable.
+    # Anything listing the caller's own groups must skip it.
+    public_id = _public_group_id(session)
+    if public_id is not None and not any(g.id == public_id for g in groups):
+        groups.append(GroupMembership(id=public_id, group_name=PUBLIC_GROUP_NAME,
+                                      role=Role.VIEWER, group_type=AccessGroupType.SYSTEM.value))
 
     # Plain, immutable data that does not depend on the closed session.
     return Principal(
@@ -171,16 +177,16 @@ def _principal(session, user, active_only: bool) -> Principal:
     )
 
 
-def _public_memberships(session) -> tuple[GroupMembership, ...]:
-    global _PUBLIC_MEMBERSHIPS
-    if _PUBLIC_MEMBERSHIPS is None:
+def _public_group_id(session) -> Optional[int]:
+    """Id of the virtual public group, cached for the process. None before the
+    phase 1 migration, making injection a no-op rather than an error."""
+    global _PUBLIC_GROUP_ID
+    if _PUBLIC_GROUP_ID is _UNSET:
         from app.tables import AccessGroup
-        rows = session.exec(select(AccessGroup.id, AccessGroup.group_name).where(AccessGroup.group_name.in_(PUBLIC_GROUP_NAMES))).all()
-        _PUBLIC_MEMBERSHIPS = tuple(
-            GroupMembership(id=group_id, group_name=name, role=Role.VIEWER, group_type=AccessGroupType.SYSTEM.value)
-            for group_id, name in rows
-        )
-    return _PUBLIC_MEMBERSHIPS
+        _PUBLIC_GROUP_ID = session.exec(
+            select(AccessGroup.id).where(AccessGroup.group_name == PUBLIC_GROUP_NAME)
+        ).first()
+    return _PUBLIC_GROUP_ID
 
 
 # ====== Role-based checks

@@ -52,7 +52,7 @@ from app.auth.permissions import (
     has_permission,
     may_view_access,
 )
-from app.services.resources.access import is_public, set_public, sql_create_resource_acl, sync_public_project_grants
+from app.services.resources.access import is_public, set_public, sql_create_resource_acl
 from app.services.resources.metadata import metadata_response, stored_metadata, write_metadata_document
 from app.services.resources.rows import lock_record, touch_resource_modification_time
 from app.services.resources.records import dataset_record, sample_record, write_metadata, write_record
@@ -839,15 +839,12 @@ def _stored_record(session, ri: Resource) -> Optional[dict]:
 
 
 def _change_public_access(session, background_tasks: BackgroundTasks, principal: Principal, mfid: str, public: bool) -> None:
-    # The lock keeps records from being created in or moved to or from a project while its records are updated.
-    resource = session.exec(select(Resource).where(Resource.mfid == mfid).with_for_update(key_share=True)).one_or_none()
+    resource = session.exec(select(Resource).where(Resource.mfid == mfid)).one_or_none()
     if resource is None:
         raise HTTPException(status_code=404, detail="Resource not found")
     require_permission(session, principal, mfid, Permission.MANAGE_ACL)
 
     set_public(session, mfid, public)
-    if resource.resource_type == "project":
-        sync_public_project_grants(session, mfid)
     record = _stored_record(session, touch_resource_modification_time(session, mfid))
     session.commit()
     if record is not None:
@@ -856,8 +853,7 @@ def _change_public_access(session, background_tasks: BackgroundTasks, principal:
 
 @router.put("/resources/{mfid}/access/public", response_model=AccessGrantRead)
 def publish_resource(mfid: str, auth_res: Annotated[Principal, Depends(authorize_user)], background_tasks: BackgroundTasks):
-    """Let every signed-in user read a resource. Publishing a project also publishes its datasets and
-    samples, including those added later."""
+    """Let every signed-in user read a resource."""
     with Session(get_engine()) as session:
         _change_public_access(session, background_tasks, auth_res, mfid, True)
         ag, _ = _resolve_grantee(session, "public", PUBLIC_GROUP_NAME)
@@ -866,12 +862,9 @@ def publish_resource(mfid: str, auth_res: Annotated[Principal, Depends(authorize
 
 @router.delete("/resources/{mfid}/access/public", response_model=DetailResponse)
 def unpublish_resource(mfid: str, auth_res: Annotated[Principal, Depends(authorize_user)], background_tasks: BackgroundTasks):
-    """Withdraw public access. Datasets and samples published on their own stay public when their
-    project is made private, and a record of a public project stays public."""
+    """Withdraw public access."""
     with Session(get_engine()) as session:
         _change_public_access(session, background_tasks, auth_res, mfid, False)
-        if is_public(session, mfid):
-            return {"detail": "The record's own public access is withdrawn. It stays public because its project is public."}
     return {"detail": "Public access withdrawn"}
 
 
@@ -1103,7 +1096,7 @@ def reassign_resource_project(mfid: str, body: ReassignProjectRequest,
                                 detail=f"Project '{body.project_id or body.project_mfid}' not found")
         require_permission(session, auth_res, new_proj.unique_id, Permission.CREATE)
         from app.services.resources.pending_deletion import assert_parent_accepts_assignment
-        assert_parent_accepts_assignment(session, new_proj.unique_id, entity.project_mfid)
+        assert_parent_accepts_assignment(session, new_proj.unique_id)
         prev_proj = session.exec(select(Project).where(Project.unique_id == entity.project_mfid)).one_or_none() if entity.project_mfid else None
         result = ReassignProjectRead(
             resource_id=mfid,
@@ -1133,7 +1126,6 @@ def reassign_resource_project(mfid: str, body: ReassignProjectRequest,
 
         entity.project_mfid = new_proj.unique_id
         session.add(entity)
-        sync_public_project_grants(session, new_proj.unique_id, mfid)
 
         record = _stored_record(session, touch_resource_modification_time(session, mfid))
         session.commit()

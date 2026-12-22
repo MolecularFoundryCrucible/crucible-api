@@ -9,7 +9,7 @@ from sqlmodel import select
 
 from app.auth.authentication import load_principal
 from app.auth.permissions import (
-    PUBLIC_GROUP_NAMES, SESSION, THRESHOLDS, AccessGroupType, Permission, PlatformPermission, PlatformRole,
+    PUBLIC_GROUP_NAME, SESSION, THRESHOLDS, AccessGroupType, Permission, PlatformPermission, PlatformRole,
     Principal, Role, access_role, can_grant, has_global_permission, has_permission, has_project_permission)
 from app.tables import User
 
@@ -132,7 +132,7 @@ def member_affiliation_filter(principal: Principal, resource_model):
     """Resources the caller reaches through one of their own grants, not only because they are public
     or through instrument membership."""
     group_ids = [m.id for m in principal.groups
-                 if m.group_name not in PUBLIC_GROUP_NAMES and m.group_type != AccessGroupType.INSTRUMENT_MEMBER.value]
+                 if m.group_name != PUBLIC_GROUP_NAME and m.group_type != AccessGroupType.INSTRUMENT_MEMBER.value]
     return _group_grant_filter(group_ids, resource_model)
 
 

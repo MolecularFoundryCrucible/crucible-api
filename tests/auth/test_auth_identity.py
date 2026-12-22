@@ -7,7 +7,7 @@ from sqlmodel import Session, select
 from app.api.routes import users as users_routes
 from app.auth.identity import IdentityTaken, ensure_identity
 from app.tables import User, UserIdentity
-from app.auth.permissions import PUBLIC_GROUP_NAMES, PlatformRole
+from app.auth.permissions import PlatformRole
 from app.utils.general import is_valid_mfid
 from tests.people import internal_id
 
@@ -514,7 +514,7 @@ def assert_one_person(engine):
 
     with Session(engine) as session:
         [unique_id] = session.exec(select(User.unique_id)).all()
-        assert session.exec(select(AccessGroup.group_name).where(AccessGroup.group_name.not_in(PUBLIC_GROUP_NAMES))).all() == [unique_id]
+        assert session.exec(select(AccessGroup.group_name).where(AccessGroup.group_name != "public")).all() == [unique_id]
         assert len(session.exec(select(UserAccessGroupLink)).all()) == 1
     assert identities(engine) == [(ISSUER, ORCID)]
 

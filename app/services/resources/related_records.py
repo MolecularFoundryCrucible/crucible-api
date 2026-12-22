@@ -9,16 +9,16 @@ from app.tables import Resource
 from app.services.resources.instruments import dataset_instrument_fields, resolve_instrument_mfids_to_references
 from app.auth.permissions import Principal
 from app.services.resources.projects import resolve_project_mfids_to_references
-from app.services.resources.access import public_fields, public_sources_column
+from app.services.resources.access import public_grant_exists
 from app.services.users import owner_fields, owners_of
 
 
 def _common(session: Session, principal: Principal, records, include_owner: bool):
     mfids = [record.unique_id for record in records]
     resources = {
-        mfid: (created, modified, sources)
-        for mfid, created, modified, sources in session.exec(
-            select(Resource.mfid, Resource.creation_time, Resource.modification_time, public_sources_column(Resource.mfid))
+        mfid: (created, modified, public)
+        for mfid, created, modified, public in session.exec(
+            select(Resource.mfid, Resource.creation_time, Resource.modification_time, public_grant_exists(Resource.mfid))
             .where(Resource.mfid.in_(mfids))
         ).all()
     } if mfids else {}
@@ -27,14 +27,14 @@ def _common(session: Session, principal: Principal, records, include_owner: bool
     roles = record_roles(session, principal, mfids)
 
     def fields(record) -> dict:
-        created, modified, sources = resources.get(record.unique_id, (None, None, []))
+        created, modified, public = resources.get(record.unique_id, (None, None, False))
         project = projects.get(record.project_mfid)
         return {
             **record.model_dump(),
             **owner_fields(record, owners, include_owner),
             "project_id": project.project_id if project else None,
             "project": project,
-            **public_fields(sources),
+            "public": bool(public),
             "creation_time": created,
             "modification_time": modified,
             "role": roles.get(record.unique_id),

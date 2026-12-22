@@ -130,8 +130,8 @@ def test_public_state_is_read_once_per_write(client, setup, kind, monkeypatch, c
     mfid = create(client, kind, False)
     route = importlib.import_module(f"app.api.routes.{kind}")
     calls = []
-    real = route.public_sources_of
-    monkeypatch.setattr(route, "public_sources_of", lambda session, value: calls.append(value) or real(session, value))
+    real = route.is_public
+    monkeypatch.setattr(route, "is_public", lambda session, value: calls.append(value) or real(session, value))
     response = client.post(f"/{kind}", json=KINDS[kind]) if call == "create" else client.patch(f"/{kind}/{mfid}", json=RENAME[kind])
     assert response.status_code in (200, 201), response.text
     assert len(calls) == 1
@@ -153,77 +153,20 @@ def test_public_filter_reads_the_public_grant(client, setup, db_engine, kind):
 
 @pytest.fixture
 def films(act, team_projects):
-    """A project with a private dataset and sample, and a record of another project that is shared with it."""
+    """A dataset and a sample in one project, and the MFID of another one."""
     client = act(people.OWNER)
-    mfid = team_projects["films"][1]
-    made = {kind: client.post(f"/{kind}", json={**body, "project_mfid": mfid}).json()["unique_id"] for kind, body in KINDS.items()}
-    made["shared"] = client.post("/datasets", json={"dataset_name": "x", "project_mfid": team_projects["bulk"][1]}).json()["unique_id"]
-    assert client.put(f"/resources/{made['shared']}/access/projects/{mfid}", json={"permission": "viewer"}).status_code == 200
-    return {"project": mfid, "bulk": team_projects["bulk"][1], **made}
+    made = {kind: client.post(f"/{kind}", json={**body, "project_mfid": team_projects["films"][1]}).json()["unique_id"] for kind, body in KINDS.items()}
+    return {"bulk": team_projects["bulk"][1], **made}
 
 
-def sources(client, kind, mfid):
-    """What the caller sees in the detail and in the list, which must agree; None without access."""
-    detail = client.get(f"/{kind}/{mfid}")
-    listed = {item["unique_id"]: item["public_sources"] for item in client.get(f"/{kind}").json()["items"]}.get(mfid)
-    assert (detail.json()["public_sources"] if detail.status_code == 200 else None) == listed
-    return listed
+def test_a_move_updates_the_stored_record(act, films, kind, monkeypatch):
+    from app.api.routes import resources
 
-
-def test_publishing_a_project_publishes_its_records_and_nothing_else(act, films, kind):
-    act(people.OWNER).put(f"/resources/{films['project']}/access/public")
-    later = act(people.CONTRIBUTOR).post(f"/{kind}", json={**KINDS[kind], "project_mfid": films["project"]}).json()
-    assert (later["public"], later["public_sources"]) == (True, ["project"])
-
-    stranger = act(people.STRANGER)
-    assert sources(stranger, kind, films[kind]) == sources(stranger, kind, later["unique_id"]) == ["project"]
-    assert sources(stranger, "datasets", films["shared"]) is None
-    assert stranger.get(f"/projects/{films['project']}/users").status_code == 403
-    assert stranger.get(f"/resources/{films[kind]}/access").status_code == 403
-    assert films[kind] not in [r["unique_id"] for r in stranger.get(f"/{kind}", params={"affiliation": "member"}).json()["items"]]
-
-    act(people.OWNER).delete(f"/resources/{films['project']}/access/public")
-    assert sources(act(people.STRANGER), kind, films[kind]) is None
-
-
-def test_a_record_published_itself_stays_public_when_its_project_becomes_private(act, films, kind):
-    owner, mfid = act(people.OWNER), films[kind]
-    for target in (mfid, films["project"]):
-        assert owner.put(f"/resources/{target}/access/public").status_code == 200
-    assert sources(owner, kind, mfid) == ["direct", "project"]
-    grants = {g["principal_id"]: g["capabilities"]["can_remove"] for g in owner.get(f"/resources/{mfid}/access").json() if g["principal_type"] == "public"}
-    assert grants == {"public": True, "public_project": False}
-
-    owner.delete(f"/resources/{films['project']}/access/public")
-    assert sources(act(people.STRANGER), kind, mfid) == ["direct"]
-
-
-def test_withdrawing_a_records_own_access_says_when_its_project_keeps_it_public(act, films):
-    owner = act(people.OWNER)
-    owner.put(f"/resources/{films['project']}/access/public")
-    assert "its project is public" in owner.delete(f"/resources/{films['datasets']}/access/public").json()["detail"]
-    assert sources(owner, "datasets", films["datasets"]) == ["project"]
-
-
-def test_a_move_follows_the_new_projects_visibility(act, films, kind, stored_records):
-    owner, mfid = act(people.OWNER), films[kind]
-    owner.put(f"/resources/{films['project']}/access/public")
-    for project, expected in ((films["bulk"], []), (films["project"], ["project"])):
-        assert owner.post(f"/resources/{mfid}/project", params={"confirm": True}, json={"project_mfid": project}).status_code == 200
-        assert sources(owner, kind, mfid) == expected
-    assert [(record[0], record[1]) for record in stored_records] == [(mfid, False), (mfid, True)]
-
-
-def test_a_record_created_while_its_project_is_published_becomes_public(act, films, db_engine):
-    owner = act(people.OWNER)
-    response = run_while_held(db_engine, [
-        ("SELECT 1 FROM idtype WHERE mfid = :project FOR SHARE", {"project": films["project"]}),
-        ("INSERT INTO idtype (mfid, resource_type) VALUES ('ds-new', 'dataset')", {}),
-        ("INSERT INTO dataset (unique_id, project_mfid) VALUES ('ds-new', :project)", {"project": films["project"]}),
-    ], lambda: owner.put(f"/resources/{films['project']}/access/public"))
+    written = []
+    monkeypatch.setattr(resources, "write_record", lambda mfid, record, actor, operation: written.append((mfid, record["project_mfid"], operation)))
+    response = act(people.OWNER).post(f"/resources/{films[kind]}/project", params={"confirm": True}, json={"project_mfid": films["bulk"]})
     assert response.status_code == 200, response.text
-    with Session(db_engine) as session:
-        assert is_public(session, "ds-new") is True
+    assert written == [(films[kind], films["bulk"], "update")]
 
 
 def test_the_second_of_two_simultaneous_moves_sees_the_first(act, films, team_projects, make, team, db_engine):

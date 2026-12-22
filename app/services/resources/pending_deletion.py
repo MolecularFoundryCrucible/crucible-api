@@ -28,12 +28,10 @@ def assert_not_pending_deletion(session, mfid: str) -> None:
         )
 
 
-def assert_parent_accepts_assignment(session, parent_mfid: str, previous_mfid: str | None = None) -> None:
-    """Refuse a parent pending deletion and share-lock its resource row until commit, so that while
-    this assignment is in flight a deletion request on the parent cannot pass its blocker check and the
-    parent cannot be published or made private. A move locks the previous parent as well."""
-    parents = [mfid for mfid in (parent_mfid, previous_mfid) if mfid]
-    session.exec(select(Resource.mfid).where(Resource.mfid.in_(parents)).order_by(Resource.mfid).with_for_update(read=True)).all()
+def assert_parent_accepts_assignment(session, parent_mfid: str) -> None:
+    """Refuse a parent pending deletion and share-lock its resource row until commit, so a
+    deletion request on the parent cannot pass its blocker check while this assignment is in flight."""
+    session.exec(select(Resource.mfid).where(Resource.mfid == parent_mfid).with_for_update(read=True)).first()
     assert_not_pending_deletion(session, parent_mfid)
 
 

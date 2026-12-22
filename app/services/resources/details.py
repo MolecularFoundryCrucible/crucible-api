@@ -100,7 +100,7 @@ def with_member_capabilities(session: Session, principal: Principal, project_mfi
     for member in members:
         current = Role.from_db(member.role) if member.role in {role.db_value for role in Role} else None
         member.capabilities = EntryCapabilities(**entry_capabilities(
-            principal, actor, current, floor=Role.EDITOR, is_self=member.unique_id == principal.user_id))
+            principal, actor, current, floor=Role.ADMIN, is_self=member.unique_id == principal.user_id))
     return members
 
 

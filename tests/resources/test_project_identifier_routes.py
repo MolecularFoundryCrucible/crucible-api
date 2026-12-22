@@ -136,14 +136,14 @@ def test_project_update_accepts_canonical_mfid(client, db_engine, auth_as):
     assert response.json()["title"] == "Updated title"
     assert response.json()["capabilities"] == {
         "can_edit": True,
-        "can_manage_access": True,
+        "can_manage_access": False,
         "can_view_access": True,
         "can_change_status": True,
         "can_transfer": False,
         "can_delete": False,
         "can_delete_files": False,
         "can_request_deletion": False,
-        "max_grant_role": "editor",
+        "max_grant_role": None,
     }
     generic_response = client.get(f"/resources/{project_mfid}")
     assert generic_response.status_code == 200, generic_response.text

@@ -61,20 +61,18 @@ def role_of(db_engine, team_projects, orcid):
 
 
 def test_members_grant_up_to_their_own_role(act, team_projects, db_engine):
-    editor = act(EDITOR)
-    assert editor.post(f"/projects/films/users/{ALICE}", params={"role": "editor"}).status_code == 200
-    assert role_of(db_engine, team_projects, ALICE) == "editor"
-    assert editor.post(f"/projects/films/users/{BOB}", params={"role": "admin"}).status_code == 403
-    assert act(OWNER).post(f"/projects/films/users/{BOB}", params={"role": "admin"}).status_code == 200
+    assert act(OWNER).post(f"/projects/films/users/{ALICE}", params={"role": "admin"}).status_code == 200
+    assert act(ALICE).post(f"/projects/films/users/{BOB}", params={"role": "admin"}).status_code == 200
+    assert role_of(db_engine, team_projects, BOB) == "admin"
+    assert act(ALICE).patch(f"/projects/films/users/{OWNER}", params={"role": "viewer"}).status_code == 409
     assert act(OWNER).post(f"/projects/films/users/{EDITOR}", params={"role": "owner"}).status_code == 409
 
 
 def test_members_remove_others_up_to_their_own_role(act, team_projects, db_engine):
     act(OWNER).post(f"/projects/films/users/{ALICE}", params={"role": "admin"})
     assert act(CONTRIBUTOR).delete(f"/projects/films/users/{EDITOR}").status_code == 403
-    editor = act(EDITOR)
-    assert editor.delete(f"/projects/films/users/{ALICE}").status_code == 403
-    assert editor.delete(f"/projects/films/users/{CONTRIBUTOR}").status_code == 200
+    assert act(EDITOR).delete(f"/projects/films/users/{ALICE}").status_code == 403
+    assert act(ALICE).delete(f"/projects/films/users/{CONTRIBUTOR}").status_code == 200
     assert role_of(db_engine, team_projects, CONTRIBUTOR) is None
     assert act(OWNER).delete(f"/projects/films/users/{ALICE}").status_code == 200
     assert act(OWNER).delete(f"/projects/films/users/{OWNER}").status_code == 409

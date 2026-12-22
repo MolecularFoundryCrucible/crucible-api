@@ -174,7 +174,7 @@ def is_project_group(group_name: str, session) -> bool:
 
     Used to keep the generic /users/{orcid}/access_groups/{group_name} routes
     from being a side door around /projects/{proj_id}/users/{orcid}, which
-    knows the project's own authorization bar (editor+, capped at your own
+    knows the project's own authorization bar (admin+, capped at your own
     role) — the generic route only checks platform-admin.
     """
     return session.exec(

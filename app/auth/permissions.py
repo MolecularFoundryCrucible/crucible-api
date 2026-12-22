@@ -200,28 +200,50 @@ def effective_role(
     return best
 
 
-def has_permission(
-    principal: Principal,
-    acl_rows: Iterable[tuple[int, Role]],
-    permission: Permission,
-) -> bool:
-    """Whether the principal may perform `permission`."""
-    if has_global_permission(principal, permission):
-        return True
-    role = effective_role(principal, acl_rows)
-    if (
-        principal.is_service_account
-        and role is not None
-        and role > Role.CONTRIBUTOR
-    ):
-        role = Role.CONTRIBUTOR
+def record_role(principal: Principal, acl_rows: Iterable[tuple[int, Role]]) -> Optional[Role]:
+    """The caller's own role on a record, for display: effective_role without public access, which is
+    visibility rather than a role."""
+    public_ids = {m.id for m in principal.groups if m.group_name == PUBLIC_GROUP_NAME}
+    return effective_role(principal, [(gid, role) for gid, role in acl_rows if gid not in public_ids])
+
+
+def _with_platform_role(principal: Principal, role: Optional[Role]) -> Optional[Role]:
+    if principal.is_service_account and role is not None:
+        role = min(role, Role.CONTRIBUTOR)
+    everywhere = principal.record_role_everywhere
+    return max((r for r in (role, everywhere) if r is not None), default=None)
+
+
+def access_role(principal: Principal, acl_rows: Iterable[tuple[int, Role]]) -> Optional[Role]:
+    """The role that decides what the caller may do to a record: the higher of what grants give, at
+    most contributor for a service account, and what their platform role gives on every record."""
+    return _with_platform_role(principal, effective_role(principal, acl_rows))
+
+
+def _allows(role: Optional[Role], permission: Permission) -> bool:
     return role is not None and role >= THRESHOLDS[permission]
 
 
+def has_permission(principal: Principal, acl_rows: Iterable[tuple[int, Role]], permission: Permission) -> bool:
+    """Whether the caller may perform `permission` on the record with these grants."""
+    return _allows(access_role(principal, acl_rows), permission)
+
+
+def has_project_permission(principal: Principal, project_mfid: str, permission: Permission) -> bool:
+    """has_permission for a project, decided from membership without reading its grants. Public access
+    does not count."""
+    return _allows(_with_platform_role(principal, principal.role_in(project_mfid)), permission)
+
+
 def has_global_permission(principal: Principal, permission: Permission) -> bool:
-    """Whether the caller's platform role allows `permission` on every record."""
-    everywhere = principal.record_role_everywhere
-    return everywhere is not None and everywhere >= THRESHOLDS[permission]
+    """Whether the caller may perform `permission` on every record. For decisions about no single
+    record; has_permission already includes it."""
+    return _allows(principal.record_role_everywhere, permission)
+
+
+def may_view_access(principal: Principal, acl_rows: Iterable[tuple[int, Role]]) -> bool:
+    """Whether the caller may see who has access to a record: its members or grants."""
+    return has_global_permission(principal, Permission.MANAGE_ACL) or record_role(principal, acl_rows) is not None
 
 
 def can_grant(

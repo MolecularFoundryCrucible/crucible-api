@@ -3,7 +3,7 @@ from sqlmodel import Session, select
 
 from app.models.access import AccessGrantRead, EntryCapabilities
 from app.tables import AccessGroup, Dataset, Instrument, Project, Resource, ResourceACL, Sample, User
-from app.auth.permissions import PUBLIC_GROUP_NAME, AccessGroupType, Permission, Principal, Role, effective_role, has_global_permission
+from app.auth.permissions import PUBLIC_GROUP_NAME, AccessGroupType, Principal, Role, access_role, may_view_access, record_role
 
 
 def access_grant_reads(session, grants) -> list[AccessGrantRead]:
@@ -99,7 +99,7 @@ def with_grant_capabilities(session: Session, principal: Principal, mfid: str, g
     if resource_type in ("dataset", "sample"):
         model = Dataset if resource_type == "dataset" else Sample
         owning_project = session.exec(select(model.project_mfid).where(model.unique_id == mfid)).first()
-    actor = effective_role(principal, fetch_acl_rows(session, mfid))
+    actor = access_role(principal, fetch_acl_rows(session, mfid))
     for grant in grants:
         kind = grant.principal_type.value
         fixed = (
@@ -107,18 +107,11 @@ def with_grant_capabilities(session: Session, principal: Principal, mfid: str, g
             or kind not in ("user", "service_account", "project", "public")
             or (kind == "project" and grant.principal_id == owning_project)
         )
-        capabilities = entry_capabilities(principal, actor, Role.from_db(grant.permission.value), floor=Role.ADMIN, fixed=fixed)
+        capabilities = entry_capabilities(actor, Role.from_db(grant.permission.value), floor=Role.ADMIN, fixed=fixed)
         if kind == "public":
             capabilities.update(can_change_role=False, assignable_roles=[])
         grant.capabilities = EntryCapabilities(**capabilities)
     return grants
-
-
-def record_role(principal: Principal, acl_rows) -> Role | None:
-    """The principal's effective role on a resource record, ignoring public
-    access, which is visibility rather than a role."""
-    public_ids = {m.id for m in principal.groups if m.group_name == PUBLIC_GROUP_NAME}
-    return effective_role(principal, [(gid, role) for gid, role in acl_rows if gid not in public_ids])
 
 
 def record_roles(session: Session, principal: Principal, mfids) -> dict[str, str]:
@@ -146,10 +139,8 @@ def record_roles(session: Session, principal: Principal, mfids) -> dict[str, str
 def may_view_members(session: Session, principal: Principal, mfid: str) -> bool:
     """Platform administrators and callers holding any role on the resource
     other than through public access."""
-    if has_global_permission(principal, Permission.MANAGE_ACL):
-        return True
     from app.auth.authorization import fetch_acl_rows
-    return record_role(principal, fetch_acl_rows(session, mfid)) is not None
+    return may_view_access(principal, fetch_acl_rows(session, mfid))
 
 
 def sql_create_resource_acl(ag, mfid, read, write, session, permission):

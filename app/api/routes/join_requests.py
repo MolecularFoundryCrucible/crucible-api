@@ -115,8 +115,6 @@ def _conditions(session, principal: Principal, filters: JoinRequestFilters, auth
         conditions = [mine]
     elif filters.scope is JoinRequestScope.REVIEWABLE:
         conditions = [authority]
-    elif has_global_permission(principal, Permission.MANAGE_ACL):
-        conditions = []
     else:
         conditions = [or_(mine, authority)]
     if filters.status:

@@ -228,19 +228,6 @@ def is_project_owner(user_id: int, proj_id: str, session) -> bool:
     ).first() is not None
 
 
-def project_standing_by_mfid(user_id: int, project_mfid: str, session) -> "Role | None":
-    row = session.exec(
-        select(UserAccessGroupLink.role)
-        .join(AccessGroup, AccessGroup.id == UserAccessGroupLink.accessgroup_id)
-        .where(
-            AccessGroup.group_name == project_mfid,
-            AccessGroup.group_type == AccessGroupType.PROJECT.value,
-            UserAccessGroupLink.user_id == user_id,
-        )
-    ).one_or_none()
-    return Role.from_db(row) if row else None
-
-
 def sql_get_projects_for_user(orcid, session, options=None):
     """Get all projects for a user by ORCID from their project access group standing. Returns None if the user is not found."""
     user = session.exec(select(User).where(User.unique_id == orcid)).one_or_none()

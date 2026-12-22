@@ -2,7 +2,7 @@
 
 Every dataset, sample, project and instrument is a record with an MFID. A record carries a list of grants, each stating that an access group holds a role on that record. Users and service accounts are members of access groups, with a role in each group. A caller's access to a record derives only from the caller's groups: for each group that holds a grant, the caller receives the lower of the caller's role in the group and the group's role on the record, and the highest result across all groups is the effective role. There are no deny rules, so adding a grant never reduces any caller's access.
 
-Every role and what it allows is declared in `app/auth/catalog.py`. The pure model is in `app/auth/permissions.py` (`Principal`, `effective_role`, `can_grant`). Resolving the caller is in `app/auth/authentication.py` (`authorize_user`, `load_principal`); the database layer of the checks is in `app/auth/authorization.py` (`require_permission`, `require_grant`, `permission_filter`).
+Every role and what it allows is declared in `app/auth/catalog.py`. The pure model is in `app/auth/permissions.py` (`Principal`, `access_role`, `can_grant`). Resolving the caller is in `app/auth/authentication.py` (`authorize_user`, `load_principal`); the database layer of the checks is in `app/auth/authorization.py` (`require_permission`, `require_grant`, `permission_filter`).
 
 ## Roles
 
@@ -48,7 +48,22 @@ effective role = MAX over your groups that hold a grant on the record of
 
 `require_permission` applies this rule to one record and returns 403 when the role is insufficient. `permission_filter` applies the same rule to list queries: it selects the caller's groups whose role reaches the threshold and matches a grant at or above the threshold for one of them.
 
-Two mechanisms are outside the formula: platform roles and the service-account ceiling, both described below.
+Two mechanisms are outside the formula: platform roles and the service-account ceiling, both described below. `access_role` adds them, and every decision on a record uses its result:
+
+```
+access role = the higher of  effective role (at most contributor for a service account)
+                             the role the caller's platform role gives on every record
+```
+
+| Question | Function |
+|---|---|
+| May the caller do this to this record? | `require_permission`, or `has_permission` for a yes or no |
+| Which records may the caller do this to? | `permission_filter` in the query |
+| May the caller do this in this project, from membership? | `has_project_permission` |
+| May the caller give this role? | `require_grant`, or `entry_capabilities` for a response |
+| May the caller see who has access? | `may_view_access` |
+| What role does the caller hold, for display? | `record_role`: real grants only, without public access or a platform role |
+| May the caller do this to every record? | `has_global_permission`, only where no single record is involved |
 
 ## Grants on record creation
 
@@ -161,7 +176,7 @@ A move or transfer revokes nothing other than the one grant it replaces. Explici
 
 - Groups are named by MFID, never by user-entered text. A slug or display name used as a group name could collide with `public`, a user's identifier or another group and silently merge them. For the same reason, `project_id` and `instrument_name` can be renamed freely.
 - An identity group is resolved through its single `owner` membership (`identity_group_of`), not by its name.
-- A platform administrator is not a member of any group by default. The bypass is never an effective role: `require_permission` returns no role for it, the `role` field in responses stays empty, and in normal mode the administrator sees only what their own groups grant. Membership of a group named `admin` grants nothing.
+- A platform administrator is not a member of any group by default. The bypass is never an effective role: the `role` field in responses stays empty, and in normal mode the administrator sees only what their own groups grant. Membership of a group named `admin` grants nothing.
 - Owners editing their own records is a consequence of the maximum in the formula, not a special case. An ownership shortcut would diverge from it.
 - A record that exists but that the caller cannot read returns 403 on direct reads of datasets and samples. Lists, searches, links and graphs omit it without an error, and a few nested lookups (thumbnails, linking by MFID) return 404 "not found or access denied".
 - The project's grant on its records is `admin`, so project admins can share project data outside the project and delete files.

@@ -18,11 +18,11 @@ from app.tables import (
     AccessGroup, Dataset, Project, Resource, ScientificMetadataBinary, User, UserAccessGroupLink,
 )
 from app.auth.authentication import authorize_user
-from app.auth.authorization import caller_row, fetch_acl_rows, is_last_active_admin, is_platform_admin, require_human_admin_safeguard, require_recent_authentication, require_platform_permission, require_self_or_permission, resolve_access_principal
+from app.auth.authorization import caller_row, fetch_acl_rows, is_last_active_admin, is_platform_admin, require_access_reader, require_human_admin_safeguard, require_recent_authentication, require_platform_permission, require_self_or_permission, resolve_access_principal
 from app.utils.cursor_utils import (
     CursorError, cursor_primary_value, filter_fingerprint, new_cursor, validate_cursor,
 )
-from app.auth.permissions import AccessGroupType, Permission, effective_role, has_global_permission, PlatformPermission, PlatformRole, Principal, Role
+from app.auth.permissions import AccessGroupType, Permission, access_role, has_global_permission, PlatformPermission, PlatformRole, Principal, Role
 from app.utils.search_utils import (
     MAX_SEARCH_QUERY_LENGTH,
     NAME_SEARCHES,
@@ -704,9 +704,7 @@ def read_user_access_to_dataset(dataset_mfid: DatasetMfid, user_ref: UserRef, au
         elif has_global_permission(access_principal, Permission.READ):
             access = EffectiveAccess.CONTRIBUTOR
         else:
-            role = effective_role(access_principal, fetch_acl_rows(session, dataset_mfid))
-            if access_principal.is_service_account and role is not None:
-                role = min(role, Role.CONTRIBUTOR)
+            role = access_role(access_principal, fetch_acl_rows(session, dataset_mfid))
             access = EffectiveAccess(role.db_value) if role is not None else EffectiveAccess.NONE
 
         return EffectiveResourceAccessRead(
@@ -756,8 +754,7 @@ def read_projects_for_user(
     user_id = _canonical_user_id(user_ref)
     with Session(get_engine()) as session:
         user = session.exec(select(User).where(User.unique_id == user_id)).one_or_none()
-        if not auth_res.is_user(user) and not has_global_permission(auth_res, Permission.READ):
-            raise HTTPException(status_code=403, detail="Not authorized")
+        require_access_reader(auth_res, user)
 
         if user is None:
             raise HTTPException(status_code=404, detail="User not found")

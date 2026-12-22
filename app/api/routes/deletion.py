@@ -382,7 +382,7 @@ def list_deletion_requests(
         elif scope is DeletionRequestScope.REVIEWABLE:
             count_query = count_query.where(can_review)
             data_query = data_query.where(can_review)
-        elif not has_global_permission(auth_res, Permission.DELETE):
+        else:
             visible = (
                 is_caller(DeletionRequest.requester_user_id, auth_res)
                 | review_authority

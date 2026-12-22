@@ -9,7 +9,7 @@ description: Use when adding an API route, changing what a route accepts or retu
 
 - The route in `app/api/routes/<area>.py`; logic used by more than one route in `app/services/`.
 - Request and response models in `app/models/<area>.py`. A route never takes or returns a class from `app/tables.py`; `tests/platform/test_api_schema_has_no_tables.py` fails if one reaches the OpenAPI schema.
-- Identify the caller with `Depends(authorize_user)` and check permission with the helpers in `app/auth/authorization.py`: `require_permission` for an action on a record, `require_platform_permission` for any other. Never test a role's name; permissions and roles are declared in `app/auth/catalog.py`.
+- Identify the caller with `Depends(authorize_user)` and check permission with the helpers in `app/auth/authorization.py`: `require_permission` for an action on a record, `permission_filter` for a list, `require_platform_permission` for any other. Never combine a platform role with grants or membership in the route, and never test a role's name; permissions and roles are declared in `app/auth/catalog.py`.
 - In an `async def` route, database and secret reads go through `run_in_threadpool`; `tests/platform/test_async_routes_do_not_block.py` fails otherwise. Most routes are plain `def`.
 
 ## 2. Contract rules

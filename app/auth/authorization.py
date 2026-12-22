@@ -10,7 +10,7 @@ from sqlmodel import select
 from app.auth.authentication import load_principal
 from app.auth.permissions import (
     PUBLIC_GROUP_NAME, SESSION, THRESHOLDS, AccessGroupType, Permission, PlatformPermission, PlatformRole,
-    Principal, Role, can_grant, effective_role, has_global_permission, has_permission)
+    Principal, Role, access_role, can_grant, has_global_permission, has_permission, has_project_permission, may_view_access)
 from app.models.resource import ResourceCapabilities
 from app.tables import User
 
@@ -25,12 +25,6 @@ def fetch_acl_rows(session, mfid: str):
     return [(gid, Role.from_db(r)) for gid, r in rows if r is not None]
 
 
-def _has_resource_permission(principal: Principal, acl_rows, permission: Permission) -> bool:
-    if has_global_permission(principal, permission):
-        return True
-    return has_permission(principal, acl_rows, permission)
-
-
 def resource_capabilities(session, principal: Principal, mfid: str, *,
                           manage_access_floor: Role = THRESHOLDS[Permission.MANAGE_ACL],
                           allow_peer_grants: bool = True,
@@ -43,32 +37,22 @@ def resource_capabilities(session, principal: Principal, mfid: str, *,
                           grant_roles: Sequence[Role] = (Role.ADMIN, Role.EDITOR, Role.CONTRIBUTOR, Role.VIEWER)) -> ResourceCapabilities:
     if acl_rows is None:
         acl_rows = fetch_acl_rows(session, mfid)
-    actor_role = effective_role(principal, acl_rows)
-
-    max_grant_role = None
-    if has_global_permission(principal, Permission.MANAGE_ACL):
-        max_grant_role = grant_roles[0].db_value
-    elif not principal.is_service_account:
-        for target in grant_roles:
-            if can_grant(
-                actor_role,
-                target,
-                floor=manage_access_floor,
-                allow_peer=allow_peer_grants,
-            ):
-                max_grant_role = target.db_value
-                break
+    actor = access_role(principal, acl_rows)
+    max_grant_role = next((
+        target.db_value for target in grant_roles
+        if can_grant(actor, target, floor=manage_access_floor, allow_peer=allow_peer_grants)
+    ), None)
 
     may_delete = (
-        _has_resource_permission(principal, acl_rows, Permission.HARD_DELETE)
+        has_permission(principal, acl_rows, Permission.HARD_DELETE)
         and (can_delete() if callable(can_delete) else can_delete)
     )
 
     if request_deletion_with is None:
         may_request_deletion = may_delete
     else:
-        may_request_deletion = _has_resource_permission(principal, acl_rows, request_deletion_with)
-    may_delete_files = holds_files and _has_resource_permission(principal, acl_rows, Permission.DELETE)
+        may_request_deletion = has_permission(principal, acl_rows, request_deletion_with)
+    may_delete_files = holds_files and has_permission(principal, acl_rows, Permission.DELETE)
     if may_request_deletion or may_delete_files:
         if deletion_requested is None:
             from app.services.resources.pending_deletion import get_active_deletion_request
@@ -76,19 +60,17 @@ def resource_capabilities(session, principal: Principal, mfid: str, *,
         may_request_deletion = may_request_deletion and not deletion_requested
         may_delete_files = may_delete_files and not deletion_requested
 
-    from app.services.resources.access import record_role
-
     return ResourceCapabilities(
-        can_edit=_has_resource_permission(
+        can_edit=has_permission(
             principal, acl_rows, Permission.EDIT),
         can_manage_access=max_grant_role is not None,
-        can_view_access=has_global_permission(principal, Permission.MANAGE_ACL) or record_role(principal, acl_rows) is not None,
+        can_view_access=may_view_access(principal, acl_rows),
         can_change_status=(
             status_permission is not None
-            and _has_resource_permission(
+            and has_permission(
                 principal, acl_rows, status_permission)
         ),
-        can_transfer=_has_resource_permission(
+        can_transfer=has_permission(
             principal, acl_rows, Permission.TRANSFER),
         can_delete=may_delete,
         can_delete_files=may_delete_files,
@@ -103,30 +85,24 @@ def require_permission(session, principal: Principal, mfid: str,
     """Raise 403 unless `principal` may perform `permission` on `mfid`."""
     if acl_rows is None:
         acl_rows = fetch_acl_rows(session, mfid)
-    if not _has_resource_permission(principal, acl_rows, permission):
+    if not has_permission(principal, acl_rows, permission):
         raise HTTPException(status_code=403, detail="Access denied")
 
 
 GRANTABLE_ROLES = (Role.VIEWER, Role.CONTRIBUTOR, Role.EDITOR, Role.ADMIN)
 
 
-def entry_capabilities(principal: Principal, actor: Optional[Role], current: Optional[Role], *,
+def entry_capabilities(actor: Optional[Role], current: Optional[Role], *,
                        floor: Role, is_self: bool = False, fixed: bool = False,
                        roles: Sequence[Role] = GRANTABLE_ROLES) -> dict:
-    """The capabilities object for one member or grant, decided by the same rule as require_grant."""
+    """The capabilities object for one member or grant, decided by the same rule as require_grant.
+    `actor` is the caller's access_role on the record."""
 
     if fixed or current is Role.OWNER:
         return {"can_remove": False, "can_change_role": False, "assignable_roles": []}
-    if has_global_permission(principal, Permission.MANAGE_ACL):
-        assignable = list(roles)
-        may_remove = True
-    elif principal.is_service_account:
-        assignable, may_remove = [], False
-    else:
-        assignable = [role for role in roles if can_grant(actor, role, current, floor=floor)]
-        may_remove = can_grant(actor, current or Role.VIEWER, current, floor=floor)
+    assignable = [role for role in roles if can_grant(actor, role, current, floor=floor)]
     return {
-        "can_remove": may_remove or is_self,
+        "can_remove": is_self or can_grant(actor, current or Role.VIEWER, current, floor=floor),
         "can_change_role": any(role != current for role in assignable),
         "assignable_roles": [role.db_value for role in assignable],
     }
@@ -142,12 +118,7 @@ def require_grant(session, principal: Principal, mfid: str, target: Role,
     that authority.
     """
 
-    if has_global_permission(principal, Permission.MANAGE_ACL):
-        return
-    if principal.is_service_account:
-        raise HTTPException(status_code=403, detail="Access denied")
-
-    actor = effective_role(principal, fetch_acl_rows(session, mfid))
+    actor = access_role(principal, fetch_acl_rows(session, mfid))
     if not can_grant(
         actor,
         target,
@@ -330,10 +301,7 @@ def project_scope_filter(session, caller: Principal, resource_model,
     ).one_or_none()
     if project is None:
         raise HTTPException(status_code=404, detail=f"Project '{project_mfid}' not found")
-    if (
-        not has_global_permission(caller, Permission.READ)
-        and caller.role_in(project.unique_id) is None
-    ):
+    if not has_project_permission(caller, project.unique_id, Permission.READ):
         raise HTTPException(status_code=403, detail="Not authorized to inspect project access")
 
     group = session.exec(
@@ -436,6 +404,13 @@ def require_self_or_permission(principal: Principal, user, permission: PlatformP
     require_platform_permission(principal, permission)
 
 
+def require_access_reader(caller: Principal, user) -> None:
+    """Raise 403 unless the caller may list what `user`, a User row or None, has access to: themselves,
+    anyone who reads every record, or who may read accounts."""
+    if not has_global_permission(caller, Permission.READ):
+        require_self_or_permission(caller, user, PlatformPermission.READ_USER)
+
+
 def caller_row(session, principal: Principal, *, for_update: bool = False):
     """The caller's own User row, found by internal key."""
 
@@ -475,10 +450,9 @@ def resolve_access_principal(
     from app.services.users import resolve_user_by_identifier
 
     user = resolve_user_by_identifier(session, user_ref)
-    if not (
-        allow_global_contributor
-        and has_global_permission(caller, Permission.READ)
-    ):
+    if allow_global_contributor:
+        require_access_reader(caller, user)
+    else:
         require_self_or_permission(caller, user, PlatformPermission.READ_USER)
     if caller.is_user(user):
         return caller
@@ -521,10 +495,7 @@ def access_selector_filter(session, caller: Principal, resource_model,
         project = resolve_project_reference(project_ref, session)
         if project is None:
             raise HTTPException(status_code=404, detail=f"Project '{project_ref}' not found")
-        if (
-            not has_global_permission(caller, Permission.READ)
-            and caller.role_in(project.unique_id) is None
-        ):
+        if not has_project_permission(caller, project.unique_id, Permission.READ):
             raise HTTPException(status_code=403, detail="Not authorized to inspect project access")
         key = ("project", project.unique_id)
         if key in seen:

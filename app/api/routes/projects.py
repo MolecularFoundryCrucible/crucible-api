@@ -17,7 +17,7 @@ from app.services.resources.pagination import (
 from app.auth.authentication import authorize_user, load_principal
 from app.auth.authorization import caller_row, access_selector_filter, is_platform_admin, project_member_filter, project_owner_affiliation_filter, require_grant, require_permission, require_platform_permission, resolve_access_principal
 from app.auth.permissions import (
-    AccessGroupType, Permission, PlatformPermission, Principal, Role, has_global_permission)
+    AccessGroupType, Permission, PlatformPermission, Principal, Role, has_global_permission, has_project_permission)
 from app.utils.search_utils import NAME_SEARCHES, name_search
 from app.services.resources.rows import record_resource, touch_resource_modification_time
 from app.services.resources.pending_deletion import deletion_filter_for
@@ -281,7 +281,7 @@ def list_projects(
         items = []
         for proj, resource in rows:
             caller_role = auth_res.role_in(proj.unique_id)
-            may_see_private_fields = has_global_permission(auth_res, Permission.READ) or caller_role is not None
+            may_see_private_fields = has_project_permission(auth_res, proj.unique_id, Permission.READ)
             lead_user = leads.get(proj.lead_user_id)
             lead = UserPublicRead.model_validate(lead_user) if lead_user else None
             members = _get_project_users(proj, session, auth_res) if include_members and may_see_private_fields else None

@@ -219,6 +219,4 @@ class TestGrantCap:
             PROJ,
             Role.OWNER,
             current=Role.OWNER,
-            floor=Role.EDITOR,
-            allow_peer=False,
         )

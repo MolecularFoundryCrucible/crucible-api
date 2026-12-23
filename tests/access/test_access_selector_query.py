@@ -9,7 +9,7 @@ from app.api.routes.samples import list_samples, search_samples
 from app.models.query_params import (
     DatasetListQuery, ProjectListQuery, ResourceSearchQuery, SampleListQuery)
 from app.auth.authorization import access_selector_filter, project_scope_filter
-from app.auth.permissions import GroupMembership, PlatformRole, Principal, Role
+from app.auth.permissions import AccessGroupType, GroupMembership, PlatformRole, Principal, Role
 from app.services.resources.projects import resolve_project_filter_mfid
 
 
@@ -84,8 +84,8 @@ def test_project_selectors_accept_slug_and_mfid_and_intersect(db_engine, seeded)
     caller = Principal(
         user_id="0000-0001-1111-1111",
         groups=(
-            GroupMembership(id=seeded["project_x_group_id"], group_name=seeded["project_x_mfid"], role=Role.VIEWER),
-            GroupMembership(id=seeded["project_y_group_id"], group_name=seeded["project_y_mfid"], role=Role.VIEWER),
+            GroupMembership(id=seeded["project_x_group_id"], group_name=seeded["project_x_mfid"], role=Role.VIEWER, group_type=AccessGroupType.PROJECT.value),
+            GroupMembership(id=seeded["project_y_group_id"], group_name=seeded["project_y_mfid"], role=Role.VIEWER, group_type=AccessGroupType.PROJECT.value),
         ),
     )
 
@@ -135,6 +135,7 @@ def test_project_scope_filter_distinguishes_assignment_and_sharing(
                 id=seeded["project_x_group_id"],
                 group_name=seeded["project_x_mfid"],
                 role=Role.VIEWER,
+                group_type=AccessGroupType.PROJECT.value,
             ),
         ),
     )
@@ -219,6 +220,7 @@ def test_project_scope_collection_responses_report_relation(seeded):
                 id=seeded["project_x_group_id"],
                 group_name=seeded["project_x_mfid"],
                 role=Role.VIEWER,
+                group_type=AccessGroupType.PROJECT.value,
             ),
         ),
     )
@@ -261,8 +263,8 @@ def test_dataset_cursor_precedence_and_total_control(seeded):
     caller = Principal(
         user_id="0000-0001-1111-1111",
         groups=(
-            GroupMembership(id=seeded["project_x_group_id"], group_name=seeded["project_x_mfid"], role=Role.VIEWER),
-            GroupMembership(id=seeded["project_y_group_id"], group_name=seeded["project_y_mfid"], role=Role.VIEWER),
+            GroupMembership(id=seeded["project_x_group_id"], group_name=seeded["project_x_mfid"], role=Role.VIEWER, group_type=AccessGroupType.PROJECT.value),
+            GroupMembership(id=seeded["project_y_group_id"], group_name=seeded["project_y_mfid"], role=Role.VIEWER, group_type=AccessGroupType.PROJECT.value),
         ),
     )
     request = Request({"type": "http", "query_string": b"", "headers": []})
@@ -304,7 +306,7 @@ def test_exact_project_slug_collection_can_include_members(seeded):
     caller = Principal(
         user_id="0000-0001-1111-1111",
         groups=(
-            GroupMembership(id=seeded["project_x_group_id"], group_name=seeded["project_x_mfid"], role=Role.VIEWER),
+            GroupMembership(id=seeded["project_x_group_id"], group_name=seeded["project_x_mfid"], role=Role.VIEWER, group_type=AccessGroupType.PROJECT.value),
         ),
     )
 

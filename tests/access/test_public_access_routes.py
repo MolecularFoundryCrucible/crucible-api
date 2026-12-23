@@ -182,6 +182,14 @@ def test_the_second_of_two_simultaneous_moves_sees_the_first(act, films, team_pr
     assert held == {third}
 
 
+def test_sharing_with_a_project_waits_for_a_move_into_it(act, films, team_projects, db_engine):
+    owner, mfid = act(people.OWNER), films["datasets"]
+    response = run_while_held(db_engine, [("UPDATE dataset SET project_mfid = :project WHERE unique_id = :dataset", {"dataset": mfid, "project": films["bulk"]})],
+                              lambda: owner.put(f"/resources/{mfid}/access/projects/{films['bulk']}", json={"permission": "viewer"}))
+    assert response.status_code == 409, response.text
+    assert [g["permission"] for g in owner.get(f"/resources/{mfid}/access").json() if g["principal_type"] == "project"] == ["admin"]
+
+
 def test_the_second_of_two_simultaneous_publications_succeeds(act, films, db_engine):
     owner, mfid = act(people.OWNER), films["datasets"]
     response = run_while_held(db_engine, [

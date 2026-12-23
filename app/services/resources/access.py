@@ -116,16 +116,16 @@ def with_grant_capabilities(session: Session, principal: Principal, mfid: str, g
 
 def record_roles(session: Session, principal: Principal, mfids) -> dict[str, str]:
     """The caller's effective role on each record, ignoring public access, from one grant query."""
-    from app.tables import ResourceACL
+    from app.auth.authorization import record_grants
 
     mfids = list(dict.fromkeys(mfids))
     group_ids = {m.id for m in principal.groups}
     if not mfids or not group_ids:
         return {}
+    grants = record_grants(mfids)
     rows_by_mfid: dict = {}
     for mfid, group_id, permission in session.exec(
-        select(ResourceACL.mfid, ResourceACL.accessgroup_id, ResourceACL.permission)
-        .where(ResourceACL.mfid.in_(mfids), ResourceACL.accessgroup_id.in_(group_ids))
+        select(grants.c.mfid, grants.c.accessgroup_id, grants.c.permission).where(grants.c.accessgroup_id.in_(group_ids))
     ).all():
         if permission is not None:
             rows_by_mfid.setdefault(mfid, []).append((group_id, Role.from_db(permission)))
@@ -160,15 +160,14 @@ def create_standard_acls(session, mfid, owner_id, requestor_id, project_mfid=Non
     '''
     Create the standard set of ResourceACL entries for a newly created resource.
     - owner's ORCID group gets `owner`
-    - project group gets `admin`, so project roles apply at face value
     Extra resource-specific ACLs (e.g. instrument group for datasets) should be added by the caller.
 
     No admin or read_only rows: platform admins bypass the ACL entirely and
     read_only is gone. Writing them would recreate the ~720k rows the migration
     just deleted.
 
-    No requestor row either. The creator reaches the resource through the
-    project group; a row per creator per resource expresses nothing.
+    No row for the project or the requestor either: project members reach the
+    resource through its project (app.auth.inheritance).
     '''
     from app.auth.permissions import AccessGroupType, Role
 
@@ -185,16 +184,15 @@ def create_standard_acls(session, mfid, owner_id, requestor_id, project_mfid=Non
         sql_create_resource_acl(owner_ag, mfid, session=session, permission=Role.OWNER)
 
     if project_mfid:
-        proj_ag = session.exec(select(AccessGroup).where(
+        project_group = session.exec(select(AccessGroup.id).where(
             AccessGroup.group_name == project_mfid,
             AccessGroup.group_type == AccessGroupType.PROJECT.value,
         )).one_or_none()
-        if proj_ag is None:
+        if project_group is None:
             raise HTTPException(
                 status_code=409,
                 detail=f"Project '{project_mfid}' has no access group",
             )
-        sql_create_resource_acl(proj_ag, mfid, session=session, permission=Role.ADMIN)
 
 
 def set_public(session, mfid: str, is_public: bool):

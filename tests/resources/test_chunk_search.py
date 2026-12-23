@@ -124,7 +124,7 @@ def test_chunk_search_is_bounded_and_authorization_filtered():
     statement = session.calls[1][0]
     compiled = str(statement.compile(dialect=postgresql.dialect()))
     assert "resource_embedding.embedding <=>" in compiled
-    assert "resourceacl.mfid = resource_embedding.resource_mfid" in compiled
+    assert "resource_embedding.resource_mfid IN (SELECT resourceacl.mfid" in compiled
     assert "resource_embedding.model_name =" in compiled
     assert "resource_embedding.resource_mfid IN" in compiled
     assert statement._limit_clause.value == 5
@@ -191,7 +191,7 @@ def test_list_resource_embeddings_is_paginated_filtered_and_authorized(
 
     count_statement = str(session.calls[0].compile(dialect=postgresql.dialect()))
     page_statement = str(session.calls[1].compile(dialect=postgresql.dialect()))
-    assert "resourceacl.mfid = resource_embedding.resource_mfid" in count_statement
+    assert "resource_embedding.resource_mfid IN (SELECT resourceacl.mfid" in count_statement
     assert "resource_embedding.id =" in count_statement
     assert "resource_embedding.resource_mfid =" in count_statement
     assert "resource_embedding.chunk_index =" in count_statement

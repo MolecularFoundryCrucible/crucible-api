@@ -42,7 +42,7 @@ from app.services.resources.access import access_grant_read, access_grant_reads,
 from app.services.resources.details import ResourceDetailOptions, load_resource_detail
 from app.auth.authentication import authorize_user
 from app.auth.catalog import REQUEST_DELETION
-from app.auth.authorization import caller_row, fetch_acl_rows, permission_filter, project_member_filter, require_grant, require_permission, resource_affiliation_filter
+from app.auth.authorization import caller_row, fetch_acl_rows, permission_filter, project_member_filter, record_grants, require_grant, require_permission, resource_affiliation_filter
 from app.auth.permissions import (
     PUBLIC_GROUP_NAME,
     AccessGroupType,
@@ -52,7 +52,7 @@ from app.auth.permissions import (
     has_permission,
     may_view_access,
 )
-from app.services.resources.access import is_public, set_public, sql_create_resource_acl
+from app.services.resources.access import is_public, set_public
 from app.services.resources.metadata import metadata_response, stored_metadata, write_metadata_document
 from app.services.resources.rows import lock_record, touch_resource_modification_time
 from app.services.resources.records import dataset_record, sample_record, write_metadata, write_record
@@ -742,13 +742,12 @@ def list_resource_access(mfid: str, auth_res: Annotated[Principal, Depends(autho
         if not may_view_access(auth_res, fetch_acl_rows(session, mfid)):
             raise HTTPException(status_code=403, detail="Access denied")
 
+        grants = record_grants([mfid])
         rows = session.exec(
-            select(ResourceACL, AccessGroup)
-            .join(AccessGroup, AccessGroup.id == ResourceACL.accessgroup_id)
-            .where(ResourceACL.mfid == mfid)
+            select(AccessGroup, grants.c.permission).join(grants, grants.c.accessgroup_id == AccessGroup.id)
         ).all()
 
-        return with_grant_capabilities(session, auth_res, mfid, access_grant_reads(session, [(ag, acl.permission) for acl, ag in rows]))
+        return with_grant_capabilities(session, auth_res, mfid, access_grant_reads(session, rows))
 
 
 @router.put("/resources/{mfid}/access/{kind}/{principal}", response_model=AccessGrantRead)
@@ -769,6 +768,7 @@ def set_resource_access(mfid: str, kind: AccessPrincipalKind, principal: str, bo
         raise HTTPException(status_code=422,
                             detail=f"permission must be one of {[r.db_value for r in Role]}")
     with Session(get_engine()) as session:
+        lock_record(session, mfid)
         resource = session.exec(select(Resource).where(Resource.mfid == mfid)).one_or_none()
         if resource is None:
             raise HTTPException(status_code=404, detail="Resource not found")
@@ -797,6 +797,7 @@ def revoke_resource_access(mfid: str, kind: AccessPrincipalKind, principal: str,
     nobody able to transfer it or manage its ACL again. Use transfer_ownership.
     """
     with Session(get_engine()) as session:
+        lock_record(session, mfid)
         resource = session.exec(select(Resource).where(Resource.mfid == mfid)).one_or_none()
         if resource is None:
             raise HTTPException(status_code=404, detail="Resource not found")
@@ -1062,14 +1063,6 @@ def transfer_ownership(mfid: str, body: TransferOwnershipRequest,
         )
 
 
-def _project_grant(session, project: Project, mfid: str) -> Optional[ResourceACL]:
-    return session.exec(
-        select(ResourceACL)
-        .join(AccessGroup, AccessGroup.id == ResourceACL.accessgroup_id)
-        .where(ResourceACL.mfid == mfid, AccessGroup.group_name == project.unique_id)
-    ).one_or_none()
-
-
 @router.post("/resources/{mfid}/project", response_model=ReassignProjectRead)
 def reassign_resource_project(mfid: str, body: ReassignProjectRequest,
                               auth_res: Annotated[Principal, Depends(authorize_user)],
@@ -1114,15 +1107,9 @@ def reassign_resource_project(mfid: str, body: ReassignProjectRequest,
         if new_ag is None:
             raise HTTPException(status_code=409, detail=f"No access group for project '{new_proj.project_id}'")
 
-        if prev_proj is not None and prev_proj.unique_id != new_proj.unique_id:
-            previous_grant = _project_grant(session, prev_proj, mfid)
-            if previous_grant is not None:
-                session.delete(previous_grant)
-                session.flush()
-        grant = sql_create_resource_acl(new_ag, mfid, session=session, permission=Role.ADMIN)
-        if grant.permission is None or Role[grant.permission.upper()] < Role.ADMIN:
-            grant.permission = Role.ADMIN.db_value
-            session.add(grant)
+        share = session.exec(select(ResourceACL).where(ResourceACL.mfid == mfid, ResourceACL.accessgroup_id == new_ag.id)).one_or_none()
+        if share is not None:
+            session.delete(share)
 
         entity.project_mfid = new_proj.unique_id
         session.add(entity)

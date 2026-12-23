@@ -64,6 +64,7 @@ def list_files(
             .filter(auth_filter)
             .where(deletion_filter_for(Dataset))
             .options(selectinload(AssociatedFile.dataset))
+            .order_by(AssociatedFile.id)
         )
         if sha256_hash is not None:
             base_query = base_query.where(AssociatedFile.sha256_hash == sha256_hash)

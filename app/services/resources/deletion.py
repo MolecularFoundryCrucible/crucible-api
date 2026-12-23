@@ -13,6 +13,7 @@ from app.tables import (
     Thumbnail, UploadSession, UserAccessGroupLink,
 )
 
+from app.auth.inheritance import INHERITED_ROLE
 from app.auth.permissions import AccessGroupType
 
 
@@ -61,6 +62,10 @@ def _project_deletion_summary(session: Session, project_mfid: str) -> dict:
         summary["removed_grants"] = [
             grant for grant in _deleted_group_grants(session, group)
             if grant["resource_mfid"] != project_mfid
+        ] + [
+            {"resource_mfid": mfid, "resource_type": resource_type, "permission": INHERITED_ROLE.db_value}
+            for model, resource_type in ((Dataset, "dataset"), (Sample, "sample"))
+            for mfid in session.exec(select(model.unique_id).where(model.project_mfid == project_mfid)).all()
         ]
     return summary
 

@@ -1,6 +1,7 @@
 from sqlmodel import Session, select
 
 from app.tables import AccessGroup, Dataset, Project, Resource, ResourceACL, User, UserAccessGroupLink
+from app.auth.authorization import fetch_acl_rows
 from app.auth.permissions import AccessGroupType, Role
 
 
@@ -42,12 +43,16 @@ def _setup(db_engine):
         session.commit()
         session.add(UserAccessGroupLink(user_id=caller.id, accessgroup_id=old_proj_ag.id, role="admin"))
         session.add(UserAccessGroupLink(user_id=caller.id, accessgroup_id=new_proj_ag.id, role="contributor"))
-        session.add(ResourceACL(mfid="ds_1", accessgroup_id=old_proj_ag.id, permission="admin"))
         # A project's own self-referential ACL entry — its own group, at owner.
         session.add(ResourceACL(mfid=proj_old.unique_id, accessgroup_id=old_proj_ag.id, permission="owner"))
         session.add(ResourceACL(mfid=proj_new.unique_id, accessgroup_id=new_proj_ag.id, permission="owner"))
         session.commit()
         return old_proj_ag.id, new_proj_ag.id
+
+
+def _grants(db_engine):
+    with Session(db_engine) as session:
+        return {group_id: role.db_value for group_id, role in fetch_acl_rows(session, "ds_1")}
 
 
 def test_preview_does_not_mutate_anything(client, db_engine, auth_as):
@@ -60,26 +65,21 @@ def test_preview_does_not_mutate_anything(client, db_engine, auth_as):
     assert body["previous_project_id"] == "proj_old"
     assert body["new_project_id"] == "proj_new"
 
+    assert _grants(db_engine) == {old_ag_id: "admin"}
     with Session(db_engine) as session:
-        acls = {a.accessgroup_id for a in session.exec(select(ResourceACL).where(ResourceACL.mfid == "ds_1")).all()}
-        assert acls == {old_ag_id}
         ds = session.exec(select(Dataset).where(Dataset.unique_id == "ds_1")).one()
         assert ds.project_mfid == session.exec(select(Project.unique_id).where(Project.project_id == "proj_old")).one()
 
 
-def test_confirm_moves_the_acl_row_and_syncs_project_id(client, db_engine, auth_as):
+def test_confirm_moves_access_and_syncs_project_id(client, db_engine, auth_as):
     old_ag_id, new_ag_id = _setup(db_engine)
     auth_as("0000-0031", groups=[("proj_old", old_ag_id, Role.ADMIN), ("proj_new", new_ag_id, Role.CONTRIBUTOR)])
 
     resp = client.post("/resources/ds_1/project?confirm=true", json={"project_id": "proj_new"})
     assert resp.status_code == 200, resp.text
 
+    assert _grants(db_engine) == {new_ag_id: "admin"}
     with Session(db_engine) as session:
-        acls = {a.accessgroup_id: a.permission for a in
-               session.exec(select(ResourceACL).where(ResourceACL.mfid == "ds_1")).all()}
-        assert old_ag_id not in acls
-        assert acls[new_ag_id] == "admin"
-
         ds = session.exec(select(Dataset).where(Dataset.unique_id == "ds_1")).one()
         assert ds.project_mfid == session.exec(select(Project.unique_id).where(Project.project_id == "proj_new")).one()
 
@@ -135,11 +135,6 @@ def _share(db_engine, project_id, permission="viewer"):
         return group.id
 
 
-def _grants(db_engine):
-    with Session(db_engine) as session:
-        return {a.accessgroup_id: a.permission for a in session.exec(select(ResourceACL).where(ResourceACL.mfid == "ds_1")).all()}
-
-
 def test_shares_with_other_projects_survive_a_move(client, db_engine, auth_as):
     old_ag_id, new_ag_id = _setup(db_engine)
     shared_ag_id = _share(db_engine, "proj_shared")
@@ -152,15 +147,17 @@ def test_shares_with_other_projects_survive_a_move(client, db_engine, auth_as):
     assert _grants(db_engine) == {new_ag_id: "admin", shared_ag_id: "viewer"}
 
 
-def test_moving_into_a_project_it_was_shared_with_raises_that_grant(client, db_engine, auth_as):
+def test_moving_into_a_project_it_was_shared_with_replaces_that_share(client, db_engine, auth_as):
     old_ag_id, new_ag_id = _setup(db_engine)
     with Session(db_engine) as session:
         session.add(ResourceACL(mfid="ds_1", accessgroup_id=new_ag_id, permission="viewer"))
         session.commit()
-    auth_as("0000-0031", groups=[("proj_old", old_ag_id, Role.ADMIN), ("proj_new", new_ag_id, Role.CONTRIBUTOR)])
+    auth_as("0000-0031", groups=[("proj_old", old_ag_id, Role.ADMIN), ("proj_new", new_ag_id, Role.ADMIN)])
 
     assert client.post("/resources/ds_1/project?confirm=true", json={"project_id": "proj_new"}).status_code == 200
     assert _grants(db_engine) == {new_ag_id: "admin"}
+    assert client.post("/resources/ds_1/project?confirm=true", json={"project_id": "proj_old"}).status_code == 200
+    assert _grants(db_engine) == {old_ag_id: "admin"}
 
 
 def test_moving_an_unassigned_record_keeps_its_shares(client, db_engine, auth_as):
@@ -176,4 +173,4 @@ def test_moving_an_unassigned_record_keeps_its_shares(client, db_engine, auth_as
     preview = client.post("/resources/ds_1/project", json={"project_id": "proj_new"}).json()
     assert preview["previous_project_id"] is None
     assert client.post("/resources/ds_1/project?confirm=true", json={"project_id": "proj_new"}).status_code == 200
-    assert _grants(db_engine) == {old_ag_id: "admin", shared_ag_id: "admin", new_ag_id: "admin"}
+    assert _grants(db_engine) == {shared_ag_id: "admin", new_ag_id: "admin"}

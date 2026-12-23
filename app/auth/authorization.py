@@ -4,23 +4,29 @@ from datetime import timedelta
 from typing import Iterable, Optional, Sequence
 
 from fastapi import HTTPException
-from sqlalchemy.sql import and_
+from sqlalchemy import and_, exists, false, or_, true, union_all
 from sqlmodel import select
 
 from app.auth.authentication import load_principal
+from app.auth.inheritance import INHERITED_ROLE, belongs_to_project, inherited_grants
 from app.auth.permissions import (
-    PUBLIC_GROUP_NAME, SESSION, THRESHOLDS, AccessGroupType, Permission, PlatformPermission, PlatformRole,
+    PUBLIC_GROUP_NAME, SESSION, THRESHOLDS, AccessGroupType, GroupMembership, Permission, PlatformPermission, PlatformRole,
     Principal, Role, access_role, can_grant, has_global_permission, has_permission, has_project_permission)
 from app.tables import User
 
 
-def fetch_acl_rows(session, mfid: str):
-    """(accessgroup_id, permission) for one resource."""
+def record_grants(mfids):
+    """Select (mfid, accessgroup_id, permission): the records' own grants and what they inherit."""
     from app.tables import ResourceACL
-    rows = session.exec(
-        select(ResourceACL.accessgroup_id, ResourceACL.permission)
-        .where(ResourceACL.mfid == mfid)
-    ).all()
+
+    own = select(ResourceACL.mfid, ResourceACL.accessgroup_id, ResourceACL.permission).where(ResourceACL.mfid.in_(mfids))
+    return union_all(own, *inherited_grants(mfids)).subquery("record_grants")
+
+
+def fetch_acl_rows(session, mfid: str):
+    """(accessgroup_id, permission) for one resource, inherited access included."""
+    grants = record_grants([mfid])
+    rows = session.exec(select(grants.c.accessgroup_id, grants.c.permission)).all()
     return [(gid, Role.from_db(r)) for gid, r in rows if r is not None]
 
 
@@ -65,26 +71,27 @@ def require_grant(session, principal: Principal, mfid: str, target: Role, *, cur
 
 
 def permission_filter(principal: Principal, resource_model, permission: Permission, resource_id_column=None):
-    """SQL filter restricting a list query to resources the caller may reach.
+    """SQL filter restricting a list query to resources the caller may reach."""
+    if has_global_permission(principal, permission):
+        return true()
+    threshold = THRESHOLDS[permission]
+    if principal.is_service_account and threshold > Role.CONTRIBUTOR:
+        return false()
+    return _reached_through(principal.groups, resource_model, threshold, resource_id_column)
+
+
+def _reached_through(memberships: Iterable[GroupMembership], resource_model, minimum: Role = Role.VIEWER, resource_id_column=None):
+    """SQL filter for resources on which these memberships give at least `minimum`, by a grant on the
+    resource or through its project.
 
     Relies on min(a,b) >= r being equivalent to a >= r and b >= r: the standing
     side is filtered in Python, so only a single column comparison reaches SQL
     and useraccessgrouplink never has to be joined.
     """
-    from sqlalchemy import exists, false, true
     from app.tables import ResourceACL
 
-    if has_global_permission(principal, permission):
-        return true()
-    if (
-        principal.is_service_account
-        and THRESHOLDS[permission] > Role.CONTRIBUTOR
-    ):
-        return false()
-
-    threshold = THRESHOLDS[permission]
-    group_ids = principal.group_ids_at_or_above(threshold)
-    if not group_ids:
+    memberships = [m for m in memberships if m.role >= minimum]
+    if not memberships:
         return false()
     if resource_id_column is None:
         resource_id_column = resource_model.unique_id
@@ -92,25 +99,22 @@ def permission_filter(principal: Principal, resource_model, permission: Permissi
     # Set membership, not `role >= threshold`: the column is declared str, so `>=`
     # would compare alphabetically ('owner' >= 'viewer' is false). With at most
     # five roles the IN list is trivially indexable and depends on no enum ordering.
-    allowed = [r.db_value for r in Role if r >= threshold]
+    allowed = [r.db_value for r in Role if r >= minimum]
 
-    # correlate() pins the subquery to the outer model. Without it SQLAlchemy
-    # auto-correlates ResourceACL too and the EXISTS ends up with no FROM
-    # clause wherever the outer query already mentions that table.
-    return (
-        exists()
-        .where(
-            ResourceACL.mfid == resource_id_column,
-            ResourceACL.accessgroup_id.in_(group_ids),
-            ResourceACL.permission.in_(allowed),
-        )
-        .select_from(ResourceACL)
-        .correlate(resource_model)
+    # IN rather than EXISTS: next to the OR below, PostgreSQL builds one lookup table for an IN
+    # subquery but may search the grants again for every row of an EXISTS.
+    granted = resource_id_column.in_(
+        select(ResourceACL.mfid)
+        .where(ResourceACL.accessgroup_id.in_([m.id for m in memberships]), ResourceACL.permission.in_(allowed))
+        .correlate(None)
     )
+    if minimum > INHERITED_ROLE:
+        return granted
+    projects = [m.group_name for m in memberships if m.group_type == AccessGroupType.PROJECT.value]
+    return or_(granted, belongs_to_project(resource_model, resource_id_column, projects))
 
 
 def owner_affiliation_filter(principal: Principal, resource_model):
-    from sqlalchemy import exists
     from app.tables import AccessGroup, ResourceACL
     from app.auth.permissions import AccessGroupType
 
@@ -129,39 +133,18 @@ def owner_affiliation_filter(principal: Principal, resource_model):
 
 
 def member_affiliation_filter(principal: Principal, resource_model):
-    """Resources the caller reaches through one of their own grants, not only because they are public
-    or through instrument membership."""
-    group_ids = [m.id for m in principal.groups
-                 if m.group_name != PUBLIC_GROUP_NAME and m.group_type != AccessGroupType.INSTRUMENT_MEMBER.value]
-    return _group_grant_filter(group_ids, resource_model)
+    """Resources the caller reaches through one of their own grants or projects, not only because they
+    are public or through instrument membership."""
+    return _reached_through([m for m in principal.groups if m.group_name != PUBLIC_GROUP_NAME
+                             and m.group_type != AccessGroupType.INSTRUMENT_MEMBER.value], resource_model)
 
 
 def instrument_affiliation_filter(principal: Principal, resource_model):
     """Datasets the caller reads as a member of the instrument they are assigned to."""
-    group_ids = [m.id for m in principal.groups if m.group_type == AccessGroupType.INSTRUMENT_MEMBER.value]
-    return _group_grant_filter(group_ids, resource_model)
-
-
-def _group_grant_filter(group_ids, resource_model):
-    from sqlalchemy import exists, false
-    from app.tables import ResourceACL
-
-    if not group_ids:
-        return false()
-    return (
-        exists()
-        .where(
-            ResourceACL.mfid == resource_model.unique_id,
-            ResourceACL.accessgroup_id.in_(group_ids),
-            ResourceACL.permission.in_([r.db_value for r in Role if r >= Role.VIEWER]),
-        )
-        .select_from(ResourceACL)
-        .correlate(resource_model)
-    )
+    return _reached_through([m for m in principal.groups if m.group_type == AccessGroupType.INSTRUMENT_MEMBER.value], resource_model)
 
 
 def resource_affiliation_filter(principal: Principal, resource_model, affiliation):
-    from sqlalchemy import or_
     predicates = {
         "owner": owner_affiliation_filter,
         "member": member_affiliation_filter,
@@ -173,7 +156,6 @@ def resource_affiliation_filter(principal: Principal, resource_model, affiliatio
 def project_member_filter(user_id: str, project_model, roles: Optional[Iterable[Role]] = None):
     """Projects where `user_id` stands in the project's own access group,
     optionally at one of `roles`."""
-    from sqlalchemy import exists
     from app.tables import AccessGroup, User, UserAccessGroupLink
     from app.auth.permissions import AccessGroupType
 
@@ -212,7 +194,7 @@ def _project_access_filter(session, caller: Principal, project, resource_model):
     ).one_or_none()
     if group_id is None:
         raise HTTPException(status_code=409, detail=f"Project '{project.project_id}' has no project access group")
-    return _group_grant_filter([group_id], resource_model)
+    return _reached_through([GroupMembership(group_id, project.unique_id, Role.OWNER, AccessGroupType.PROJECT.value)], resource_model)
 
 
 def project_scope_filter(session, caller: Principal, resource_model,

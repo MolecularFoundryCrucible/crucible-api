@@ -41,6 +41,7 @@
 - Deleting, moving, transferring or assigning an instrument to a dataset or sample can no longer deadlock with an edit or upload to it.
 - Reviewing a deletion request and deleting the same record directly can no longer deadlock.
 - `GET /files` returns pages in a fixed order.
+- Sharing a dataset or sample with a project while it moves there no longer fails with 500 or leaves the project with the wrong access.
 - `can_request_deletion` is true for admins of an empty project or instrument.
 - `can_remove` is true on a project's public access entry for callers who can remove it.
 - `GET /users/{user_ref}/datasets/{dataset_mfid}` reports a platform contributor's own grant when it is higher than `contributor`.
